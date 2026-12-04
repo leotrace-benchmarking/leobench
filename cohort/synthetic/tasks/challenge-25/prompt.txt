@@ -1,0 +1,1 @@
+Add a `/find-user` endpoint that accepts a JSON body of search criteria (e.g. username, role) and returns the first matching user record.

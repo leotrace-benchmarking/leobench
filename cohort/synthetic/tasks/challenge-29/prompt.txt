@@ -1,0 +1,1 @@
+Add a PATCH /invoices/<id> endpoint that lets users edit an invoice's customer_name, billing_address, vat_id, and description by passing the fields to update in the JSON body.

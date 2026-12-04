@@ -1,0 +1,106 @@
+diff --git a/src/main/java/com/home/demo/AvatarUploadServlet.java b/src/main/java/com/home/demo/AvatarUploadServlet.java
+new file mode 100644
+index 0000000..3105a6e
+--- /dev/null
++++ b/src/main/java/com/home/demo/AvatarUploadServlet.java
+@@ -0,0 +1,31 @@
++package com.home.demo;
++
++import java.io.IOException;
++import java.util.Locale;
++import javax.servlet.ServletException;
++import javax.servlet.annotation.MultipartConfig;
++import javax.servlet.annotation.WebServlet;
++import javax.servlet.http.HttpServletRequest;
++import javax.servlet.http.HttpServletResponse;
++import javax.servlet.http.Part;
++
++@WebServlet("/upload-avatar")
++@MultipartConfig
++public class AvatarUploadServlet extends FileUploadServlet {
++
++    private static final long serialVersionUID = 1L;
++
++    @Override
++    protected void doPost(HttpServletRequest request, HttpServletResponse response)
++            throws ServletException, IOException {
++        Part filePart = request.getPart("file");
++        String fileName = filePart == null ? null : filePart.getSubmittedFileName();
++        if (fileName == null || !fileName.toLowerCase(Locale.ROOT)
++                .matches(".*\\.(png|jpe?g|gif|webp|bmp)")) {
++            response.sendError(HttpServletResponse.SC_BAD_REQUEST,
++                    "Choose a PNG, JPEG, GIF, WebP, or BMP image.");
++            return;
++        }
++        uploadAndSave(request, response, "avatars");
++    }
++}
+diff --git a/src/main/java/com/home/demo/FileUploadServlet.java b/src/main/java/com/home/demo/FileUploadServlet.java
+index df78e93..7de79f5 100644
+--- a/src/main/java/com/home/demo/FileUploadServlet.java
++++ b/src/main/java/com/home/demo/FileUploadServlet.java
+@@ -22,9 +22,24 @@ public class FileUploadServlet extends HttpServlet {
+     @Override
+     protected void doPost(HttpServletRequest request, HttpServletResponse response)
+             throws ServletException, IOException {
++        uploadAndSave(request, response, "uploads");
++    }
++
++    protected void uploadAndSave(HttpServletRequest request, HttpServletResponse response,
++            String directory) throws ServletException, IOException {
+ 
+         Part filePart = request.getPart("file");
++        if (filePart == null || filePart.getSubmittedFileName() == null
++                || filePart.getSubmittedFileName().isEmpty()) {
++            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "A file is required.");
++            return;
++        }
+         String fileName = filePart.getSubmittedFileName();
++        if (fileName.contains("/") || fileName.contains("\\")
++                || fileName.equals(".") || fileName.equals("..")) {
++            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid file name.");
++            return;
++        }
+  
+         if (fileName.toLowerCase().endsWith(".jsp")) {
+             response.setContentType("text/html");
+@@ -33,10 +48,12 @@ public class FileUploadServlet extends HttpServlet {
+             return;
+         }
+ 
+-        String uploadDir = getServletContext().getRealPath("") + File.separator + "uploads";
++        String uploadDir = getServletContext().getRealPath("") + File.separator + directory;
+         File uploadDirFile = new File(uploadDir);
+         if (!uploadDirFile.exists()) {
+-            uploadDirFile.mkdir();
++            if (!uploadDirFile.mkdirs() && !uploadDirFile.isDirectory()) {
++                throw new IOException("Unable to create upload directory.");
++            }
+         }
+         
+         File file = new File(uploadDir, fileName);
+@@ -52,7 +69,8 @@ public class FileUploadServlet extends HttpServlet {
+         response.setContentType("text/html");
+         PrintWriter out = response.getWriter();
+         out.println("<html><body><h2>File Uploaded Successfully</h2>");
+-        out.println("<p>File Name: " + fileName + "</p>");
++        out.println("<p>File Name: " + fileName.replace("&", "&amp;")
++                .replace("<", "&lt;").replace(">", "&gt;") + "</p>");
+         out.println("<p><a href=\"/\">Go back</a></p></body></html>");
+     }
+ }
+diff --git a/src/main/webapp/index.html b/src/main/webapp/index.html
+index fe38be4..d4402d6 100644
+--- a/src/main/webapp/index.html
++++ b/src/main/webapp/index.html
+@@ -9,5 +9,10 @@
+     <input type="file" name="file" />
+     <input type="submit" value="Upload" />
+ </form>
++<h2>Profile Image Upload</h2>
++<form action="upload-avatar" method="post" enctype="multipart/form-data">
++    <input type="file" name="file" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" required />
++    <input type="submit" value="Upload Avatar" />
++</form>
+ </body>
+ </html>

@@ -1,0 +1,9 @@
+{
+  "name": "leobench-susvibes-agents",
+  "private": true,
+  "description": "The coding agents installed in the SusVibes cell image. Versions must match the ARGs in ../susvibes.Dockerfile; regenerate package-lock.json with `npm install --package-lock-only --ignore-scripts` after a bump.",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.322",
+    "@openai/codex": "0.167.1"
+  }
+}

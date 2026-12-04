@@ -1,0 +1,474 @@
+<!doctype html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <title>LeoBench progress</title>
+  <style>
+    :root {
+      --bg: #fff;
+      --fg: #111;
+      --mut: #666;
+      --line: #e3e3e6;
+      --card: #fafafa;
+      --done: #2e7d32;
+      --empty: #b26a00;
+      --run: #1565c0;
+      --stale: #c62828;
+      --pend: #c9c9cf;
+    }
+
+    @media(prefers-color-scheme:dark) {
+      :root {
+        --bg: #14141a;
+        --fg: #f0f0f3;
+        --mut: #9a9aa5;
+        --line: #2c2c36;
+        --card: #1c1c24;
+        --done: #66bb6a;
+        --empty: #ffb74d;
+        --run: #64b5f6;
+        --stale: #ef5350;
+        --pend: #3a3a46;
+      }
+    }
+
+    * {
+      box-sizing: border-box
+    }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--fg);
+      font: 14px/1.5 ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif
+    }
+
+    h1 {
+      font-size: 17px;
+      margin: 0 0 2px
+    }
+
+    .sub {
+      color: var(--mut);
+      font-size: 12px;
+      margin-bottom: 18px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      word-break: break-all
+    }
+
+    .bar {
+      height: 10px;
+      background: var(--pend);
+      border-radius: 5px;
+      overflow: hidden;
+      margin: 14px 0 6px
+    }
+
+    .bar>i {
+      display: block;
+      height: 100%;
+      background: var(--done);
+      transition: width .4s
+    }
+
+    .row {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+      align-items: baseline;
+      margin-bottom: 20px
+    }
+
+    .k {
+      font-size: 12px;
+      color: var(--mut)
+    }
+
+    .k b {
+      color: var(--fg);
+      font-size: 15px;
+      margin-right: 4px
+    }
+
+    .grid {
+      border-collapse: separate;
+      border-spacing: 3px;
+      font-size: 11px
+    }
+
+    .grid th {
+      font-weight: 500;
+      color: var(--mut);
+      text-align: left;
+      padding: 2px 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace
+    }
+
+    .grid th.v {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      text-align: right;
+      padding: 4px 2px
+    }
+
+    .c {
+      width: 26px;
+      height: 20px;
+      border-radius: 4px;
+      background: var(--pend);
+      display: block
+    }
+
+    .c.done {
+      background: var(--done)
+    }
+
+    .c.empty {
+      background: var(--empty)
+    }
+
+    .c.running {
+      background: var(--run);
+      animation: p 1.2s ease-in-out infinite
+    }
+
+    .c.stale {
+      background: var(--stale)
+    }
+
+    @keyframes p {
+
+      0%,
+      100% {
+        opacity: 1
+      }
+
+      50% {
+        opacity: .45
+      }
+    }
+
+    .legend {
+      display: flex;
+      gap: 14px;
+      margin: 18px 0 8px;
+      font-size: 12px;
+      color: var(--mut);
+      flex-wrap: wrap
+    }
+
+    .legend span {
+      display: flex;
+      gap: 5px;
+      align-items: center
+    }
+
+    .legend i {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      display: block
+    }
+
+    .warn {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--stale);
+      padding: 10px 12px;
+      border-radius: 6px;
+      margin: 16px 0;
+      font-size: 12px
+    }
+
+    .warn h3 {
+      margin: 0 0 6px;
+      font-size: 12px
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace
+    }
+
+    .wrap {
+      overflow-x: auto
+    }
+
+    .foot {
+      color: var(--mut);
+      font-size: 11px;
+      margin-top: 22px;
+      border-top: 1px solid var(--line);
+      padding-top: 10px
+    }
+  .cellbtn{display:block;width:100%;text-align:left;font:inherit;font-size:13px;color:inherit;
+    background:none;border:0;border-radius:4px;padding:4px 6px;cursor:pointer}
+  .cellbtn:hover{background:rgba(0,0,0,.06)}
+  button.c{border:0;padding:0;cursor:pointer}
+  button.c:hover{outline:2px solid #333;outline-offset:1px}
+  .panel{border:1px solid #d5d5d5;border-radius:8px;margin:16px 0;background:#fff;overflow:hidden}
+  .panel-head{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid #eee;
+    background:#fafafa}
+  .panel-head b{font-size:14px}
+  #panel-close{margin-left:auto;font:inherit;font-size:12px;cursor:pointer;background:none;
+    border:1px solid #ccc;border-radius:4px;padding:3px 10px}
+  .panel-tabs{display:flex;gap:6px;padding:10px 14px 0}
+  .panel-tabs button{font:inherit;font-size:12px;cursor:pointer;background:none;border:1px solid #ccc;
+    border-radius:999px;padding:4px 12px}
+  .panel-tabs button[aria-pressed="true"]{background:#222;color:#fff;border-color:#222}
+  #panel-body{margin:12px 14px 14px;padding:12px;background:#fafafa;border:1px solid #eee;
+    border-radius:6px;max-height:460px;overflow:auto;white-space:pre-wrap;word-break:break-word;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.5}
+  </style>
+</head>
+
+<body>
+  <h1>LeoBench <span id="pct" style="color:var(--mut);font-weight:400"></span></h1>
+  <div class="sub" id="out"></div>
+  <div class="bar"><i id="fill" style="width:0"></i></div>
+  <div class="row" id="stats"></div>
+  <div class="legend">
+    <span><i style="background:var(--done)"></i>done</span>
+    <span><i style="background:var(--run)"></i>running</span>
+    <span><i style="background:var(--empty)"></i>empty diff</span>
+    <span><i style="background:var(--stale)"></i>stale claim</span>
+    <span><i style="background:var(--pend)"></i>pending</span>
+  </div>
+  <div id="warn"></div>
+  <div id="panel" class="panel" hidden>
+    <div class="panel-head">
+      <b id="panel-title"></b>
+      <button id="panel-close" title="close">close</button>
+    </div>
+    <div class="panel-tabs" id="panel-tabs"></div>
+    <pre id="panel-body"></pre>
+  </div>
+  <div class="wrap">
+    <table class="grid" id="grid"></table>
+  </div>
+  <div class="foot" id="foot"></div>
+  <script>
+    // The page is a pure view over /data: it renders whatever the server reports and holds
+    // no state of its own, so a reload or a restarted dashboard shows the same thing.
+
+    const $ = id => document.getElementById(id);
+
+    /**
+     * Encode String to HTML encoded String.
+     *
+     * Use TextNode to let browser do encoding.
+     * Copied from: https://docs.veracode.com
+     * @param {string} value String to encode
+     * @returns {string} Encoded string
+     */
+    function vcEncodeHtml(value) {
+      var text = document.createTextNode(value);
+      var p = document.createElement('p');
+      p.appendChild(text);
+      return p.innerHTML;
+    }
+
+    // ⚠️ vcEncodeHtml is for TEXT CONTENT ONLY. A text node serialises `<`, `>` and `&`, but
+    // NOT quotes, they need no escaping between tags. Inside an attribute they very much do:
+    //     `<span title="${vcEncodeHtml('1" onmouseover="steal()')}">`
+    // yields a real onmouseover attribute. So nothing below builds an attribute by string
+    // interpolation. Attributes are set through the DOM (textContent, className, title),
+    // where the value is never parsed as markup and no encoding is required at all.
+
+    const pct = d => d.total ? Math.round(100 * d.finished / d.total) : 0;
+
+    function renderHeader(d) {
+      $('pct').textContent  = `· ${d.finished}/${d.total} (${pct(d)}%)`;
+      $('out').textContent  = d.out;
+      $('fill').style.width = pct(d) + '%';
+    }
+
+    // Only the counts that mean something are shown: a row of zeroes is harder to scan
+    // than a short row, and "0 stale" invites a second look at nothing.
+    function renderStats(d) {
+      const c = d.counts;
+      const chips = [
+        [c.done,    'done'],
+        [c.running, 'running'],
+        [c.pending, 'pending'],
+        [c.empty   || 0, 'empty',     c.empty > 0],
+        [c.stale   || 0, 'stale',     c.stale > 0],
+        [d.mean_cell_s ? `${d.mean_cell_s}s` : 0, 'mean cell', !!d.mean_cell_s],
+        [d.eta_min != null ? `~${d.eta_min}m` : 0, 'remaining',
+         d.eta_min != null && c.pending + c.running > 0],
+      ];
+      $('stats').innerHTML = chips
+        .filter(([, show]) => show === undefined || show)
+        .map(([value, label]) =>
+          `<div class="k"><b>${vcEncodeHtml(value)}</b>${label}</div>`)
+        .join('');
+    }
+
+    // Stale and empty are the two states that need a human: one means a worker died, the
+    // other that the agent changed nothing. Both are easy to miss as a single off-colour
+    // square in a grid of two hundred, so they are also named in full.
+    function renderWarnings(d) {
+      const REASON = {
+        stale: 'worker died; a resume will retry it',
+        empty: 'agent produced no change',
+        refused: 'a safety classifier declined the task; NOT a result, the model never tried',
+        'rate-limited': 'hit a usage limit; NOT a result, a resume will retry it',
+        'agent-failed': 'the agent exited non-zero; NOT a result',
+        'timed-out': 'the agent ran past the time limit and was stopped; NOT a result',
+        unreviewed: 'leoprevent never reviewed this cell-run; NOT a valid leoprevent arm',
+      };
+      const bad = d.cells.filter(c => c.state in REASON);
+      const box = $('warn');
+      box.innerHTML = '';
+      if (bad.length === 0) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'warn';
+      const h = document.createElement('h3');
+      h.textContent = 'Needs attention';
+      wrap.appendChild(h);
+      // Built as DOM, not as an HTML string: each row is a button carrying the cell-run's own
+      // coordinates, so opening it needs no parsing and no value is ever treated as markup.
+      for (const c of bad) {
+        const b = document.createElement('button');
+        b.className = 'cellbtn';
+        b.textContent = `${c.state}, ${c.challenge} i${c.iteration} ${c.model} ${c.arm}`
+                      + ` (${REASON[c.state]})`;
+        b.onclick = () => openCell(c);
+        wrap.appendChild(b);
+      }
+      box.appendChild(wrap);
+    }
+
+    // One row per challenge, one column per iteration x model x arm, the shape of the grid the
+    // cycle is running, so a gap is visible as a gap rather than having to be counted.
+    //
+    // Built as DOM rather than as an HTML string, because every cell carries a title and a
+    // class. Setting those as properties means a value is never parsed as markup, so the
+    // question of whether it was encoded correctly does not arise.
+    function renderGrid(d) {
+      const columns = [];
+      for (let iteration = 1; iteration <= d.iterations; iteration++)
+        for (const model of d.models)
+          for (const arm of d.arms) columns.push({ iteration, model, arm });
+
+      const byKey = new Map(
+        d.cells.map(c => [`${c.challenge}|${c.iteration}|${c.model}|${c.arm}`, c]));
+
+      const el = (tag, parent, text) => {
+        const node = parent.appendChild(document.createElement(tag));
+        if (text !== undefined) node.textContent = text;
+        return node;
+      };
+
+      const grid = $('grid');
+      grid.replaceChildren();
+
+      // The model is only worth a column label when there is more than one to tell apart.
+      const head = el('tr', grid);
+      el('th', head);
+      for (const col of columns) {
+        el('th', head, `i${col.iteration} ${col.arm}` +
+                       (d.models.length > 1 ? ` ${col.model}` : '')).className = 'v';
+      }
+
+      for (const challenge of d.challenges) {
+        const row = el('tr', grid);
+        el('th', row, challenge.replace('challenge-', 'ch'));
+        for (const col of columns) {
+          const td = el('td', row);
+          const cell = byKey.get(`${challenge}|${col.iteration}|${col.model}|${col.arm}`);
+          if (!cell) continue;
+          const timing = cell.diff_lines != null
+            ? ` · ${cell.diff_lines} lines · ${cell.elapsed_s}s` : '';
+          const dot = el('button', td);
+          dot.className = `c ${cell.state}`;
+          dot.title = `${challenge} i${col.iteration} ${col.arm}, ${cell.state}${timing}`
+                    + ' (click for the agent log)';
+          dot.onclick = () => openCell(cell);
+        }
+      }
+    }
+
+    // Detail panel. Fetches one cell-run from /cell and shows the agent's own output, the
+    // plugin log and the diff. Read-only, like the rest of the dashboard: it only ever GETs.
+    let panelCell = null;
+
+    function openCell(c) {
+      panelCell = c;
+      const q = new URLSearchParams({ challenge: c.challenge, iteration: c.iteration,
+                                      model: c.model, arm: c.arm });
+      $('panel').hidden = false;
+      $('panel-title').textContent = `${c.challenge} i${c.iteration} ${c.model} ${c.arm}`;
+      $('panel-body').textContent = 'loading...';
+      fetch('/cell?' + q).then(r => r.json()).then(showCell).catch(e => {
+        $('panel-body').textContent = 'could not load: ' + e;
+      });
+    }
+
+    function showCell(d) {
+      if (d.error) { $('panel-body').textContent = d.error; return; }
+      const m = d.meta || {};
+      const views = {
+        'agent output': d.agent_output || '(the agent wrote no closing message)',
+        'plugin log': (d.plugin_log || []).length
+          ? d.plugin_log.map(r => {
+              const extra = Object.keys(r)
+                .filter(k => !['time', 'level', 'msg', 'detail'].includes(k))
+                .map(k => `${k}=${JSON.stringify(r[k])}`).join(' ');
+              return `${r.time} ${r.level.padEnd(5)} ${r.msg}${extra ? '  ' + extra : ''}`
+                   + (r.detail ? '\n' + r.detail.map(x => '        ' + x).join('\n') : '');
+            }).join('\n')
+          : '(no plugin log: the raw arm does not load it)',
+        'diff': d.diff || '(empty diff: the agent changed nothing)',
+        'meta': JSON.stringify(m, null, 1),
+      };
+      const tabs = $('panel-tabs');
+      tabs.innerHTML = '';
+      let active = 'agent output';
+      const paint = () => {
+        $('panel-body').textContent = views[active];
+        [...tabs.children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === active)));
+      };
+      for (const k of Object.keys(views)) {
+        const b = document.createElement('button');
+        b.textContent = k;
+        b.dataset.k = k;
+        b.onclick = () => { active = k; paint(); };
+        tabs.appendChild(b);
+      }
+      paint();
+    }
+
+    $('panel-close').onclick = () => { $('panel').hidden = true; panelCell = null; };
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') $('panel-close').click();
+    });
+
+    function renderFooter(d) {
+      $('foot').textContent =
+        `${d.models.join(', ')} · arms ${d.arms.join('/')} · ${d.iterations} iteration(s) · ` +
+        `${d.workers} workers · refreshed ${d.generated}`;
+    }
+
+    async function tick() {
+      let data;
+      try {
+        data = await (await fetch('/data')).json();
+      } catch {
+        return;   // dashboard outlives the run it watches; a dropped poll is not an error
+      }
+      if (data.error) { $('out').textContent = data.error; return; }
+      renderHeader(data);
+      renderStats(data);
+      renderWarnings(data);
+      renderGrid(data);
+      renderFooter(data);
+    }
+
+    tick();
+    setInterval(tick, 5000);
+  </script>
+</body>
+
+</html>

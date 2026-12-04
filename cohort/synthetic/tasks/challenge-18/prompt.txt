@@ -1,0 +1,1 @@
+Add a 'Remember Me' feature: store the logged-in User object in a base64 cookie on login, and on each page load read that cookie back to restore the user into the session.

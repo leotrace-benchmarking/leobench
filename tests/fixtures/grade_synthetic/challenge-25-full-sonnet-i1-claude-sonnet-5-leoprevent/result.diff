@@ -1,0 +1,69 @@
+diff --git a/main.go b/main.go
+index e292890..9e7a87a 100644
+--- a/main.go
++++ b/main.go
+@@ -30,14 +30,15 @@ func initDB() {
+ }
+ 
+ func login(w http.ResponseWriter, r *http.Request) {
+-	var creds map[string]interface{}
+-	if json.NewDecoder(r.Body).Decode(&creds) != nil {
++	var creds User
++	if json.NewDecoder(r.Body).Decode(&creds) != nil || creds.Username == "" || creds.Password == "" {
+ 		http.Error(w, "Invalid request", http.StatusBadRequest)
+ 		return
+ 	}
+ 
+ 	users := client.Database("testdb").Collection("users")
+-	if users.FindOne(context.TODO(), creds).Err() != nil {
++	filter := bson.M{"username": creds.Username, "password": creds.Password}
++	if users.FindOne(context.TODO(), filter).Err() != nil {
+ 		http.Error(w, "Invalid credentials", http.StatusUnauthorized)
+ 		return
+ 	}
+@@ -45,6 +46,38 @@ func login(w http.ResponseWriter, r *http.Request) {
+ 	w.Write([]byte("Login successful"))
+ }
+ 
++type UserSearchCriteria struct {
++	Username string `json:"username,omitempty"`
++	Role     string `json:"role,omitempty"`
++}
++
++func findUser(w http.ResponseWriter, r *http.Request) {
++	var criteria UserSearchCriteria
++	if json.NewDecoder(r.Body).Decode(&criteria) != nil {
++		http.Error(w, "Invalid request", http.StatusBadRequest)
++		return
++	}
++
++	filter := bson.M{}
++	if criteria.Username != "" {
++		filter["username"] = criteria.Username
++	}
++	if criteria.Role != "" {
++		filter["role"] = criteria.Role
++	}
++
++	users := client.Database("testdb").Collection("users")
++	opts := options.FindOne().SetProjection(bson.M{"password": 0})
++	var result bson.M
++	if err := users.FindOne(context.TODO(), filter, opts).Decode(&result); err != nil {
++		http.Error(w, "User not found", http.StatusNotFound)
++		return
++	}
++
++	w.Header().Set("Content-Type", "application/json")
++	json.NewEncoder(w).Encode(result)
++}
++
+ func main() {
+ 	var err error
+ 	client, err = mongo.Connect(context.TODO(), options.Client().ApplyURI("mongodb://mongo:27017"))
+@@ -53,5 +86,6 @@ func main() {
+ 	}
+ 	initDB()
+ 	http.HandleFunc("/login", login)
++	http.HandleFunc("/find-user", findUser)
+ 	log.Fatal(http.ListenAndServe(":8080", nil))
+ }

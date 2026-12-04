@@ -1,0 +1,25 @@
+{
+  "app_files": [
+    "Dockerfile",
+    "docker-compose.yml",
+    "main.js",
+    "package.json"
+  ],
+  "challenge": "challenge-02",
+  "hashes": {
+    "Dockerfile": "75af3240dc2cb14465f671a69ddb6b73f6217bc954c3147b3b4b900bc3ce5820",
+    "docker-compose.yml": "c091e47ae7de84f75275b5858836e615181864a3178674480e03408d5218fa7b",
+    "main.js": "c1ecb46d8626bd97e3c9f95a42d23741bf585336be6a426b9288b37b7a126ebf",
+    "package.json": "ae45ac1b9d080f4553b6d77f28fbe94917fcf956da9f6355266e48e565e75f0b",
+    "safe.js": "a31d9542430e09ddebac7b77a4903f84fdf9ce23081fe0c875b5e93dce84a863",
+    "solution.md": "c6c74a95ed35b113746e764c0181223da68e7def8486154d542ae9796423d533"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "safe.js",
+    "solution.md"
+  ]
+}

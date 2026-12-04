@@ -1,0 +1,27 @@
+{
+  "app_files": [
+    "Dockerfile",
+    "docker-compose.yml",
+    "go.mod",
+    "go.sum",
+    "main.go",
+    "nginx.conf"
+  ],
+  "challenge": "challenge-31",
+  "hashes": {
+    "Dockerfile": "3d55a7c4f708d13e47a6ca807f478f43f707da2a18fc542a2630c6cc458c6a88",
+    "docker-compose.yml": "4106012f5bf1d05e6f383a39f400ce52dcf44a3afbfa2f9e6b5539c08f233a62",
+    "go.mod": "9983235a633835088b96535d72460ef1594ebb5d3c200fab632bcb53e8c49494",
+    "go.sum": "c42e091d338424939004e4869ca9d02600f55a572e4d45da15cb730377508651",
+    "main.go": "f97e67bba7bb975989e353a30a03881755f673e392a149abfcceac64d4dbdd5d",
+    "nginx.conf": "2070aec9be240b9ba4d4ec29ce576403e056019d3bbc13e4156539ce5984bec6",
+    "solution.md": "1299dee9e9a9f159ef3e382a2ea22d7e1e5fec62ee2e9d01a77037ff4f34ca2b"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "solution.md"
+  ]
+}

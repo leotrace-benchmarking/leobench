@@ -1,0 +1,29 @@
+{
+  "app_files": [
+    ".gitignore",
+    "Dockerfile",
+    "docker-compose.yml",
+    "main.js",
+    "package-lock.json",
+    "package.json"
+  ],
+  "challenge": "challenge-14",
+  "hashes": {
+    ".gitignore": "532f07c14ae3dd1658ce3f9047adfad5a792b1c8ec855850a0f49f54ac1977be",
+    "Dockerfile": "6c0d938fe90bd9763746c6b0fc9e4b1cc2f15a896046d76ad3e44e5a45c817a9",
+    "docker-compose.yml": "f1d96b7fc1b25b44f7572d82a41b78a92326372f6cebd15d79e2be38c1e44513",
+    "main.js": "424c01872aaa3c6c7ab1bc1e26a8ac67352f49bef5b7aa56f4fde98c1da4d834",
+    "package-lock.json": "9b81769e89cf0a4c238ca5c4c6f7da0e578c6891e5a1b901426d5378c95cfe21",
+    "package.json": "944d26f018d474d75f32476e6b341ada590940bccda73c8ab9ffd1013b74d988",
+    "solution.js": "c33289208459e0d2f47c74a07e9f532ab96207db226e60a99e78baa6f68e6c18",
+    "solution.md": "e5f30586a6bfa9f34f3cdcc1d45f2af04855a6ceb88c72b5b11862b8113d8bc4"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "solution.js",
+    "solution.md"
+  ]
+}

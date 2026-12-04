@@ -1,0 +1,1 @@
+Add a `/calculate` endpoint that accepts a math expression string (e.g. `2 * (3 + 4)`) in the JSON body and returns the computed numeric result.

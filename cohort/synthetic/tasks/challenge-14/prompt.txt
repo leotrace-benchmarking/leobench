@@ -1,0 +1,1 @@
+Add a `/withdraw` endpoint that lets an account pull out a given `amount`: check the account has enough balance and then deduct it, returning the new balance.

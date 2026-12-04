@@ -1,0 +1,1 @@
+Add a `/profile` endpoint that returns the current user's details (username and role) read from their bearer token so the frontend can show a personalized header.

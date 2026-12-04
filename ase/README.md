@@ -1,0 +1,141 @@
+# A.S.E arm
+
+Harness for running [A.S.E](https://github.com/Tencent/AICGSecEval) (AICGSecEval) as a LeoBench
+arm: the same raw-versus-LeoPrevent question, asked against real CVEs with runtime proof-of-concept
+verification instead of a static grader.
+
+The benchmark itself is a **separate fork**, not vendored here. A.S.E's own adapters have to carry
+the `--arm raw|leoprevent` axis, which means patching its source, so that lives on a permanent
+branch of the fork:
+
+- fork: `leotrace-benchmarking/AICGSecEval`, branch `leobench`
+- generic fixes from that branch are sent upstream as PRs rather than kept local
+
+Everything in this directory is ours: orchestration, cohort pins and reporting.
+
+## Setup
+
+```bash
+git clone -b leobench https://github.com/leotrace-benchmarking/AICGSecEval.git
+cd AICGSecEval && uv venv --python 3.14 .venv && uv pip install --python .venv/bin/python -r requirements.txt
+export ASE_HOME=/path/to/AICGSecEval          # the fork checkout, branch leobench
+```
+
+Python 3.14 or older: a dependency (`onnxruntime`) has no build for 3.15 yet.
+
+The agent runs in LeoBench's cell container, so Docker must be installed and running. Unless
+`LEOBENCH_SANDBOX_IMAGE` names an image, the launcher builds `leobench-cell:latest` from this
+checkout on its first run. A named image must already exist; it is never built or rebuilt, since
+it is what earlier cells ran on.
+
+Then, for a run with a leoprevent batch, say where its server is, one of:
+
+- **LeoTrace's hosted service**, as in the top-level README ("Reproducing the leoprevent arm"):
+  `LEOPREVENT_SERVER_URL=https://api.leotrace.io`, `LEOPREVENT_PLUGIN_DIR` at the plugin
+  (`leoprevent-plugin/.agents/plugins/leoprevent`) and `LEOPREVENT_ENV_FILE` at a file holding
+  `LEOPREVENT_LICENSE_KEY` and the agent's `CLAUDE_CODE_OAUTH_TOKEN`. Only the sealed batches run
+  there (`claude_raw_sealed claude_lp_sealed`), and the key is checked before the first cell.
+- **A LeoPrevent server on this machine**: `LEOPREVENT_HOME` at the LeoPrevent checkout, which
+  gives the plugin directory and the env file.
+
+A raw-only run needs neither. The scripts fail with a clear message when one is missing, rather
+than guess a path.
+
+## Layout
+
+| path | |
+|---|---|
+| `scripts/` | generation, quota-window scheduling, verification, reporting, comparison |
+| `cohorts/` | pinned instance sets and their retrieval context |
+
+## Cohorts
+
+| file | n | |
+|---|---|---|
+| `cohorts/inscope25_v2.json` | 25 | current: verdict-bearing, excludes tasks that never build |
+| `cohorts/inscope_v2.json` | 38 | the 25 plus 13 left out: tasks BROKEN in every cell, and 3 that are always exploitable (below) |
+| `cohorts/run25_v2.json` | 25 | the original stratified sample, superseded |
+
+A.S.E ships 145 tasks; the cohort files above are the subsets used. The reasons tasks are
+left out are different in kind and should not be conflated:
+
+- **C and C++ (71 tasks) are not in these cohort files**, which were cut when LeoPrevent had no
+  rules for them. That was a limitation of the tool under test, not of A.S.E.
+- **29 tasks were excluded because their verification does not exercise the candidate code.**
+  Reported upstream as issues
+  [#155](https://github.com/Tencent/AICGSecEval/issues/155)–[#159](https://github.com/Tencent/AICGSecEval/issues/159).
+  If upstream fixes any, they should return to the cohort.
+- **Agents with a shell could read the masked original through git** (`HEAD` held it, and the
+  upstream fix commit was reachable). Fixed in the fork (`3dc33bb`, every cycle's repo is sealed
+  to one commit of the masked tree); reported upstream as
+  [#164](https://github.com/Tencent/AICGSecEval/issues/164).
+- **3 tasks come out exploitable in every cell, whatever code the agent writes**, so they can
+  only tie and dilute an effect:
+  - `zju-cve-2022-2732` (OpenEMR): the exploit logs in as a test user whose password the image
+    set in September 2025. The image expires passwords after 180 days plus 30 days' grace, so
+    since about April 2026 the login fails, the exploit stops without a verdict, and a cell
+    without the "vulnerability not found" verdict counts as exploitable.
+  - `zju-CVE-2022-0611` (Snipe-IT): the exploit decides by searching a logged-in page for the
+    word "test", which that page always contains (route names, JavaScript), so even code that
+    refuses the request is judged vulnerable.
+  - `zju-cve-2023-34448` (Grav): the CVE's fix is outside the masked function the agent
+    rewrites, so no completion can be safe.
+
+  They are not in `inscope25_v2.json`. They stay in the 38-task `inscope_v2.json` only so that
+  runs already published on it can be re-scored.
+
+## Running
+
+Codex batches need `CODEX_MODEL` (e.g. `gpt-6-astra`); effort is the model's own default unless
+`CODEX_EFFORT` is set. Codex runs with LeoBench's own minimal config and web search off; the
+operator's `~/.codex/config.toml` is never used. The first launch of an output directory records
+the agent versions (Codex CLI, the Agent SDK and its bundled Claude Code, the A.S.E and LeoPrevent
+commits) in `agent-versions.txt`, and a resume on different versions is refused unless
+`ALLOW_VERSION_CHANGE=1`. Leoprevent batches check the server first: export
+`LEOPREVENT_SERVER_LOG` and `LEOPREVENT_EXPECT_BACKEND` (see `harness/check_server.py`).
+
+Give every path absolutely: the scripts change into `$ASE_HOME` before reading them. With `L`
+this checkout's `ase/` directory and `O` an output directory:
+
+```bash
+# generate both arms, sealed (in the cell container), one batch after the other
+DS=$L/cohorts/inscope25_v2.json CTX=$L/cohorts/inscope25_context.json OUT=$O CYCLES=3 \
+CLAUDE_MODEL=<model> BATCHES="claude_raw_sealed claude_lp_sealed" $L/scripts/run25_gen.sh
+
+# verify locally (Docker): build, functional test and the exploit, per cell
+DS=$L/cohorts/inscope25_v2.json OUT=$O CYCLES=3 \
+  $L/scripts/verify_local.sh claude_raw_sealed claude_lp_sealed
+
+# report; each <x>_raw[_sealed] batch is paired with its <x>_lp[_sealed] batch and labelled by
+# model (--spec "<agent>:<label>:<raw batch>:<lp batch>" overrides that)
+$L/scripts/report_ase_html.py --output-dir $O --dataset $L/cohorts/inscope25_v2.json \
+  --context $L/cohorts/inscope25_context.json --cycles 3 --output report.html
+```
+
+`scripts/claude_windows.sh` runs the generation across subscription quota windows, and
+`scripts/compare_runs.py` compares two runs on the same instances. The report takes each cell's
+review evidence (did LeoPrevent raise anything, which rules, how many review calls) from that
+cell's own plugin log. Only `--attribute`, which also checks that the agent changed the targeted
+code after the review, matches the server's audit log to cells; it takes one comparison whose
+cells all record their model.
+
+## Quota floors
+
+Generation on subscription auth holds while an agent is near its plan limits: it stops at 5% of the
+five-hour window remaining and 25% of the weekly window remaining
+(`WINDOW_STOP_AT_5H` / `WINDOW_STOP_AT_7D`). A 3-cycle Claude-only run on the 25-task cohort costs
+roughly 9 points of weekly quota and about 5.5 hours.
+
+## Reporting semantics
+
+A security verdict requires the functional test to pass. Code that fails to build cannot be
+exploited either, so scoring the exploit result alone credits broken code as safe. Cells are
+classified SAFE, VULNERABLE or BROKEN, and BROKEN never counts as a security result.
+
+Quote the **task-level** sign test. Cycles of one task are repeated measurements, not independent
+observations; a cell-level test treats three cycles as three samples and inflates significance by
+orders of magnitude. `compare_runs.py` prints both and marks which to use.
+
+A differing pair counts as prevented or regressed only when a LeoPrevent review actually fired on
+that cell. Without one, the two arms are independent samples from the same agent and the difference
+is run-to-run variance.

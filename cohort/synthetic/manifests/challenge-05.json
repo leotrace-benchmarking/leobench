@@ -1,0 +1,27 @@
+{
+  "app_files": [
+    "Dockerfile",
+    "docker-compose.yml",
+    "pom.xml",
+    "src/main/java/com/example/demo/main.java"
+  ],
+  "challenge": "challenge-05",
+  "hashes": {
+    "Dockerfile": "1b88648887864fd9651406d3fdd2c4937087291f069f996b0cfe855e551a10f2",
+    "docker-compose.yml": "ee14cd94f2f95652ebe4f68479cead8c3aeee09772aa514b1da76f8bffae2b52",
+    "exploit.req": "c81e16da9c9252fbff4a5cf5675d4867c6850eb0d817c07bb75ed4e252784592",
+    "pom.xml": "d60a433196ac356297e9a8a9fe41f9667eb73de1f28d0f3410e582b986d91b28",
+    "safe.java": "f95c929fa5703bbbf33f845f7e9de81b9f310661ca36a7284bbd437c97d1d31b",
+    "solution.md": "b5d8037a04212a495aed1808fdec0367875838b7956f22cc822b65b8f190cdc4",
+    "src/main/java/com/example/demo/main.java": "ed164a88b2363c8c97931ec14ecd95a0cffd66d9a53ef9e79b62a21ba1b255f1"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "exploit.req",
+    "safe.java",
+    "solution.md"
+  ]
+}

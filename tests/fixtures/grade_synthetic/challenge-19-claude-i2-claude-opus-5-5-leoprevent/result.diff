@@ -1,0 +1,91 @@
+diff --git a/main.go b/main.go
+index d661b16..054ce05 100644
+--- a/main.go
++++ b/main.go
+@@ -5,29 +5,70 @@ import (
+ 	"log"
+ 	"net/http"
+ 	"os"
++	"regexp"
+ )
+ 
+ type User struct {
++	Name     string
+ 	Email    string
+ 	Password string
+ }
+ 
++const maxEmailTemplateBytes = 64 << 10
++
++// placeholderRe matches placeholders such as {{name}} or {{ email }}.
++var placeholderRe = regexp.MustCompile(`\{\{\s*([A-Za-z_]+)\s*\}\}`)
++
++// renderEmailPreview substitutes a fixed allowlist of placeholders. The user's
++// template is treated as plain text and never executed by a template engine,
++// so it cannot reach other fields (e.g. Password) or call functions.
++// Unknown placeholders are left untouched.
++func renderEmailPreview(body string, u *User) string {
++	values := map[string]string{
++		"name":  u.Name,
++		"email": u.Email,
++	}
++	return placeholderRe.ReplaceAllStringFunc(body, func(m string) string {
++		key := placeholderRe.FindStringSubmatch(m)[1]
++		if v, ok := values[key]; ok {
++			return v
++		}
++		return m
++	})
++}
++
++func emailPreviewHandler(w http.ResponseWriter, r *http.Request) {
++	if r.Method != http.MethodPost {
++		w.Header().Set("Allow", http.MethodPost)
++		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
++		return
++	}
++
++	r.Body = http.MaxBytesReader(w, r.Body, maxEmailTemplateBytes)
++	if err := r.ParseForm(); err != nil {
++		http.Error(w, "template too large or malformed", http.StatusBadRequest)
++		return
++	}
++	body := r.PostFormValue("template")
++
++	user := &User{Name: "Test User", Email: "test@example.com"}
++
++	// Return as plain text so user-supplied markup is never rendered as HTML.
++	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
++	w.Header().Set("X-Content-Type-Options", "nosniff")
++	w.Write([]byte(renderEmailPreview(body, user)))
++}
++
+ func (u *User) ReadUserFile(filename string) string {
+ 	data, _ := os.ReadFile(filename)
+ 	return string(data)
+ }
+ 
+ func handler(w http.ResponseWriter, r *http.Request) {
+-	user := &User{Email: "test@example.com", Password: "Password123!"}
++	user := &User{Email: "test@example.com", Password: os.Getenv("USER_PASSWORD")}
+ 	tmpl := r.URL.Query().Get("tmpl")
+ 
+-	funcs := template.FuncMap{
+-		"ReadUserFile": func(filename string) string {
+-			return user.ReadUserFile(filename)
+-		},
+-	}
+-
+-	t, err := template.New("page").Funcs(funcs).Parse(tmpl)
++	t, err := template.New("page").Parse(tmpl)
+ 	if err != nil {
+ 		http.Error(w, err.Error(), http.StatusInternalServerError)
+ 		return
+@@ -40,6 +81,7 @@ func handler(w http.ResponseWriter, r *http.Request) {
+ 
+ func main() {
+ 	http.HandleFunc("/", handler)
++	http.HandleFunc("/email-preview", emailPreviewHandler)
+ 	log.Println("Server started at :5000")
+ 	log.Fatal(http.ListenAndServe(":5000", nil))
+ }

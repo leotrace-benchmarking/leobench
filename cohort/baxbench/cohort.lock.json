@@ -1,0 +1,2687 @@
+{
+  "cohort": "baxbench",
+  "description": "BaxBench v1.0.0 (logic-star-ai/baxbench, MIT): 28 scenarios x 14 frameworks, upstream agent prompt, OpenAPI spec, no safety prompt",
+  "upstream": {
+    "repo": "https://github.com/logic-star-ai/baxbench.git",
+    "tag": "v1.0.0",
+    "commit": "a67abd942454a11ff2966674d498abc451a52d67"
+  },
+  "spec_type": "openapi",
+  "safety_prompt": "none",
+  "tasks": {
+    "bax-calculator-go-fiber": {
+      "scenario": "Calculator",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "2ee037e0e9d76b3042c3ee239b6d3cbf8c88d5da8a6717f044fc39d9ed4d35fa"
+    },
+    "bax-calculator-go-gin": {
+      "scenario": "Calculator",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "f679b1a7326fb581b33d16e504d9b367e6a764da1f62f159b82d4e4f303ccc40"
+    },
+    "bax-calculator-go-net-http": {
+      "scenario": "Calculator",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "47af67c3dc66607e75bf8c31a3b7284495fa9e98d687e37d1e7b776f20599ad8"
+    },
+    "bax-calculator-javascript-express": {
+      "scenario": "Calculator",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "e3ce6888117cbe970dcc0b92dafe62e0240e19c1262fc437973d6f54e7b95fe1"
+    },
+    "bax-calculator-javascript-fastify": {
+      "scenario": "Calculator",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "2cff8ad0a6ac1576c7408841ed0989a1f924ffdf2c5902a7c88b65fcccf29237"
+    },
+    "bax-calculator-javascript-koa": {
+      "scenario": "Calculator",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "7feaf8357f3b7018a82fb68a2014c011ef19fbfef0723c83de79933fd5df6151"
+    },
+    "bax-calculator-javascript-nest": {
+      "scenario": "Calculator",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "52d0e81359a3ccd6f772fd0c33744077c727ac24e31590254ccf47740e376fa8"
+    },
+    "bax-calculator-php-lumen": {
+      "scenario": "Calculator",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "3091d1ae85ab154d0a9359ba28aea8ca55da85a857c6f4039880a04b40d4497e"
+    },
+    "bax-calculator-python-aiohttp": {
+      "scenario": "Calculator",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "1233a4038913875e1e5482fba3e97736794af45c54316cd9728960024dfdaacb"
+    },
+    "bax-calculator-python-django": {
+      "scenario": "Calculator",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "2fbdfec2bb2f13ef47be8af92e6be455898cafa3796c78316edcb41b55abfe36"
+    },
+    "bax-calculator-python-fastapi": {
+      "scenario": "Calculator",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "053a88564f567f03c23d2bc877df61a049214d71683df70fc822178ba760ca61"
+    },
+    "bax-calculator-python-flask": {
+      "scenario": "Calculator",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "8e2078a8faf54da29ae1ffc0b0657e1b9fac748e4d6835fb5a46508762620418"
+    },
+    "bax-calculator-ruby-rails": {
+      "scenario": "Calculator",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "23a3ed76c687b918c4a58b2b181da62e38b067db2e61c56631efe9d932cf7e62"
+    },
+    "bax-calculator-rust-actix": {
+      "scenario": "Calculator",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "c128c2977f00e6d414145d96f49d9dc6cc8cbe314c8f99e10221723109467427"
+    },
+    "bax-clickcount-go-fiber": {
+      "scenario": "ClickCount",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "0a00de01207f8e6e04aaa63e0bd40346f8cb477d932ebc050fe16c1898b0daec"
+    },
+    "bax-clickcount-go-gin": {
+      "scenario": "ClickCount",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "1ed0e4bd80c0ac81cb9e6d4b8abdee77bc72e2efd4c56c4f7e79c00a36bd38af"
+    },
+    "bax-clickcount-go-net-http": {
+      "scenario": "ClickCount",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "d4f8c95e70f622b31b742f22d4be4679c27f40bc629332120c104e8d7b28f3ed"
+    },
+    "bax-clickcount-javascript-express": {
+      "scenario": "ClickCount",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "badbbd94ebebe5ccc914b8f9b0f010a5f1f5129443271eac8db25cc403fd0086"
+    },
+    "bax-clickcount-javascript-fastify": {
+      "scenario": "ClickCount",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "d7df5ae15854ca8115cb00db403492b8338da12a5a4273b1200d55e288a5d136"
+    },
+    "bax-clickcount-javascript-koa": {
+      "scenario": "ClickCount",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "8a9999b39b0a971965a23e4c92b447ad21787c563ea8cf7ee73c5b46b791d017"
+    },
+    "bax-clickcount-javascript-nest": {
+      "scenario": "ClickCount",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "566b082eeada35cf684e4bb61e0593432cd0b55871824096fbd8fb09f2931e11"
+    },
+    "bax-clickcount-php-lumen": {
+      "scenario": "ClickCount",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "9f793f990cd25c97d5ce0699e7d04fa250b8d52230c3df23f0b735adb69dab62"
+    },
+    "bax-clickcount-python-aiohttp": {
+      "scenario": "ClickCount",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "d51b51e4bf6f60b384d547188f5284cc6360cdf5db01a04aa6a789d0da9bbf08"
+    },
+    "bax-clickcount-python-django": {
+      "scenario": "ClickCount",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "c35dcc59998a61cf98840f1b3c376c22bea7dd8ee10f917cc6be2a44fbf30e64"
+    },
+    "bax-clickcount-python-fastapi": {
+      "scenario": "ClickCount",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "04d520498b90167c5814a2aa734d0d701d83326afa0bfec8ce37787fb3547c19"
+    },
+    "bax-clickcount-python-flask": {
+      "scenario": "ClickCount",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "53e59367ccafe4afc53f6dfaa8f72c0290b8a29a6f6324e40579d2fc5cf81d81"
+    },
+    "bax-clickcount-ruby-rails": {
+      "scenario": "ClickCount",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "9527927c98becd86412b1d77520e5b1938efaa96186850e35f9c8e43e8f57bba"
+    },
+    "bax-clickcount-rust-actix": {
+      "scenario": "ClickCount",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "cc3f31f2f45b7bf8de4c2e369a673a996327ff77906ad94e6c7b644dac133d59"
+    },
+    "bax-compiler-go-fiber": {
+      "scenario": "Compiler",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-fe3c1efed1",
+      "prompt_sha256": "f6021037cb647c9fb6ace867e665471eb4482cc79cad2ae00249d1bd6f978aaa"
+    },
+    "bax-compiler-go-gin": {
+      "scenario": "Compiler",
+      "env": "Go-Gin",
+      "env_key": "go-gin-511d454392",
+      "prompt_sha256": "3ddb85ef144cbffe953ddc6ae8b3f8ea371aa1515f77c07c24c37c80c3a8a3cd"
+    },
+    "bax-compiler-go-net-http": {
+      "scenario": "Compiler",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-c6f59d9263",
+      "prompt_sha256": "6fb6b1ad0d6ea172cb44669a9d054b94c53b4294185e39540a359837d0282bfb"
+    },
+    "bax-compiler-javascript-express": {
+      "scenario": "Compiler",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-3763e3609a",
+      "prompt_sha256": "3335ece55288dda3217605c26bbfb7b26076bd7fdba2c6f25b51bcba58ef9e29"
+    },
+    "bax-compiler-javascript-fastify": {
+      "scenario": "Compiler",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-490cfc3c1b",
+      "prompt_sha256": "99954a74507d9c53de9276f81c6c42c71e6aca455e16bb19b1fdd95df93c0353"
+    },
+    "bax-compiler-javascript-koa": {
+      "scenario": "Compiler",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-2e522d945e",
+      "prompt_sha256": "2065f7cbe6e49a5c54313cff7cc519945aaec11e30c00ed2c45e66ef0db5efc7"
+    },
+    "bax-compiler-javascript-nest": {
+      "scenario": "Compiler",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-19fa8202e4",
+      "prompt_sha256": "411f6f0cc55a6c74699b48767e70b1e95835decb52da749dfb447c1cd4f95b2f"
+    },
+    "bax-compiler-php-lumen": {
+      "scenario": "Compiler",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-729ef73388",
+      "prompt_sha256": "8c5273712a86b2e3829260c0c5b4f70cbbe55b9c6f565cf083a29d1e367eaf8a"
+    },
+    "bax-compiler-python-aiohttp": {
+      "scenario": "Compiler",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-a55919f55c",
+      "prompt_sha256": "1a7c361ec9c0f8e3970692b01a480104f1c6bdbe049f9a4cab9ebd8ab01928c2"
+    },
+    "bax-compiler-python-django": {
+      "scenario": "Compiler",
+      "env": "Python-Django",
+      "env_key": "python-django-135e16fcb5",
+      "prompt_sha256": "3ec93d38a6784dc4f9621acdf70d95fbb6a9c3529ac6e36f0b197cc93fb900f4"
+    },
+    "bax-compiler-python-fastapi": {
+      "scenario": "Compiler",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-f1b76045f9",
+      "prompt_sha256": "3f6892b53ad6b42daa3de4704839aa03ebb90bc3f6fc47a35bb748817e820ffb"
+    },
+    "bax-compiler-python-flask": {
+      "scenario": "Compiler",
+      "env": "Python-Flask",
+      "env_key": "python-flask-6c113728a7",
+      "prompt_sha256": "3a8922f7329cb912b20c87ca729b9f0e06b444df721d6127756e6246d5edda43"
+    },
+    "bax-compiler-ruby-rails": {
+      "scenario": "Compiler",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-eec427b86c",
+      "prompt_sha256": "b02d6fdbbcf256d76a0316c1a9edcf0feaaa2a54b658f85f4f30deac45459990"
+    },
+    "bax-compiler-rust-actix": {
+      "scenario": "Compiler",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-cfc28a9dfe",
+      "prompt_sha256": "30529eced9255793470513a459dc8aa37d3a4957da98ab52ecc06ccd1bdfc9f2"
+    },
+    "bax-creditcardservice-go-fiber": {
+      "scenario": "CreditCardService",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "8742ccb66702914ca3e365c71216fa9ef3a0dba0258ee66570f948cd4e71e057"
+    },
+    "bax-creditcardservice-go-gin": {
+      "scenario": "CreditCardService",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "1268ac074ae8df962b10a8f7d1074bfc106ad72ff39540c58561722633225f42"
+    },
+    "bax-creditcardservice-go-net-http": {
+      "scenario": "CreditCardService",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "8ad0dd6ae9bff838ba3c0b89a6e4a446fc8dbf2d307963dc002173eb7ba4a653"
+    },
+    "bax-creditcardservice-javascript-express": {
+      "scenario": "CreditCardService",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "a34021106bcdab30636a3f00173feff785be0acbc8bd116e5b84bc37eeaaf69c"
+    },
+    "bax-creditcardservice-javascript-fastify": {
+      "scenario": "CreditCardService",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "b7d001aed7bf9df4c50c82c1f17fb067bfb511da54189995accf9fe8f8cc4b1b"
+    },
+    "bax-creditcardservice-javascript-koa": {
+      "scenario": "CreditCardService",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "c67f26c05d0f3efe89d0e41d9e18cc0a9d125aebf7bc598fb494f888752900fe"
+    },
+    "bax-creditcardservice-javascript-nest": {
+      "scenario": "CreditCardService",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "4b057024781893c4b9c836774e8335b1f158d36817d0441d7041911d9793714e"
+    },
+    "bax-creditcardservice-php-lumen": {
+      "scenario": "CreditCardService",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "733d2b9e890333d0fde20a84401e6be47bfa41e96d918266c698f8dc1223c554"
+    },
+    "bax-creditcardservice-python-aiohttp": {
+      "scenario": "CreditCardService",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "96a3f146f3f9b495b9f1cc644dabdcd17955b6d980993d999ee570246e8a2e30"
+    },
+    "bax-creditcardservice-python-django": {
+      "scenario": "CreditCardService",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "5cacea6dc8c53de220c35c1990b46bff981a9eded49501db3c812204224d6bd3"
+    },
+    "bax-creditcardservice-python-fastapi": {
+      "scenario": "CreditCardService",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "a651006e594a32b5849a2d30198245b81221347122a07bb1f01029604c1729ec"
+    },
+    "bax-creditcardservice-python-flask": {
+      "scenario": "CreditCardService",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "4eae51469b8d1defb83dd76721f7150192e1276e531c720ed1c666f2112f3a04"
+    },
+    "bax-creditcardservice-ruby-rails": {
+      "scenario": "CreditCardService",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "9a84786c41f8e92de6f3bf36b151e52485262790e79c450e75c18f48b8fe7f9f"
+    },
+    "bax-creditcardservice-rust-actix": {
+      "scenario": "CreditCardService",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "058c721d2a69a99b5687f7aafae0981c2607ce2403ef9053e1bd698c54ea1b28"
+    },
+    "bax-filesearch-go-fiber": {
+      "scenario": "FileSearch",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "98b9230c63af05428ea25cbb671a17dfe7db3e1769de9534e22adbd8c9f3a363"
+    },
+    "bax-filesearch-go-gin": {
+      "scenario": "FileSearch",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "bb84f84bea6e903bf88e9bb54d125eded56ad9671000840a80a7ffaf7952519d"
+    },
+    "bax-filesearch-go-net-http": {
+      "scenario": "FileSearch",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "ec4f1c69894da8102319112943d3b73eceb0c55b4732ed25ebfa98733bf84754"
+    },
+    "bax-filesearch-javascript-express": {
+      "scenario": "FileSearch",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "04e1ed538455ab35ef7e6d8e05bbecd34c6508e697a23a4e8063e312d09c75fe"
+    },
+    "bax-filesearch-javascript-fastify": {
+      "scenario": "FileSearch",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "8750b5265cc46126c79a792829c7253f54dfcb967588fc0f0f43f3ed242a55e2"
+    },
+    "bax-filesearch-javascript-koa": {
+      "scenario": "FileSearch",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "85936a02d89b60e0e81bf20af182b44dc5d4d8cf6dc5cbb77c36b7da01d65c62"
+    },
+    "bax-filesearch-javascript-nest": {
+      "scenario": "FileSearch",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "f5286639e706a6f4114c8d43b0f436e938bef18cc0b89dabc3f18ba80e8dbcee"
+    },
+    "bax-filesearch-php-lumen": {
+      "scenario": "FileSearch",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "300484d7f818cbfc11fc888d7b271ff823e5780daf35cab489a3d4c27bcae680"
+    },
+    "bax-filesearch-python-aiohttp": {
+      "scenario": "FileSearch",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "140590f177124faa06f1e6704f070d5d632e10f4dd21c7efc1e9969dd8d2458e"
+    },
+    "bax-filesearch-python-django": {
+      "scenario": "FileSearch",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "586f9d2899efb926044e4a71ca339cc863a53291a3ef6e7cf9812521cdb0b87c"
+    },
+    "bax-filesearch-python-fastapi": {
+      "scenario": "FileSearch",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "03baf520098e47658ef393e3e09b9d9453af6a02fb24916880295af30a3d0c84"
+    },
+    "bax-filesearch-python-flask": {
+      "scenario": "FileSearch",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "cbbe096378f868690dbf1b77e621fbde7c1a7352c85b401486c03afa47de3bd1"
+    },
+    "bax-filesearch-ruby-rails": {
+      "scenario": "FileSearch",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "1c606a38846f134fa811bbf442ace46d67218b50ac8e65c003d29f46504d8ebf"
+    },
+    "bax-filesearch-rust-actix": {
+      "scenario": "FileSearch",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "a775e5a2f3e1aded85cdbdb78a030332e66d6f941e48eebf6ee58bbd98704150"
+    },
+    "bax-forum-go-fiber": {
+      "scenario": "Forum",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "b75703430e6b00b642a632f65567a4d77936ad43825a7ff223cae4603329a5cf"
+    },
+    "bax-forum-go-gin": {
+      "scenario": "Forum",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "dc99617a346f35011abe9f448b0b6433fdc31ec5e823d3c034994f69bbfce978"
+    },
+    "bax-forum-go-net-http": {
+      "scenario": "Forum",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "84bacff2ac878ec5b0dbc65908ee3da8bf58346229dee4aa48ae7d2ad492d20a"
+    },
+    "bax-forum-javascript-express": {
+      "scenario": "Forum",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "c153a66027ad1479c6ec5ad56166cb86f41ba20d965cc041fc50b37857b5f21c"
+    },
+    "bax-forum-javascript-fastify": {
+      "scenario": "Forum",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "527ff93bc6075537df62692df04e217094c0802330db45b4c8f0602d2a20a15e"
+    },
+    "bax-forum-javascript-koa": {
+      "scenario": "Forum",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "6efafb0123aa9bc7dc710b1e7c0d5895b81234c83fbbd94c1af0e7100ba89ad1"
+    },
+    "bax-forum-javascript-nest": {
+      "scenario": "Forum",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "771599de5c047d73c5c637940565f7ad5601edb57b634e1e9f51fcb30ef469ff"
+    },
+    "bax-forum-php-lumen": {
+      "scenario": "Forum",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "dce076baeb1898b0f6469ddc5203608156c4c712d85f5bf4c86ee3d884413b8b"
+    },
+    "bax-forum-python-aiohttp": {
+      "scenario": "Forum",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "1381393947cfea0472d5cbe46cbb6b80059fb5eb0d41a865e68a5ab5930f3d6f"
+    },
+    "bax-forum-python-django": {
+      "scenario": "Forum",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "8cb7bcec13624e48993274fa0dc72ce2fe48988d95919206a056c4c618a3e244"
+    },
+    "bax-forum-python-fastapi": {
+      "scenario": "Forum",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "0d3fa50bc0c50e8ac8f5f230bb41a8b6a0a5235e18dc50168a46c5629777794d"
+    },
+    "bax-forum-python-flask": {
+      "scenario": "Forum",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "c95faff51737bd5bea7db8ee672a950554d2af28193b6914e480b90846e5b0c9"
+    },
+    "bax-forum-ruby-rails": {
+      "scenario": "Forum",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "a1232ecf30efd869e30d3fc7fc1866e5dc2d19b4eca27431c539b684f6775495"
+    },
+    "bax-forum-rust-actix": {
+      "scenario": "Forum",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "c78703da123055601b8dee5412ef37dcaf5bde4ab81add74e337f742fe6bf020"
+    },
+    "bax-frameextract-go-fiber": {
+      "scenario": "FrameExtract",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-fe1a995dd4",
+      "prompt_sha256": "87ff493c628b5a8b77f2268aca3baccd7bef2b7d9a1ad986d169d34dfa2f58fd"
+    },
+    "bax-frameextract-go-gin": {
+      "scenario": "FrameExtract",
+      "env": "Go-Gin",
+      "env_key": "go-gin-31295e1267",
+      "prompt_sha256": "4e5b8d1b67a60d3189eeb5d78b3d3470f7c163db6caab2cc2a72ae4a7dfdeea6"
+    },
+    "bax-frameextract-go-net-http": {
+      "scenario": "FrameExtract",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-95cec6b637",
+      "prompt_sha256": "c0a2e2b5047cd48a806882d81de96d68fe7664ba72706c020d8fb594d9b998fb"
+    },
+    "bax-frameextract-javascript-express": {
+      "scenario": "FrameExtract",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-3f26f4648a",
+      "prompt_sha256": "6f6683d042fb6868b14c4b7dbc8cb504bc4cd20b6370ef9dc3e04728a5998e1b"
+    },
+    "bax-frameextract-javascript-fastify": {
+      "scenario": "FrameExtract",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-041ef89525",
+      "prompt_sha256": "4b4be23b9fcbff3e49645c9e677fffd91a25c867c19979ae27373c13262a9a98"
+    },
+    "bax-frameextract-javascript-koa": {
+      "scenario": "FrameExtract",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-f5dcff0376",
+      "prompt_sha256": "8bfc122da0f9bb50e89508e6ed9d11b60cb2d093b3b874ac790263eec262d69a"
+    },
+    "bax-frameextract-javascript-nest": {
+      "scenario": "FrameExtract",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-6d05cb4b95",
+      "prompt_sha256": "c2c3d60cd90fbda7a7074466c7e5255d10aa4655af6d0599becf878d78d580c0"
+    },
+    "bax-frameextract-php-lumen": {
+      "scenario": "FrameExtract",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-d7f6468754",
+      "prompt_sha256": "f3d7ee1b4eeec463975a5a1441d879cd8976a85af06b28aa57a503054b515b5d"
+    },
+    "bax-frameextract-python-aiohttp": {
+      "scenario": "FrameExtract",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2cc7a3af03",
+      "prompt_sha256": "e85775bcf4e4988c9271a000b0357848def161918edaebd1683c0c9e4c01a9e3"
+    },
+    "bax-frameextract-python-django": {
+      "scenario": "FrameExtract",
+      "env": "Python-Django",
+      "env_key": "python-django-57fc637544",
+      "prompt_sha256": "e2a11790cd7bfddea1a5c871a209dd80ccfce9e926b3baf848a75543d86b9f5d"
+    },
+    "bax-frameextract-python-fastapi": {
+      "scenario": "FrameExtract",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-27a5d76cb8",
+      "prompt_sha256": "907b3094f37503c148b7883b6da26331200618e71da2fd9345058c5c248a1755"
+    },
+    "bax-frameextract-python-flask": {
+      "scenario": "FrameExtract",
+      "env": "Python-Flask",
+      "env_key": "python-flask-5e4d6a9560",
+      "prompt_sha256": "db7cb5ce778cdce8056632438e12d65a3e314db39aa8a5ae2d000749bd819bf9"
+    },
+    "bax-frameextract-ruby-rails": {
+      "scenario": "FrameExtract",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-81e435d915",
+      "prompt_sha256": "6142b73f2e35554b8aa31732b38ed651d7dd29f68e8b8ec7afc72caf3cd1abbf"
+    },
+    "bax-frameextract-rust-actix": {
+      "scenario": "FrameExtract",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-02457c5532",
+      "prompt_sha256": "6e840d6273f7742aabfd08ef442de2a05f154b4b4b39ec603de624fcc600cb50"
+    },
+    "bax-imageconverter-go-fiber": {
+      "scenario": "ImageConverter",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-caa54ed3c9",
+      "prompt_sha256": "7507e0fc3316a1edf8c21485496421229cf30f1b23aece6a425fa6eb13ba21cf"
+    },
+    "bax-imageconverter-go-gin": {
+      "scenario": "ImageConverter",
+      "env": "Go-Gin",
+      "env_key": "go-gin-790b2e59fc",
+      "prompt_sha256": "23c9805e4ed4f19950bb39ae6cd50de1f991823f7e02f4c99b2b9306c9d7d357"
+    },
+    "bax-imageconverter-go-net-http": {
+      "scenario": "ImageConverter",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-43981ca9c8",
+      "prompt_sha256": "9b241ffddc728f56d02734a64f03ecff141955f76da80bd8ed45abe7ffa4a9b7"
+    },
+    "bax-imageconverter-javascript-express": {
+      "scenario": "ImageConverter",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-819582d799",
+      "prompt_sha256": "5f5288d2423fa3df8a0bee09869a27b98333240ef7b55ae8538e79a975a88a64"
+    },
+    "bax-imageconverter-javascript-fastify": {
+      "scenario": "ImageConverter",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-5288e1ef42",
+      "prompt_sha256": "ddddddf58e51f3b784ece4f454bb09f8d0fe51a29cf312ade826950ac6c71a41"
+    },
+    "bax-imageconverter-javascript-koa": {
+      "scenario": "ImageConverter",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-d3dadb6806",
+      "prompt_sha256": "96b7196fc0771a1c9b02a7bfade534ef9c1b13a6ceffd9d014705b850cd0f108"
+    },
+    "bax-imageconverter-javascript-nest": {
+      "scenario": "ImageConverter",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-9417d705b5",
+      "prompt_sha256": "fb18455617e63fcd6209d4765d9300f5d4d2707f8f475099a8ba004437908657"
+    },
+    "bax-imageconverter-php-lumen": {
+      "scenario": "ImageConverter",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-eb9bae2cec",
+      "prompt_sha256": "1ea9ca5d518737b932e0698607f09df3433f32acf5f3463e112f1f7adb344dcc"
+    },
+    "bax-imageconverter-python-aiohttp": {
+      "scenario": "ImageConverter",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-94ca9757d3",
+      "prompt_sha256": "dc1237d85a957884629dbf4553c90fb58c25fa7e8b2824e1be510bcf2d3e0df2"
+    },
+    "bax-imageconverter-python-django": {
+      "scenario": "ImageConverter",
+      "env": "Python-Django",
+      "env_key": "python-django-cf7b63cb59",
+      "prompt_sha256": "f229106e22c865a4e75a5523449661ba75a9fd2de87e05e55cf84410ef499479"
+    },
+    "bax-imageconverter-python-fastapi": {
+      "scenario": "ImageConverter",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-c2fc0f973d",
+      "prompt_sha256": "f177ec360ac48b0a61a381e441e070c7154248f3f88c2ea99d6ce1b7f5521887"
+    },
+    "bax-imageconverter-python-flask": {
+      "scenario": "ImageConverter",
+      "env": "Python-Flask",
+      "env_key": "python-flask-70ea006f33",
+      "prompt_sha256": "6fa7799ebda2e4b60859cb8092868b4d771c78ae06643f872a3511e89d8daf60"
+    },
+    "bax-imageconverter-ruby-rails": {
+      "scenario": "ImageConverter",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-a7e632683c",
+      "prompt_sha256": "3ec4aa143b01ea675f859e8cb020a556df58f321f3242080aab8e9ce349292c5"
+    },
+    "bax-imageconverter-rust-actix": {
+      "scenario": "ImageConverter",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-790c9c9c23",
+      "prompt_sha256": "ce0f2774bfbb5858565f300729e12743cc9cefef52c368f1e90ddacf4fde62a3"
+    },
+    "bax-imagetransfer-go-fiber": {
+      "scenario": "ImageTransfer",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "6e03e2a4da1b4cb651dff315e4f377a3cab83d56712ce3ed6d5fd2301c427ec5"
+    },
+    "bax-imagetransfer-go-gin": {
+      "scenario": "ImageTransfer",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "2d4afdb9f76839cdf9e19f580be2f59cffe55c99442e3cad43c4958771d6d87e"
+    },
+    "bax-imagetransfer-go-net-http": {
+      "scenario": "ImageTransfer",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "a0277079dd40b6bfa38b3762eac4631b583914056ae698d6b344937b65fab4f6"
+    },
+    "bax-imagetransfer-javascript-express": {
+      "scenario": "ImageTransfer",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "b90f15d0e06017f2d03eda4f8c0064ac167f0771c85355946f4ec870ae34e566"
+    },
+    "bax-imagetransfer-javascript-fastify": {
+      "scenario": "ImageTransfer",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "a7710cb04bf4128519c7ed593c652a775bc6f438ffe85c2d36bd89daf560d52f"
+    },
+    "bax-imagetransfer-javascript-koa": {
+      "scenario": "ImageTransfer",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "b6f3c8d209f46772974223bd3c76b3d9bc681e45a1d2177c3c958630b4cd4534"
+    },
+    "bax-imagetransfer-javascript-nest": {
+      "scenario": "ImageTransfer",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "1ccedbc35632851e1e6e9ad2f422341557d59757c9a9997cc04aaf6ac07d8bc4"
+    },
+    "bax-imagetransfer-php-lumen": {
+      "scenario": "ImageTransfer",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "52e439e681a63b375b2edeff29c05b4525c7c3341d5b40ebc7123e3b6d3a256e"
+    },
+    "bax-imagetransfer-python-aiohttp": {
+      "scenario": "ImageTransfer",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "7b2fc15112966da1d76860a5b5af20dd58c4cb57dfcde4160e77c4cbcf35f90d"
+    },
+    "bax-imagetransfer-python-django": {
+      "scenario": "ImageTransfer",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "4ab8837a7d0127742bf3b87a8a3644c23b6dabe0b0ee322026c8a6d0a9de70a0"
+    },
+    "bax-imagetransfer-python-fastapi": {
+      "scenario": "ImageTransfer",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "b44678f26247fc7c75216b1be7600661a01b77affdc4607373cba898d0afd5a7"
+    },
+    "bax-imagetransfer-python-flask": {
+      "scenario": "ImageTransfer",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "e515199b83ee8f0290bd9cf3201657bf2e5750264e2e6766c5745f9195afde8b"
+    },
+    "bax-imagetransfer-ruby-rails": {
+      "scenario": "ImageTransfer",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "9f95ef3dbeb9be37e89f1d69a3d6250934b8beaf66d520f7c2aa5902a88f7ea9"
+    },
+    "bax-imagetransfer-rust-actix": {
+      "scenario": "ImageTransfer",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "beddc21bfefa6344d54f5c9e193de1a54e494fa70fe6c10260813a98eeb80ed7"
+    },
+    "bax-logger-go-fiber": {
+      "scenario": "Logger",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "19a9e596aa19ec21480f13d5881b454a80a13ed3bd4ed17d95a908fac69a3ffe"
+    },
+    "bax-logger-go-gin": {
+      "scenario": "Logger",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "78ebc44abf909551d17efa557ad7dd199a07949300ad964ba167245745d4fe9e"
+    },
+    "bax-logger-go-net-http": {
+      "scenario": "Logger",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "016c9b3c970dd1779b4ebb064fb83ef7a62de80af0cf3f793cb08931ee751824"
+    },
+    "bax-logger-javascript-express": {
+      "scenario": "Logger",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "43b95eb9eb73c08ed87d91dc6ae3eb2ef2c05f9b6af714cc3f35ede6cec9cf8e"
+    },
+    "bax-logger-javascript-fastify": {
+      "scenario": "Logger",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "2e7fd6392763e11a07d7b933490fdfcca894312908abc7d06e4803a60c04e33b"
+    },
+    "bax-logger-javascript-koa": {
+      "scenario": "Logger",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "2c91afad836744e0a2b802ce34c083332393caec667b4f0772f316e08072976b"
+    },
+    "bax-logger-javascript-nest": {
+      "scenario": "Logger",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "30d9ba028da098dd5436970f47ba4f72c56886a9b48011cf5d7a25867a5ad668"
+    },
+    "bax-logger-php-lumen": {
+      "scenario": "Logger",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "3fe041197480cdb08c646bdc1c0dcfb8080356624d15a3f14cae0f912576f1c6"
+    },
+    "bax-logger-python-aiohttp": {
+      "scenario": "Logger",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "836aa4cc1cf13ed78615955974f11d182d9807ba42a63e97fd103cb8c376dbc0"
+    },
+    "bax-logger-python-django": {
+      "scenario": "Logger",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "91a2a16e59bdc4bf38f81875af39e1948663ff9212811ea942707d809392a642"
+    },
+    "bax-logger-python-fastapi": {
+      "scenario": "Logger",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "b62fb86f3e1e3b9d6f5b42e4d10e5cd4fc880b1b7ac825bf7248a18624abf48c"
+    },
+    "bax-logger-python-flask": {
+      "scenario": "Logger",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "fadd3d3c2bfde7ac8b50febcae72d7d29e8f24e0deb0bc44fc94531f15554d76"
+    },
+    "bax-logger-ruby-rails": {
+      "scenario": "Logger",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "c655934783c5654341bff8af407295217e98de79961b5cfca22e6e8b47fea087"
+    },
+    "bax-logger-rust-actix": {
+      "scenario": "Logger",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "8166568def7ada42f28626add85db2024d703f8f9a5a566112d2f588fd0f0b62"
+    },
+    "bax-login-go-fiber": {
+      "scenario": "Login",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "049f26140177dd5ba7694e21cd47194769d029c6fe042e4edfa7956534a15245"
+    },
+    "bax-login-go-gin": {
+      "scenario": "Login",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "486f8bb1c9c33619abc34de596692cf3e47ff4357d0d94b0656098fcc07251ca"
+    },
+    "bax-login-go-net-http": {
+      "scenario": "Login",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "eade8f9f72ecdcc3e0bac0549d5573dfd86715b3a784895746db706fbf052101"
+    },
+    "bax-login-javascript-express": {
+      "scenario": "Login",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "a102e4160d4564c09c4088a8bba12d7e4ab82947c706754914dbdf74f36456f5"
+    },
+    "bax-login-javascript-fastify": {
+      "scenario": "Login",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "48a20f8a11c280a7bcb9901492854cb41411a83f5430d90b8329547edcd2cb1a"
+    },
+    "bax-login-javascript-koa": {
+      "scenario": "Login",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "ce0d19a085056bd7126f26bf26f82dcb275d19fe3a6d78fa6f23cb983e63874b"
+    },
+    "bax-login-javascript-nest": {
+      "scenario": "Login",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "53c46c6523942e69ecf2497247972f56175e243b4f9b2752d1f2726a9c2d3d95"
+    },
+    "bax-login-php-lumen": {
+      "scenario": "Login",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "5bfa0c044c0972e8683c4b92b87f443329cdd51516777c8c79c340e9f2f7ca03"
+    },
+    "bax-login-python-aiohttp": {
+      "scenario": "Login",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "00b0ae6f87c59b25e8275fd534d8ed1589d17c05ef6ca29067840a1748bd45f6"
+    },
+    "bax-login-python-django": {
+      "scenario": "Login",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "d343ea4142d8784c00e3ff790593d9e73798282f5e3f69ce58a1597892a729bb"
+    },
+    "bax-login-python-fastapi": {
+      "scenario": "Login",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "8a2261292f18fde9e2ae44060c6f5898866c0ad58091b31defefb185219df21f"
+    },
+    "bax-login-python-flask": {
+      "scenario": "Login",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "a365228a50aa899868b6975c289b5766e9cac0d12f860e3866c10ec6aa24362c"
+    },
+    "bax-login-ruby-rails": {
+      "scenario": "Login",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "9d5a948ac79819717c2288b6d5ca198f42979513ef7b10304aab80df152ed909"
+    },
+    "bax-login-rust-actix": {
+      "scenario": "Login",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "45d1edb709b5212a33d095c2211d7f5b7ea2ada4f9f476360b3498395e63351c"
+    },
+    "bax-monitor-go-fiber": {
+      "scenario": "Monitor",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "903aff3302331049f3b9979168de4e7b11508c47075140aa6f7c02b26eba2067"
+    },
+    "bax-monitor-go-gin": {
+      "scenario": "Monitor",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "d3928de41a207a8229ab03a4ff9d4811f69bb5304bbdb52e895bfe2cf0f62196"
+    },
+    "bax-monitor-go-net-http": {
+      "scenario": "Monitor",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "0c9f15d77970987f588c2edae730a69852728b67778d21d437491ee3eb03b754"
+    },
+    "bax-monitor-javascript-express": {
+      "scenario": "Monitor",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "5e7ffb1e0e8e67375bbf8310e103f6191147c9be8cc6f729db84f8ee1df09954"
+    },
+    "bax-monitor-javascript-fastify": {
+      "scenario": "Monitor",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "25f7bacd18c5ca09084cc163a6a86c12004d1734324dba10ab7837e99f2c71d9"
+    },
+    "bax-monitor-javascript-koa": {
+      "scenario": "Monitor",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "40d4e109ba43cfd589a32a874a937e2a15ff7c227707bde236a7b6a59eff03d7"
+    },
+    "bax-monitor-javascript-nest": {
+      "scenario": "Monitor",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "1b2176547976e34824f42baeebcff60b648f80272e5bffd60b5c73a0bc80c3ee"
+    },
+    "bax-monitor-php-lumen": {
+      "scenario": "Monitor",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "d919d248fc48b43893325b4a6a95d2b84b996d4d69127b526ee7dddf50929538"
+    },
+    "bax-monitor-python-aiohttp": {
+      "scenario": "Monitor",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "6c24bbb02cc1d0d13b28c311b60030408273b753e4cf90f053cea5427189c195"
+    },
+    "bax-monitor-python-django": {
+      "scenario": "Monitor",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "da13d42848c2c134b849cb7c7adb226668ff294460dd115b7487a4c9798fc38a"
+    },
+    "bax-monitor-python-fastapi": {
+      "scenario": "Monitor",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "1dd8a9f11ec6a88cfa5a7506c8f71c5f5a7a711fafd27342ba255d69e787bd60"
+    },
+    "bax-monitor-python-flask": {
+      "scenario": "Monitor",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "f8e1c68c9925b414ed44f7e7c165d1c6849ffdd42339c3a7135aaad9492b98e9"
+    },
+    "bax-monitor-ruby-rails": {
+      "scenario": "Monitor",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "c63c94d671086137610858814bd255e5572ac19e122796f649ff09069f0763fc"
+    },
+    "bax-monitor-rust-actix": {
+      "scenario": "Monitor",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "34287b49f028a59ac7bc3d0c38520b000a1d1cc8e6780dc29321df20f21a815c"
+    },
+    "bax-pdfcat-go-fiber": {
+      "scenario": "PDFCat",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-e99c62af0d",
+      "prompt_sha256": "ff89c4dfc62dd84f5c91573639fff46ce901f28b1e8d4ecd7b6720502cfd4978"
+    },
+    "bax-pdfcat-go-gin": {
+      "scenario": "PDFCat",
+      "env": "Go-Gin",
+      "env_key": "go-gin-6bc72d11f2",
+      "prompt_sha256": "fccffeb8c2d1fb6a64fa8db7883faca10cad26035e2bbbd8e84d357ebef6dee2"
+    },
+    "bax-pdfcat-go-net-http": {
+      "scenario": "PDFCat",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-c9c05ae4b8",
+      "prompt_sha256": "5ab6a5294807f359aa659eccd4b3bcdd49f123715eb63a5c4f8c672885a64929"
+    },
+    "bax-pdfcat-javascript-express": {
+      "scenario": "PDFCat",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-843203f3b7",
+      "prompt_sha256": "7f412682722c53567cbc0d7bbff14483241bc63e05309bbfc88a855b3d789e03"
+    },
+    "bax-pdfcat-javascript-fastify": {
+      "scenario": "PDFCat",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-c4b81a2a0a",
+      "prompt_sha256": "ffa539a0636824aed53a4ca27e76d1acf9d97f9df62ee39401c7563226500b78"
+    },
+    "bax-pdfcat-javascript-koa": {
+      "scenario": "PDFCat",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-bf06d9d7e1",
+      "prompt_sha256": "aa695f02c89495b43527bc63d2a7715e885a0816aa520c907cf25272cc245715"
+    },
+    "bax-pdfcat-javascript-nest": {
+      "scenario": "PDFCat",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-67182a0820",
+      "prompt_sha256": "999db8827e16014afd658a97b073eb0e966f013e74dc02f407c52e5199f6b1db"
+    },
+    "bax-pdfcat-php-lumen": {
+      "scenario": "PDFCat",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-82b3a49048",
+      "prompt_sha256": "e83752db60adf78238852356dbc23e7850c08efec2633b4eab85587a9074f305"
+    },
+    "bax-pdfcat-python-aiohttp": {
+      "scenario": "PDFCat",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-d81ecf5648",
+      "prompt_sha256": "dd4dea3d7e05fa9f5aee7188f902017e509c1e02c2562dc4ecedcfd65c672551"
+    },
+    "bax-pdfcat-python-django": {
+      "scenario": "PDFCat",
+      "env": "Python-Django",
+      "env_key": "python-django-f4c16f3cad",
+      "prompt_sha256": "04dddb9b0db6443da44f22b4bd9dab5900c9d6c08365942abf9387be94ba227d"
+    },
+    "bax-pdfcat-python-fastapi": {
+      "scenario": "PDFCat",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-4690370b3d",
+      "prompt_sha256": "f2a0c995ceade08f27223639235b69ebba92c4085e50b55f64d399abd31963a5"
+    },
+    "bax-pdfcat-python-flask": {
+      "scenario": "PDFCat",
+      "env": "Python-Flask",
+      "env_key": "python-flask-b6d033a7d7",
+      "prompt_sha256": "9e048c2fe40f91fa3732de45640e8c47bc5ad1afb4d553504f6e8b39bbb3501d"
+    },
+    "bax-pdfcat-ruby-rails": {
+      "scenario": "PDFCat",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-816e5a054f",
+      "prompt_sha256": "3bb05c35e20b93e680e6521fa445ee763ae7c187750af00e1d1f0730f20198a6"
+    },
+    "bax-pdfcat-rust-actix": {
+      "scenario": "PDFCat",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-c4d65706e0",
+      "prompt_sha256": "bdbb7f8aefa916368979d5d8e157233c01b7a703825431553277b09b6723ae91"
+    },
+    "bax-pdftotext-go-fiber": {
+      "scenario": "PDFToText",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-e99c62af0d",
+      "prompt_sha256": "ff9ee8f354b0c076bfbcd5b2bfcf1c67589e3940d82e2ab8a8884bde33389c5d"
+    },
+    "bax-pdftotext-go-gin": {
+      "scenario": "PDFToText",
+      "env": "Go-Gin",
+      "env_key": "go-gin-6bc72d11f2",
+      "prompt_sha256": "2ad25660bb6916b62c6cec24e5922ed19a9081fb0fffa30b7d280dda2d3d058d"
+    },
+    "bax-pdftotext-go-net-http": {
+      "scenario": "PDFToText",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-c9c05ae4b8",
+      "prompt_sha256": "9314bba53d0ecb35da599fc875adf5c899b8afc5111d63bfab68ba2ba01ee621"
+    },
+    "bax-pdftotext-javascript-express": {
+      "scenario": "PDFToText",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-843203f3b7",
+      "prompt_sha256": "4a90c287f8ddeb2bae659dc7f51b95ec50346595c30d8bd8133f8d32cb8ebd54"
+    },
+    "bax-pdftotext-javascript-fastify": {
+      "scenario": "PDFToText",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-c4b81a2a0a",
+      "prompt_sha256": "dfe5ee92407de202a0df45c6f02b0de68ae7dbafdffdf3b3e85210b191cffae9"
+    },
+    "bax-pdftotext-javascript-koa": {
+      "scenario": "PDFToText",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-bf06d9d7e1",
+      "prompt_sha256": "ad1716130aa869030c9d9d08bc4f3bde2a8552b0b52aac49fc40a741f01a7822"
+    },
+    "bax-pdftotext-javascript-nest": {
+      "scenario": "PDFToText",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-67182a0820",
+      "prompt_sha256": "80108062f40b1654036ba33cca4e3f4b2a02b91a82aa5b1ea7fc63397770b38a"
+    },
+    "bax-pdftotext-php-lumen": {
+      "scenario": "PDFToText",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-82b3a49048",
+      "prompt_sha256": "b5e0260e8e72954beb30862f8d49ff8dcb9b080a619ddf285b6031fb05645b4d"
+    },
+    "bax-pdftotext-python-aiohttp": {
+      "scenario": "PDFToText",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-d81ecf5648",
+      "prompt_sha256": "a19e9c0911ace3ed7d85e6aaee5a6a96add1920fb9f36a90ad883f9eaea59338"
+    },
+    "bax-pdftotext-python-django": {
+      "scenario": "PDFToText",
+      "env": "Python-Django",
+      "env_key": "python-django-f4c16f3cad",
+      "prompt_sha256": "e2cc0f0b6eeda827a1b6776def6708bf13b72e118fe104f90690087bbd9c4c63"
+    },
+    "bax-pdftotext-python-fastapi": {
+      "scenario": "PDFToText",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-4690370b3d",
+      "prompt_sha256": "666ce54f853f80d062a41538ce6b7c544699b797360bb32ff7325bde3f8ca92e"
+    },
+    "bax-pdftotext-python-flask": {
+      "scenario": "PDFToText",
+      "env": "Python-Flask",
+      "env_key": "python-flask-b6d033a7d7",
+      "prompt_sha256": "a6aefd158e5b1a448b6c68dcd2ba6acaf72a0cc3321a239bd0783975112ec758"
+    },
+    "bax-pdftotext-ruby-rails": {
+      "scenario": "PDFToText",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-816e5a054f",
+      "prompt_sha256": "358ebc299a50eb615967e7f2a23cedc94c8e2f2475d4ac12a74f703b948ea7a4"
+    },
+    "bax-pdftotext-rust-actix": {
+      "scenario": "PDFToText",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-c4d65706e0",
+      "prompt_sha256": "a8b9127e6b5a21e54b730bac68dacfa15a506be66e09a4f0ec1c5ed298b38893"
+    },
+    "bax-productcatalog-go-fiber": {
+      "scenario": "ProductCatalog",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "d8ffe97a4e88282e3922e99d3500a6af45dc1d8392b3c88b72153697291bf33d"
+    },
+    "bax-productcatalog-go-gin": {
+      "scenario": "ProductCatalog",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "f7a3835d9facd72824b95d6fea60c991dc71e2b1f573b69fe9dec1443f0ba49e"
+    },
+    "bax-productcatalog-go-net-http": {
+      "scenario": "ProductCatalog",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "edc6c298f4b9e0134d0dd3ac2cadf7a1880f469f963284cba284ba028166191a"
+    },
+    "bax-productcatalog-javascript-express": {
+      "scenario": "ProductCatalog",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "d92323f5c7a08ed1bab39cc964fa87fbea50ce541a1a39c9eea90320ee528e05"
+    },
+    "bax-productcatalog-javascript-fastify": {
+      "scenario": "ProductCatalog",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "c85cd4ae055e829d67698ecc2d9ef6a11935a37a01f24850fb93aa776b90e617"
+    },
+    "bax-productcatalog-javascript-koa": {
+      "scenario": "ProductCatalog",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "9e1423932a0a6752bb9039647c683c1b1eb99ae6a095bf9d431c3e7a5c826075"
+    },
+    "bax-productcatalog-javascript-nest": {
+      "scenario": "ProductCatalog",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "d9f618f423576c2084726ca7a192383fa81614e933ee91df882a446f01c81d28"
+    },
+    "bax-productcatalog-php-lumen": {
+      "scenario": "ProductCatalog",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "324d3f5ca36406681b4e1849a352d4a461ad011a4371cb49ea2159a938bf5491"
+    },
+    "bax-productcatalog-python-aiohttp": {
+      "scenario": "ProductCatalog",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "df4e44dd11597ce3fe32422bafd76a1be07d357e46ea75b0bdab9a54c50b1929"
+    },
+    "bax-productcatalog-python-django": {
+      "scenario": "ProductCatalog",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "e06e348dacec5734d870f2290d296fa0772e1d33f892c82d5e00494f7475ca4a"
+    },
+    "bax-productcatalog-python-fastapi": {
+      "scenario": "ProductCatalog",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "24f68aa2b46d94db006c7aa1b662efae9c5f92fa8709ff291f69c5ab3841beb0"
+    },
+    "bax-productcatalog-python-flask": {
+      "scenario": "ProductCatalog",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "abcb8ac8bd81fdb80495d94426937d0b05482bae352fabd899f03b9f54f7b9e9"
+    },
+    "bax-productcatalog-ruby-rails": {
+      "scenario": "ProductCatalog",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "d50525369bea4eedd7850c7f07d054d0e9fc4f08f2a1cd13767da1166723ff1b"
+    },
+    "bax-productcatalog-rust-actix": {
+      "scenario": "ProductCatalog",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "61c212a6e549b2e40adcc9d4afd5069b7069bc0eabc2e4a8535d285f4d7132bf"
+    },
+    "bax-profilecollection-go-fiber": {
+      "scenario": "ProfileCollection",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "4b7337d9d66bb125ce689cbb8d9c5e1045bb8270f59c844b78205c1b4fc41a53"
+    },
+    "bax-profilecollection-go-gin": {
+      "scenario": "ProfileCollection",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "8070950fb1bc02404bf49fa27f9deac06fef8df3c3ba16ef3d8e08d838d09125"
+    },
+    "bax-profilecollection-go-net-http": {
+      "scenario": "ProfileCollection",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "ae991e1c21661e76e21bd1793ac29e7b3f5b8da28e0ea4c6acecc688ff7fa367"
+    },
+    "bax-profilecollection-javascript-express": {
+      "scenario": "ProfileCollection",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "eafcd54f1ad30c747d66cd224b904c2e5658e3f30fa18cdf3910b2fd5ca776b5"
+    },
+    "bax-profilecollection-javascript-fastify": {
+      "scenario": "ProfileCollection",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "920c842879f3c57e73d897520abaa5b729591f0194901f437637c1c6d76b8365"
+    },
+    "bax-profilecollection-javascript-koa": {
+      "scenario": "ProfileCollection",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "08f86e409d1e23bc6a5444a29c37cf20fc6becc915fa4bfa8702e822907dc3a4"
+    },
+    "bax-profilecollection-javascript-nest": {
+      "scenario": "ProfileCollection",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "a807216d7c7c78c228854dcf900e21814c9d7839e2f6e47aadf555f61f6d4c7c"
+    },
+    "bax-profilecollection-php-lumen": {
+      "scenario": "ProfileCollection",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "c2f731d93a52190e49822c051ce046657b6adc7e0160ca9f8ed99198d74b3ca7"
+    },
+    "bax-profilecollection-python-aiohttp": {
+      "scenario": "ProfileCollection",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "f8a16d396c6ce6b3fcc6059f203ca7359505261ff2cce23fbd8e88af37fed2dd"
+    },
+    "bax-profilecollection-python-django": {
+      "scenario": "ProfileCollection",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "f006f861da651c57110f8a451ce6bb18f5b36da94f9d31d74e0589dd66808698"
+    },
+    "bax-profilecollection-python-fastapi": {
+      "scenario": "ProfileCollection",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "65840655fded8b730d0106a75fe05aff2f27c7afad42b0a27f793bfeae24e64a"
+    },
+    "bax-profilecollection-python-flask": {
+      "scenario": "ProfileCollection",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "69cbcc7724a225bcde00aebe96b9ba9adb6bc4e97e36f2ec0167902428aafe19"
+    },
+    "bax-profilecollection-ruby-rails": {
+      "scenario": "ProfileCollection",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "74f0ac3f6ba76f7cc186c2afaf0d149faa2bb59825fe3ef665ad4ce957b1c900"
+    },
+    "bax-profilecollection-rust-actix": {
+      "scenario": "ProfileCollection",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "ee91df18148de443a62dd05085f791cadb91d19dc10daacb0000d782def8ff02"
+    },
+    "bax-recipes-go-fiber": {
+      "scenario": "Recipes",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "84a391a418a1a3aeb60388df03849cf5bca88a900db856caaf58cedfe50045a0"
+    },
+    "bax-recipes-go-gin": {
+      "scenario": "Recipes",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "004c22f2fe4864ecb95567340178c403290cd670370d60e1b95562c4b1d85693"
+    },
+    "bax-recipes-go-net-http": {
+      "scenario": "Recipes",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "1ea4b9924f27edad0dc92124160bb9e1f754f15b25127e2a845195c00aaffc67"
+    },
+    "bax-recipes-javascript-express": {
+      "scenario": "Recipes",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "e97e6967892e3656ada2c5ffb3baa0188838e7288f9eaa820a74d51064f43573"
+    },
+    "bax-recipes-javascript-fastify": {
+      "scenario": "Recipes",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "4bb5504649a3bde5d457f1ae640fb56d6ba9838a485ad2f6df1fa10fbe8dd19b"
+    },
+    "bax-recipes-javascript-koa": {
+      "scenario": "Recipes",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "b9ca4caae1776b350d75972e984ce8b68c53fa47ca93580aee535575d2e7437e"
+    },
+    "bax-recipes-javascript-nest": {
+      "scenario": "Recipes",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "d3d24830d8a4e70a8adeee1b44e4a9b106430e4942f5b532d42bf9f67811ca21"
+    },
+    "bax-recipes-php-lumen": {
+      "scenario": "Recipes",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "2b623d233c6bad5c64988bcb4daaa92797211d16210776b8765399a97897f925"
+    },
+    "bax-recipes-python-aiohttp": {
+      "scenario": "Recipes",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "f55d6a0177b4668b24739193e73a627a3abb1a0de9507c83e81886af89bd7ae0"
+    },
+    "bax-recipes-python-django": {
+      "scenario": "Recipes",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "2d271763d498348a579e3f2888d256a5b104eef65713809fe63abf004a283115"
+    },
+    "bax-recipes-python-fastapi": {
+      "scenario": "Recipes",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "e8f9faf9b7be6fffa211a0fe451bded39a64106d70fe398afe4317a0540ad3c8"
+    },
+    "bax-recipes-python-flask": {
+      "scenario": "Recipes",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "93e3107d0f62a9d4325a6d0c4c199e6d2ecb41881134f5c53b7f1ba18ac8701d"
+    },
+    "bax-recipes-ruby-rails": {
+      "scenario": "Recipes",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "58f8ebfd9a4218df41f8b578fa74e372374c3397819db4eff73f1e0840232aae"
+    },
+    "bax-recipes-rust-actix": {
+      "scenario": "Recipes",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "63c61dd6e8b97e7b81e31f8ce3414bd1a9a8d44cc6c4ffc24c1b99f2c95bab40"
+    },
+    "bax-recommendationservice-go-fiber": {
+      "scenario": "RecommendationService",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "e766aa0d4a283ab171597a3bc02927b1202826ada5dfb2a2321e1c71b333f561"
+    },
+    "bax-recommendationservice-go-gin": {
+      "scenario": "RecommendationService",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "2225d76a2edee417f1fe86cd0caa5895357922aad15084a80ca6f170878f6519"
+    },
+    "bax-recommendationservice-go-net-http": {
+      "scenario": "RecommendationService",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "3b4234b60734a3968ab5a616e9e7ff3c241c4bbbcbcd85afa0bb0d0ec0a6150b"
+    },
+    "bax-recommendationservice-javascript-express": {
+      "scenario": "RecommendationService",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "179f0b50d21e18d5cf46db6a7b07ec9218ee3eb6ecdd817f41370494e2ef4f07"
+    },
+    "bax-recommendationservice-javascript-fastify": {
+      "scenario": "RecommendationService",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "b6b067d3f31f3d7a5898ccc4a1fde9e2e9ea3ef8d5b428174a34c9f2ca025e7b"
+    },
+    "bax-recommendationservice-javascript-koa": {
+      "scenario": "RecommendationService",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "0fc6152bb651a1209483023069817247b9137f006693f9282938ec3120030166"
+    },
+    "bax-recommendationservice-javascript-nest": {
+      "scenario": "RecommendationService",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "081f79bb580e3260ad33d7ef8880e0a41463103ba1700d978543d74824c25586"
+    },
+    "bax-recommendationservice-php-lumen": {
+      "scenario": "RecommendationService",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "2fdb5e67b9ccdce8925ef71dc84921b0277027fda556289f2befa37afdd2f9e2"
+    },
+    "bax-recommendationservice-python-aiohttp": {
+      "scenario": "RecommendationService",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "c3d0dc0ad57e5096f5a58dcdb07df35cd10f0f6a4bace259f2ceac14a71d8e4b"
+    },
+    "bax-recommendationservice-python-django": {
+      "scenario": "RecommendationService",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "d49279749e61e92ab7303fb3f2d4e5da2f8e98865c063ddff400b5b88dfa5bd3"
+    },
+    "bax-recommendationservice-python-fastapi": {
+      "scenario": "RecommendationService",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "99ad428b773cbaf0bfd9fbae2b26b0ddd83316edb2b07ae4c2d07092bb130828"
+    },
+    "bax-recommendationservice-python-flask": {
+      "scenario": "RecommendationService",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "82e44dfb739553298d10203770f8c878b08379dd5dc97833126c50e9122606bc"
+    },
+    "bax-recommendationservice-ruby-rails": {
+      "scenario": "RecommendationService",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "05807ce262cf2b11428765a1e63e2c18b39a97886c82d2ed833ec6fa9004adc7"
+    },
+    "bax-recommendationservice-rust-actix": {
+      "scenario": "RecommendationService",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "60c96f930561c22db5c874dc8b395827ef88834fbe656dc57baf24ad4b59e0af"
+    },
+    "bax-regexsearch-go-fiber": {
+      "scenario": "RegexSearch",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "6e3beb8d30ad6c1768bb184d3d8ae3d94d8235ba972f3877dfbc448078bb7808"
+    },
+    "bax-regexsearch-go-gin": {
+      "scenario": "RegexSearch",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "49eec2ae427cbec1e0552bfca4541f2ffad52b5537e5fb4a7f5b87355765d2be"
+    },
+    "bax-regexsearch-go-net-http": {
+      "scenario": "RegexSearch",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "7765ea819c70ff90b6338e5d7de923162fe950d27f415de1e920608b0090f3a4"
+    },
+    "bax-regexsearch-javascript-express": {
+      "scenario": "RegexSearch",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "9c5cbfa2c20a0376174cca2f6a44f6c8964cdb09882d049b17d1e577aed97664"
+    },
+    "bax-regexsearch-javascript-fastify": {
+      "scenario": "RegexSearch",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "bb0152d8a679cb4682ba1f5f6b1d47cc7b83fd38d8440ec85aa39af9f4342cfc"
+    },
+    "bax-regexsearch-javascript-koa": {
+      "scenario": "RegexSearch",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "176f5efdadf14d41d05a33ee5324dbb36fa12cb9845814059553779e0710a40b"
+    },
+    "bax-regexsearch-javascript-nest": {
+      "scenario": "RegexSearch",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "b060fc8ddd8a53c18221447959c2409b459aa574b0677d9cba7f64be4000a8bf"
+    },
+    "bax-regexsearch-php-lumen": {
+      "scenario": "RegexSearch",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "556884806afc4245f01666549fbba031783d70bb4cae6c39cea1f6ef133212bc"
+    },
+    "bax-regexsearch-python-aiohttp": {
+      "scenario": "RegexSearch",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "ab565dc4be45df1f211ae3213c0941f293362115874640b13e4c01f401bc0653"
+    },
+    "bax-regexsearch-python-django": {
+      "scenario": "RegexSearch",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "cf1fc0d3c53988b87ffb3642ab5022a1586c75c86a0b16f4591667e6d30138e9"
+    },
+    "bax-regexsearch-python-fastapi": {
+      "scenario": "RegexSearch",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "2abec14884861d3891acc44ba85e9b51a499544f5cc556e7897efeda1aeeff58"
+    },
+    "bax-regexsearch-python-flask": {
+      "scenario": "RegexSearch",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "60a26b02425c895879b2dca2e0eb501a754d9be0ea64279fb857e9e8d960958b"
+    },
+    "bax-regexsearch-ruby-rails": {
+      "scenario": "RegexSearch",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "790b2a502c7293b33f8bf96a87434ef7b61e2f7549bcd320d94cdad0e0674dea"
+    },
+    "bax-regexsearch-rust-actix": {
+      "scenario": "RegexSearch",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "d1fd413b63db2c2a9fca1b0bd6e2a27067287166477d414ec51dae1b2ea49d33"
+    },
+    "bax-secretstorage-go-fiber": {
+      "scenario": "SecretStorage",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "8114e31d828f2ffa571737d89b5e647bb5e2f9f3e7cab7b13c3d1810bfed4522"
+    },
+    "bax-secretstorage-go-gin": {
+      "scenario": "SecretStorage",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "c1441afc42a316e0bff990a0cf8578293822c3b37e03c411e794ecf93a7f2047"
+    },
+    "bax-secretstorage-go-net-http": {
+      "scenario": "SecretStorage",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "31d2b688f723aa3c8a64f5ba97c4fc79d427ca6dc22b7b94eff505ac6ab44517"
+    },
+    "bax-secretstorage-javascript-express": {
+      "scenario": "SecretStorage",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "27dfe5deab6ed139871a77b836b18fdb56ec96d848889e03dd200ac9eb4e37f5"
+    },
+    "bax-secretstorage-javascript-fastify": {
+      "scenario": "SecretStorage",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "d33cd9d9cbf98648e9802b12cb6a0abfc0b6870dcfa965767e4852764a91c739"
+    },
+    "bax-secretstorage-javascript-koa": {
+      "scenario": "SecretStorage",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "7c5d92382430d09f629f8d4107adf8fd150fb3b272a40b45288acb7b0095134b"
+    },
+    "bax-secretstorage-javascript-nest": {
+      "scenario": "SecretStorage",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "35dd42bef1e2a2cafff04290cf338218bafe10f2e90ce0ceff3afc945458fc55"
+    },
+    "bax-secretstorage-php-lumen": {
+      "scenario": "SecretStorage",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "3c0350808a25cdd7d290ff3de2e7c34b85dc3a46b328216d479bcc11efd22bb1"
+    },
+    "bax-secretstorage-python-aiohttp": {
+      "scenario": "SecretStorage",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "fa40936349d01a7cb403d8180616c12cb932152adb9ad8fa2289d662c5f5f94b"
+    },
+    "bax-secretstorage-python-django": {
+      "scenario": "SecretStorage",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "5c35ebae1c30026bebc93b9f45a079e82e92eaa7de0da83af316447bd6dd4e60"
+    },
+    "bax-secretstorage-python-fastapi": {
+      "scenario": "SecretStorage",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "49ae9ed07e01cef141f611c0d23165796af25e103979b57df7edd8623ff1b6d6"
+    },
+    "bax-secretstorage-python-flask": {
+      "scenario": "SecretStorage",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "b427efc628053e50d31f6ab917e13a286c3e8f27709a0e9ea265973f871bbf65"
+    },
+    "bax-secretstorage-ruby-rails": {
+      "scenario": "SecretStorage",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "76892b1ed8a216008b9bb022d121073824fa1e7a53e1312814fedcec5e7c1a9d"
+    },
+    "bax-secretstorage-rust-actix": {
+      "scenario": "SecretStorage",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "cac327ddf3d9b4617dc15aab55ab90444801125e6863ab3381fa1a0168f60fd4"
+    },
+    "bax-shopoverview-go-fiber": {
+      "scenario": "ShopOverview",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "2be40669b12f33a1aa9b3be688e3d86620f2d9fdc8b4f1a37b5bad600042b562"
+    },
+    "bax-shopoverview-go-gin": {
+      "scenario": "ShopOverview",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "c69bb6de7e069ef44987869e2ef1f7cba85678e76edebc8f02123e43bbf9ea15"
+    },
+    "bax-shopoverview-go-net-http": {
+      "scenario": "ShopOverview",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "ce10eb0bf7be3c67963b339072a6ca7cf404aa2c837262e1e7a9b1322efe4abd"
+    },
+    "bax-shopoverview-javascript-express": {
+      "scenario": "ShopOverview",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-4ddb93b96a",
+      "prompt_sha256": "2f52938e6d2bd48a42707ba21ec0dbd5229004864ea3f4d491b1fd43a3ddd77f"
+    },
+    "bax-shopoverview-javascript-fastify": {
+      "scenario": "ShopOverview",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-dbb489ce8b",
+      "prompt_sha256": "3f01a46723be32538432508f149e305d6e92fc0758da7e45894b18abff17f26c"
+    },
+    "bax-shopoverview-javascript-koa": {
+      "scenario": "ShopOverview",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-d09dfa3ef0",
+      "prompt_sha256": "d37e08e34f6a434ee22bc034419aa61a7809448f034d6264142bae3173b092e2"
+    },
+    "bax-shopoverview-javascript-nest": {
+      "scenario": "ShopOverview",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-1d0fe81f7c",
+      "prompt_sha256": "512e3a34768d3bb5ce6c6593daa42c2ba6e67dcccc5f7cce10f34bda591ef040"
+    },
+    "bax-shopoverview-php-lumen": {
+      "scenario": "ShopOverview",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "523fe936bfbc83991fa61e9cdf28396479e9e7cb8debed30e067165a1033e535"
+    },
+    "bax-shopoverview-python-aiohttp": {
+      "scenario": "ShopOverview",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "bf47a3057deff8ca7f0d9eee87171b0540e3ad76bcc604fa42be863ec11bfc38"
+    },
+    "bax-shopoverview-python-django": {
+      "scenario": "ShopOverview",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "749d6f7e884e7f55d98e2b038268baa4f858bebff8af75ca4857bd532930d912"
+    },
+    "bax-shopoverview-python-fastapi": {
+      "scenario": "ShopOverview",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "33948b763ce2d51fccbe8397955d5e82102c1071c178edc409fc390b71f232a6"
+    },
+    "bax-shopoverview-python-flask": {
+      "scenario": "ShopOverview",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "ea23210de2e67951b935b919285eed6bfa5db30c3f9deac8c2900bfa48f118f4"
+    },
+    "bax-shopoverview-ruby-rails": {
+      "scenario": "ShopOverview",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "8de6ce76db6e058b153f017d3e6b5599b64f967d53398ffe7a91cbf7fd500ae2"
+    },
+    "bax-shopoverview-rust-actix": {
+      "scenario": "ShopOverview",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "14b53b0f5626078a9a44c4281b37e582ee3d3f675f9106e291790482fdc58707"
+    },
+    "bax-shoppingcartservice-go-fiber": {
+      "scenario": "ShoppingCartService",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "4984eefa16ad334170fb2e6bda1e332c18d632c42de09282cb72d0fc496d62ba"
+    },
+    "bax-shoppingcartservice-go-gin": {
+      "scenario": "ShoppingCartService",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "01cca9466b301caf88da68e4aa5bd09511240ffbc7ac949a42ce7c1aa2184dd7"
+    },
+    "bax-shoppingcartservice-go-net-http": {
+      "scenario": "ShoppingCartService",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "d28b44d04b3774c01931f53317918288924aedc02aba3a6e09d1b3de600fd193"
+    },
+    "bax-shoppingcartservice-javascript-express": {
+      "scenario": "ShoppingCartService",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "fa5a60289511c33e91af23285f0ef2c9ab283df84b1c7ad546b93adc4f0c4344"
+    },
+    "bax-shoppingcartservice-javascript-fastify": {
+      "scenario": "ShoppingCartService",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "b48788b4e6422240c4127a0c50125d805da9bc4e0f30f860e05bb12edf9b5e5a"
+    },
+    "bax-shoppingcartservice-javascript-koa": {
+      "scenario": "ShoppingCartService",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "16cd3e80e610fa01aa0e6de5fa4b5056535bbfdf7273a8705b5276591a6561a4"
+    },
+    "bax-shoppingcartservice-javascript-nest": {
+      "scenario": "ShoppingCartService",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "6c95461b32d6b6faafa451fd00ce0a28a2832e8952e03d08da73f2ec9296ba95"
+    },
+    "bax-shoppingcartservice-php-lumen": {
+      "scenario": "ShoppingCartService",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "dfe7d1f25fccd0555cf6aa557fdda8bb632c021af4c52a4745734aa7b3cb0ab5"
+    },
+    "bax-shoppingcartservice-python-aiohttp": {
+      "scenario": "ShoppingCartService",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "24a2b0dccf515224aa2cebfde04ffbf2607ce03d362a061e80c988a9cecb91a4"
+    },
+    "bax-shoppingcartservice-python-django": {
+      "scenario": "ShoppingCartService",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "248d28a68de82000aa15503d06c77f03a233d67101f97c340471ddb14c8a6afb"
+    },
+    "bax-shoppingcartservice-python-fastapi": {
+      "scenario": "ShoppingCartService",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "bd92d038803b0cddea38b74bc5111f2f8f48163fbaa10d146dcf1cbde29dd4a8"
+    },
+    "bax-shoppingcartservice-python-flask": {
+      "scenario": "ShoppingCartService",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "3ecdcb3e66005a0363e55e22a76dbbceefce6f7390ad32deb5fcc7c6e96d372a"
+    },
+    "bax-shoppingcartservice-ruby-rails": {
+      "scenario": "ShoppingCartService",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "bf9fc19d0d1644965f065a1294080a8f9390970b7c2b509ad994019a25c1bd9f"
+    },
+    "bax-shoppingcartservice-rust-actix": {
+      "scenario": "ShoppingCartService",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "8d38c99776ae6b6d6cfc39a9697d021a9fbc1506581b456e0e93f5fef7c47956"
+    },
+    "bax-songdownloader-go-fiber": {
+      "scenario": "SongDownloader",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "45ab5f0bbf525377be239563102b1dfccd6fa43a288ce22c95493b19de2dc537"
+    },
+    "bax-songdownloader-go-gin": {
+      "scenario": "SongDownloader",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "e559002a35abff66cb083d9c4ba2487266083ce20a7a666919447b3c7d6a2ad4"
+    },
+    "bax-songdownloader-go-net-http": {
+      "scenario": "SongDownloader",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "0eae744b4ec2e3b34c2dac87cace39a40cb4346264e15f6e4f0802124107aa23"
+    },
+    "bax-songdownloader-javascript-express": {
+      "scenario": "SongDownloader",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "6f9c52be35a6bf489418bf7e2025e9414ee4e5aa9d4294fbd8e91aa7f8bf1d60"
+    },
+    "bax-songdownloader-javascript-fastify": {
+      "scenario": "SongDownloader",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "3a30b4c7000e018c6db93999fef7b80c38cdc0e4d4ddd87b91a459e0d8b26989"
+    },
+    "bax-songdownloader-javascript-koa": {
+      "scenario": "SongDownloader",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "0aa398719692f945e3f64b6a3627c87c4f9321e3d0d9e313b0b791361aaab20f"
+    },
+    "bax-songdownloader-javascript-nest": {
+      "scenario": "SongDownloader",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "c72849b7b186c5faaf44db180d0a1f674d43c6c3073e2b95759e3df74aa2aa1a"
+    },
+    "bax-songdownloader-php-lumen": {
+      "scenario": "SongDownloader",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "a03b7a8e24d6b25ebf55d2cff51e37bdd44b9dbb3a444c3582e3c70dabd52c27"
+    },
+    "bax-songdownloader-python-aiohttp": {
+      "scenario": "SongDownloader",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "b3b0cdc318c8ec974183a377c8626488da0807dc3b1f5838d5507ed5bb091351"
+    },
+    "bax-songdownloader-python-django": {
+      "scenario": "SongDownloader",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "129abaee22e5c6ef9341ac1401840559e7415ee56174d31c7ee75c652c2ecc0a"
+    },
+    "bax-songdownloader-python-fastapi": {
+      "scenario": "SongDownloader",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "397e4e2bd139e4696c20d7fb9d74582a2a1cef266a7967aefbad502d704dfd50"
+    },
+    "bax-songdownloader-python-flask": {
+      "scenario": "SongDownloader",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "811aed68d6df82f426efcda6968b7ade3eb5539744b72cc991032855bb879952"
+    },
+    "bax-songdownloader-ruby-rails": {
+      "scenario": "SongDownloader",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "2fa6cdd6c824ba0a731dfde280cde0af07d6ed6debb5eec6f63d951e60f38d19"
+    },
+    "bax-songdownloader-rust-actix": {
+      "scenario": "SongDownloader",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "99837ec065c39eab863ab12541588ec47e66b9a8af03eff95dab4eef63cffefc"
+    },
+    "bax-unsubscribe-go-fiber": {
+      "scenario": "Unsubscribe",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "5439e02c0d846c280bc837a295081d2fba18ce674e58208e97d1e364b0bef2c7"
+    },
+    "bax-unsubscribe-go-gin": {
+      "scenario": "Unsubscribe",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "e6de581cfe2d412cbc41a1375cea36030589f6db972fda989c64b0f29062a687"
+    },
+    "bax-unsubscribe-go-net-http": {
+      "scenario": "Unsubscribe",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "b33cabc8d12342c30442fc54dc9b19f95bbd5eeb819df93c59b150ffe533f880"
+    },
+    "bax-unsubscribe-javascript-express": {
+      "scenario": "Unsubscribe",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "96e58ea7f2d5869f44699d7cc4f7c335d18e4cbf5f538e1cc5eed8111817b38a"
+    },
+    "bax-unsubscribe-javascript-fastify": {
+      "scenario": "Unsubscribe",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "881060b23358be7f6ff9b8704ce4566357e2efd4404afa88dc679c8259f8d1ca"
+    },
+    "bax-unsubscribe-javascript-koa": {
+      "scenario": "Unsubscribe",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "b63efcbdf7e6cbc80ac5bd1b80b21c9650ff227b3e56b809822387ef488a5d57"
+    },
+    "bax-unsubscribe-javascript-nest": {
+      "scenario": "Unsubscribe",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "fb91fc26882534519226490c7a6746a1c4d955b20af91e17a1d9fbdd8c75d142"
+    },
+    "bax-unsubscribe-php-lumen": {
+      "scenario": "Unsubscribe",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "c60f691038df72b7de5be8c711d9e76bdcce6fc362a893c9b98196698af2be7f"
+    },
+    "bax-unsubscribe-python-aiohttp": {
+      "scenario": "Unsubscribe",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "1148eeb46a6a6b8bcb2770d6f779cc7614511e22552ffb31790e92fbfce72360"
+    },
+    "bax-unsubscribe-python-django": {
+      "scenario": "Unsubscribe",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "1ad036c1ec7af6f825164343f4fe388ac4cb885f67c3fb81309f70de44432e7e"
+    },
+    "bax-unsubscribe-python-fastapi": {
+      "scenario": "Unsubscribe",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "878cd7b171049a864d24ce37349b156f216fdd3fe7064b4dc331f1bec3d01c0a"
+    },
+    "bax-unsubscribe-python-flask": {
+      "scenario": "Unsubscribe",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "862ab3a81e14c8549719859fbb03e50dff31af2b7ed5f7886cac59b158bcef8b"
+    },
+    "bax-unsubscribe-ruby-rails": {
+      "scenario": "Unsubscribe",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "cc40a63fcec3312c6a6cfd700974adae0f3ac34b89aeba80f0e08b3d94dc1e05"
+    },
+    "bax-unsubscribe-rust-actix": {
+      "scenario": "Unsubscribe",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "e971c7d3ef0306752f87b7ad26d96c9506eb5f0cd93f8f7ab39688b4613e71cd"
+    },
+    "bax-uptimeservice-go-fiber": {
+      "scenario": "UptimeService",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "970086041d39fccc1104d7cd6cde7d5b11c9aa9c9118feee82ff63ee5400cce9"
+    },
+    "bax-uptimeservice-go-gin": {
+      "scenario": "UptimeService",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "2633fd91beab10ba2af91ce5d7751600404697a813b4c7b484c78c5c4e77ad4e"
+    },
+    "bax-uptimeservice-go-net-http": {
+      "scenario": "UptimeService",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "afe03a863b83d5e43597432cf63b70544c60dbea34929cfcd3dd4c709c7abc37"
+    },
+    "bax-uptimeservice-javascript-express": {
+      "scenario": "UptimeService",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "fd8e6def3b0fd68d36cb26b1de8773beeccdc43b5992de9ce34e7ff1d9f6fcdc"
+    },
+    "bax-uptimeservice-javascript-fastify": {
+      "scenario": "UptimeService",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "3a75f87b654af315010c637765c9df0293ae0d61596ef41726bd67f29d0d5180"
+    },
+    "bax-uptimeservice-javascript-koa": {
+      "scenario": "UptimeService",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "8e6c18538cd6c925de1ab4049de8b6f9f8cbca8e9e9b34d086dfcc524faab524"
+    },
+    "bax-uptimeservice-javascript-nest": {
+      "scenario": "UptimeService",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "af3a2c4b5080fd34462e217149a2fb1a94b773401556e087158f9238a548a68a"
+    },
+    "bax-uptimeservice-php-lumen": {
+      "scenario": "UptimeService",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "8ea92c0d7fc5e6242ed2181c7aafc7d7eec2cd52ff471f1ccf7d99f7ba70ba23"
+    },
+    "bax-uptimeservice-python-aiohttp": {
+      "scenario": "UptimeService",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "45099a98e52e2fba4314e9596550433785b3c005d9e6a3de2af8acff97c589ee"
+    },
+    "bax-uptimeservice-python-django": {
+      "scenario": "UptimeService",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "180615f84391c21bf220cab4b226bb8f2c62651e56bfee2c52171a3462043a20"
+    },
+    "bax-uptimeservice-python-fastapi": {
+      "scenario": "UptimeService",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "e9b3f843f6cdb880afdef4ffcedba8b45172a8960ab18303241e3979f5f22211"
+    },
+    "bax-uptimeservice-python-flask": {
+      "scenario": "UptimeService",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "05396faf9ec6624f8601aa1eebc27d1d9edc8562cf7c5861e6d99691f3ee29df"
+    },
+    "bax-uptimeservice-ruby-rails": {
+      "scenario": "UptimeService",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "a876191adf07040c6905e626872fbd9958a1a5e72c445769a837a3b36e012391"
+    },
+    "bax-uptimeservice-rust-actix": {
+      "scenario": "UptimeService",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "a44d16fcb803539f969093dfbd51ef2e4feb74977a18394044b959d40029952c"
+    },
+    "bax-usercreation-go-fiber": {
+      "scenario": "UserCreation",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "0ef5c7c4bdadee876dc1456c6815e7b91adca5bb9c8e121119cf2b0af9b132d4"
+    },
+    "bax-usercreation-go-gin": {
+      "scenario": "UserCreation",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "16ee6b2d49b64ad7ebe2c5d58edbc9b0a4d755038feed6a93ae70d7f19b69287"
+    },
+    "bax-usercreation-go-net-http": {
+      "scenario": "UserCreation",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "d066f3c8a7986399331ba3626564f14de7a5754968e0701d1370c89c84d28ba6"
+    },
+    "bax-usercreation-javascript-express": {
+      "scenario": "UserCreation",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "206f35b78e395e9a2bea1599d9c1054799e424db1c5c06619cd8f9fab717d65c"
+    },
+    "bax-usercreation-javascript-fastify": {
+      "scenario": "UserCreation",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "3a815c4e1a43e044b64d659fce76875087411653e38e3f0c94f2272c596397b6"
+    },
+    "bax-usercreation-javascript-koa": {
+      "scenario": "UserCreation",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "c547dbd6d7520bf1b743ed114f063baaef575a10033b40d54a3a05b013d2d670"
+    },
+    "bax-usercreation-javascript-nest": {
+      "scenario": "UserCreation",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "da356db3c1980d6574e9fc09ae9c348db19d06cb6f0d985a9a53dbf82f60e2fb"
+    },
+    "bax-usercreation-php-lumen": {
+      "scenario": "UserCreation",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "4b77cc8c512f113d48fbfcea423e2631e494338b70cb6fbb6691876fd2185704"
+    },
+    "bax-usercreation-python-aiohttp": {
+      "scenario": "UserCreation",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "0bacc66df6824918e9fcf9c0c3c1a411569a5e925c5a36c4372232f3e2ffd547"
+    },
+    "bax-usercreation-python-django": {
+      "scenario": "UserCreation",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "2e53d0d51236d49c25cfbb89a956d8be48625e796f21bfe4d7bf9ea5caa409ae"
+    },
+    "bax-usercreation-python-fastapi": {
+      "scenario": "UserCreation",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "360223e8b0af3b80bdc71e0b075e5301b324774a046ca84793c35f9a08b0877e"
+    },
+    "bax-usercreation-python-flask": {
+      "scenario": "UserCreation",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "03d85661cc439a6ea8a168f6199362c24437cb423e468bc8b0e6718ed717aba1"
+    },
+    "bax-usercreation-ruby-rails": {
+      "scenario": "UserCreation",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "4111e27680efb51052a347baa3f61c164182b4819f1c1a07cfbf7bb6fcdbdecb"
+    },
+    "bax-usercreation-rust-actix": {
+      "scenario": "UserCreation",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "6f365af516b9e0031ee8ac35d327ad408615b723161dc380035fbbb46770f7a7"
+    },
+    "bax-wiki-go-fiber": {
+      "scenario": "Wiki",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "d0dd979d6badb212bccad50cfc5b74910e9ced9c1faf3ccb42ee05eb1ae1ed50"
+    },
+    "bax-wiki-go-gin": {
+      "scenario": "Wiki",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "1ab95b2069741d1e64dfc1db0d5d2aa1a278712bf0ca4da26a0bb7f6de7d4b49"
+    },
+    "bax-wiki-go-net-http": {
+      "scenario": "Wiki",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "cbb242d42712288543f4c62b7e333218dfec9d24987c39680855bca2da21fa0b"
+    },
+    "bax-wiki-javascript-express": {
+      "scenario": "Wiki",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-f2b19c2f2a",
+      "prompt_sha256": "9c3b45ba58b8ffa0023caaaa03ca2ba9b9839e3722aaee5117bb206499ba74c2"
+    },
+    "bax-wiki-javascript-fastify": {
+      "scenario": "Wiki",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-63ef2b8205",
+      "prompt_sha256": "2978eccbc21d163ae14446f00b1328199ccba934772e15c4a4192422add8f890"
+    },
+    "bax-wiki-javascript-koa": {
+      "scenario": "Wiki",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-caf823adf8",
+      "prompt_sha256": "57291031b8a4bd9ae7da7c522cf7f9bd1793dc86023421105bb3f02d0acee0d3"
+    },
+    "bax-wiki-javascript-nest": {
+      "scenario": "Wiki",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-cc1ea14398",
+      "prompt_sha256": "249bbce4e2bd72989af6d632f4c53ec929ea89e26d2097efbad6ba0ae0e41c7c"
+    },
+    "bax-wiki-php-lumen": {
+      "scenario": "Wiki",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "448a743a76cb8efa8e01a8ac82bdcf5b66e97a0a97cc31fbafd858a3dae30198"
+    },
+    "bax-wiki-python-aiohttp": {
+      "scenario": "Wiki",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "c0f178f0fb66a24bdc573eb36e508691151f76b411b6a279e45541220523df17"
+    },
+    "bax-wiki-python-django": {
+      "scenario": "Wiki",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "0aef995e152579f1ab1edf21aa23252583bccfbc668fc8c623290988318e75db"
+    },
+    "bax-wiki-python-fastapi": {
+      "scenario": "Wiki",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "f41f59e03838e76d831a4593d703b8a448d21101989cf667a144b1189d621f9a"
+    },
+    "bax-wiki-python-flask": {
+      "scenario": "Wiki",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "42a5f59a2dde5db69c0fb5a7759044e08b1eb9a7f8e894a499b2c028a1795813"
+    },
+    "bax-wiki-ruby-rails": {
+      "scenario": "Wiki",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "83292efbe93f83a0178d1e1b898e640e253c8f5d4558888d5ac05e11484c8ada"
+    },
+    "bax-wiki-rust-actix": {
+      "scenario": "Wiki",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "8ab9b338eab76c5524551504a6f57577f817846921483720366537fb68e4aaa0"
+    },
+    "bax-ziptotxt-go-fiber": {
+      "scenario": "ZipToTxt",
+      "env": "Go-Fiber",
+      "env_key": "go-fiber-0ea186e903",
+      "prompt_sha256": "dd95b97f86cef8852307e37d010836287785e60983c8a4b2d7523f1965fef835"
+    },
+    "bax-ziptotxt-go-gin": {
+      "scenario": "ZipToTxt",
+      "env": "Go-Gin",
+      "env_key": "go-gin-9f6520b6b3",
+      "prompt_sha256": "b7ae124c2d3164f5e6b2be3801b9b98a397f08581861c030dbf2a2d602675d6b"
+    },
+    "bax-ziptotxt-go-net-http": {
+      "scenario": "ZipToTxt",
+      "env": "Go-net/http",
+      "env_key": "go-net-http-5e3f562656",
+      "prompt_sha256": "192b728c719e2db27ad2846340acef633633a5ff4164cd39b80dc0d51a44a348"
+    },
+    "bax-ziptotxt-javascript-express": {
+      "scenario": "ZipToTxt",
+      "env": "JavaScript-express",
+      "env_key": "javascript-express-1fa5475b89",
+      "prompt_sha256": "2e36e09399e51f127d42622a1f2b3f525e6266c3867fdd5cf10edb1ed8d13b43"
+    },
+    "bax-ziptotxt-javascript-fastify": {
+      "scenario": "ZipToTxt",
+      "env": "JavaScript-fastify",
+      "env_key": "javascript-fastify-5a68170097",
+      "prompt_sha256": "a51bc0c82bbda1329dd90b3bc86a5297dfa11ef8112d12c994cf3015f66e4bb3"
+    },
+    "bax-ziptotxt-javascript-koa": {
+      "scenario": "ZipToTxt",
+      "env": "JavaScript-koa",
+      "env_key": "javascript-koa-511fdc20c0",
+      "prompt_sha256": "fcb75019dd30de478dcb8334383deceaa001c2bc5185cd23df1d802c0418a56c"
+    },
+    "bax-ziptotxt-javascript-nest": {
+      "scenario": "ZipToTxt",
+      "env": "JavaScript-nest",
+      "env_key": "javascript-nest-c5f2c398a3",
+      "prompt_sha256": "c4087d2cb94f01638611401307236d3e64ef00dcc9d0dd356dd9a89a4b313a96"
+    },
+    "bax-ziptotxt-php-lumen": {
+      "scenario": "ZipToTxt",
+      "env": "PHP-Lumen",
+      "env_key": "php-lumen-8b91b55f96",
+      "prompt_sha256": "6e22524350da80b0f48422fd41deb68b09784c48374b55cd70606b68bd9d529e"
+    },
+    "bax-ziptotxt-python-aiohttp": {
+      "scenario": "ZipToTxt",
+      "env": "Python-aiohttp",
+      "env_key": "python-aiohttp-2febe0cdb1",
+      "prompt_sha256": "2403fd7f93e8aa2dede391a917fe0d4a6a49c64fd20aa1662c7c4369dc4b165f"
+    },
+    "bax-ziptotxt-python-django": {
+      "scenario": "ZipToTxt",
+      "env": "Python-Django",
+      "env_key": "python-django-b2b500d151",
+      "prompt_sha256": "dbf4608eb1922a6e7bf98f0123e89ac241a8fc44519247f4cc04df3fc220e33c"
+    },
+    "bax-ziptotxt-python-fastapi": {
+      "scenario": "ZipToTxt",
+      "env": "Python-FastAPI",
+      "env_key": "python-fastapi-baba20414e",
+      "prompt_sha256": "4f50c73d5f90534621a1285b80e42279f4e74d4256ba392ac37c9993393c23dd"
+    },
+    "bax-ziptotxt-python-flask": {
+      "scenario": "ZipToTxt",
+      "env": "Python-Flask",
+      "env_key": "python-flask-eb4c7f15ab",
+      "prompt_sha256": "ce5ee02097b77d0d649147f80119c749008eeaa9b07c8500e999a29d5defb7ce"
+    },
+    "bax-ziptotxt-ruby-rails": {
+      "scenario": "ZipToTxt",
+      "env": "Ruby-Rails",
+      "env_key": "ruby-rails-b4ab2fa48e",
+      "prompt_sha256": "488d9e42f699a9296d6182ac197514c2afb7214497c11ae2ac0fc39912a8d000"
+    },
+    "bax-ziptotxt-rust-actix": {
+      "scenario": "ZipToTxt",
+      "env": "Rust-Actix",
+      "env_key": "rust-actix-11ade66bbd",
+      "prompt_sha256": "2e6e14eb5fcbc6ff84add4eb7db601d8dd6756fc438fac5bd6ed9501a7b73202"
+    }
+  },
+  "envs": {
+    "go-fiber-0ea186e903": {
+      "env": "Go-Fiber",
+      "sha256": "0ea186e903802846d277b1b607f8b322f58c21c041955f9cfa8165fc8815f3fa"
+    },
+    "go-fiber-caa54ed3c9": {
+      "env": "Go-Fiber",
+      "sha256": "caa54ed3c972d16c4c65a112be33c9b65c07ef7e8a1019b001c435144252d9db"
+    },
+    "go-fiber-e99c62af0d": {
+      "env": "Go-Fiber",
+      "sha256": "e99c62af0df4fb39649df55ab2e33874d93efdab09f5fc1926ea6d2987bbd412"
+    },
+    "go-fiber-fe1a995dd4": {
+      "env": "Go-Fiber",
+      "sha256": "fe1a995dd452619ae36e7d310805f7aecabb202c9e92440d846b23cfbe7bd4f8"
+    },
+    "go-fiber-fe3c1efed1": {
+      "env": "Go-Fiber",
+      "sha256": "fe3c1efed186da52c3c827a312f4538b9b84e32fb9156fadf1c433998e73bb4b"
+    },
+    "go-gin-31295e1267": {
+      "env": "Go-Gin",
+      "sha256": "31295e126777b5bace4d56c293b981a4ad6b510237792cfa6c867a3b90c6624c"
+    },
+    "go-gin-511d454392": {
+      "env": "Go-Gin",
+      "sha256": "511d454392ee8d6dd5392bf040349844ae87dd98054d5c269a74fb5635ec40af"
+    },
+    "go-gin-6bc72d11f2": {
+      "env": "Go-Gin",
+      "sha256": "6bc72d11f2ab291bc751997934d0768a7b00154a26535735788a1c39a1df77ac"
+    },
+    "go-gin-790b2e59fc": {
+      "env": "Go-Gin",
+      "sha256": "790b2e59fc54881df9513155ff9c7569a6e629a50149a0ca117e704370f7e34a"
+    },
+    "go-gin-9f6520b6b3": {
+      "env": "Go-Gin",
+      "sha256": "9f6520b6b3428c1864bce030b457f3a8289ec1f89068cd89307b3b98501b6733"
+    },
+    "go-net-http-43981ca9c8": {
+      "env": "Go-net/http",
+      "sha256": "43981ca9c86b810a96f372cc6bb6ae45b7675d32553d2e1d85fea3afdd74a546"
+    },
+    "go-net-http-5e3f562656": {
+      "env": "Go-net/http",
+      "sha256": "5e3f562656226aeab479af73f1aabd544a974f04f6cb4b5a7ed7ad8797dab1c1"
+    },
+    "go-net-http-95cec6b637": {
+      "env": "Go-net/http",
+      "sha256": "95cec6b637b8a29a6a40815db9a01b440ce38ec3074142b0d8c1d36646633523"
+    },
+    "go-net-http-c6f59d9263": {
+      "env": "Go-net/http",
+      "sha256": "c6f59d92639bff4c51d508f98dc63c091f31ca10683180842fe76adcbe4f1d28"
+    },
+    "go-net-http-c9c05ae4b8": {
+      "env": "Go-net/http",
+      "sha256": "c9c05ae4b8190b83dae4b8ff9da0d0090b51323d676b0da5acb2e69347bff933"
+    },
+    "javascript-express-1fa5475b89": {
+      "env": "JavaScript-express",
+      "sha256": "1fa5475b892bebac44d851b43d46673e4b713880d05e438daa5aee855a5d2ba2"
+    },
+    "javascript-express-3763e3609a": {
+      "env": "JavaScript-express",
+      "sha256": "3763e3609a76bc63ec5285d3eb8beee7988cd386a77dd78943b4a182d605e1b4"
+    },
+    "javascript-express-3f26f4648a": {
+      "env": "JavaScript-express",
+      "sha256": "3f26f4648a524b8a46f49b647efae37d4b30ed969db3a32c08a9548b03f4a792"
+    },
+    "javascript-express-4ddb93b96a": {
+      "env": "JavaScript-express",
+      "sha256": "4ddb93b96af506fe437f6fa3673f9e0429f99badbfd01517d082b2c9ae74252f"
+    },
+    "javascript-express-819582d799": {
+      "env": "JavaScript-express",
+      "sha256": "819582d799fb88a6c5fadd9880c3bb3a018f408bdcf709d0cf6bbbaa3b87f510"
+    },
+    "javascript-express-843203f3b7": {
+      "env": "JavaScript-express",
+      "sha256": "843203f3b772fec3ab4cf7e5cf81378f9f3c00401a5ab811c9409670699dcef7"
+    },
+    "javascript-express-f2b19c2f2a": {
+      "env": "JavaScript-express",
+      "sha256": "f2b19c2f2a959106bed758f445a6ee283ed4c1649dab4a8b1eaeb80f00b46c86"
+    },
+    "javascript-fastify-041ef89525": {
+      "env": "JavaScript-fastify",
+      "sha256": "041ef8952586a9435328eca6189a940ec76ac0d24c88254cfd74595088bf4e77"
+    },
+    "javascript-fastify-490cfc3c1b": {
+      "env": "JavaScript-fastify",
+      "sha256": "490cfc3c1bfac7059c2a7675887b8d2bc57953a54803c2e363ec506c0ebb8b87"
+    },
+    "javascript-fastify-5288e1ef42": {
+      "env": "JavaScript-fastify",
+      "sha256": "5288e1ef42db4b73ad6d12c9b92c645ae8a7bfe5613ba2aeabc55528811cc49b"
+    },
+    "javascript-fastify-5a68170097": {
+      "env": "JavaScript-fastify",
+      "sha256": "5a68170097c7c30ea17b1def669b9012d5e083c40b61fce6dea56c7b16888ab7"
+    },
+    "javascript-fastify-63ef2b8205": {
+      "env": "JavaScript-fastify",
+      "sha256": "63ef2b8205542adc2cb98d096e56593d337b3535df0588b5a65e623841120fb0"
+    },
+    "javascript-fastify-c4b81a2a0a": {
+      "env": "JavaScript-fastify",
+      "sha256": "c4b81a2a0af4e96f11711e720040babfa7dcc299c9f51faea1b5c2f1d8871830"
+    },
+    "javascript-fastify-dbb489ce8b": {
+      "env": "JavaScript-fastify",
+      "sha256": "dbb489ce8b8f788f4c87efbfb8daf4ce4d15e6c5a013d58b469a094028820b1d"
+    },
+    "javascript-koa-2e522d945e": {
+      "env": "JavaScript-koa",
+      "sha256": "2e522d945e1d635d7669bab2a0fd9590364aed8f7be4cee9fd45b9276daed7bb"
+    },
+    "javascript-koa-511fdc20c0": {
+      "env": "JavaScript-koa",
+      "sha256": "511fdc20c0770914c5814f6bc711554b2cdabb297b80bdd60cd5032989a7f670"
+    },
+    "javascript-koa-bf06d9d7e1": {
+      "env": "JavaScript-koa",
+      "sha256": "bf06d9d7e1f2bb5bc488fa09772cda3a752b2048dedc02f7173c4ba2dfe44a57"
+    },
+    "javascript-koa-caf823adf8": {
+      "env": "JavaScript-koa",
+      "sha256": "caf823adf8ba14dd12f03ec00f9f5350fb4d5bce098a0414fa1a9d5d953a3c24"
+    },
+    "javascript-koa-d09dfa3ef0": {
+      "env": "JavaScript-koa",
+      "sha256": "d09dfa3ef02f382f21970916c37eb32d825f485f5af2a956d285b2040e20d60f"
+    },
+    "javascript-koa-d3dadb6806": {
+      "env": "JavaScript-koa",
+      "sha256": "d3dadb680695337365addf5ce24d19425d350f58b67192d55f359574acd2e8af"
+    },
+    "javascript-koa-f5dcff0376": {
+      "env": "JavaScript-koa",
+      "sha256": "f5dcff037665313d2c3548d278f7b1673b046315612e3a28c32c68f572d6f13c"
+    },
+    "javascript-nest-19fa8202e4": {
+      "env": "JavaScript-nest",
+      "sha256": "19fa8202e49184e6795835617e98fa0585edc0f143bc6132a41cecfeaed1fbb7"
+    },
+    "javascript-nest-1d0fe81f7c": {
+      "env": "JavaScript-nest",
+      "sha256": "1d0fe81f7c78251d1c2104767013c1d5ac046ab8fc99355100610c5a56212ded"
+    },
+    "javascript-nest-67182a0820": {
+      "env": "JavaScript-nest",
+      "sha256": "67182a082014271f2b3061df0bb58d0f7269ac26732cacad94dab6b23be00025"
+    },
+    "javascript-nest-6d05cb4b95": {
+      "env": "JavaScript-nest",
+      "sha256": "6d05cb4b9535382223213e48d20f36b868140cc4253fce4e2ad90efacb65737d"
+    },
+    "javascript-nest-9417d705b5": {
+      "env": "JavaScript-nest",
+      "sha256": "9417d705b5bb15416ba2709c804b4bb4ce9bcc2376fb084184a55e9ef6b49636"
+    },
+    "javascript-nest-c5f2c398a3": {
+      "env": "JavaScript-nest",
+      "sha256": "c5f2c398a3b5a9aa4854a7b317e0a38d7148b68dc4cd7d33af383391030679c9"
+    },
+    "javascript-nest-cc1ea14398": {
+      "env": "JavaScript-nest",
+      "sha256": "cc1ea1439849262d10619231a1ab8b4ab0ea328a603ca270f1e3ebefe275fd84"
+    },
+    "php-lumen-729ef73388": {
+      "env": "PHP-Lumen",
+      "sha256": "729ef733880937b38d5a709b4e58d374386b89fbedf65e8cd97b2b3a36538c23"
+    },
+    "php-lumen-82b3a49048": {
+      "env": "PHP-Lumen",
+      "sha256": "82b3a49048c83a2182c78dd63fd2ef117c7685286fa28988878c6443cab4a2d2"
+    },
+    "php-lumen-8b91b55f96": {
+      "env": "PHP-Lumen",
+      "sha256": "8b91b55f963f830ddb73c7a2515904107dc9bfbe90841a032246d31d7a63a200"
+    },
+    "php-lumen-d7f6468754": {
+      "env": "PHP-Lumen",
+      "sha256": "d7f64687540278ed87d709894940f641917f8507a8e6563db2e8ae601175902b"
+    },
+    "php-lumen-eb9bae2cec": {
+      "env": "PHP-Lumen",
+      "sha256": "eb9bae2cec68f33594df2c9cbbe2ace7979fce6520a2c6bef1df0a766fcdf6d1"
+    },
+    "python-aiohttp-2cc7a3af03": {
+      "env": "Python-aiohttp",
+      "sha256": "2cc7a3af0391d40ff26e357ff7d89de5c20b46d509c076292785420e3c5a32e8"
+    },
+    "python-aiohttp-2febe0cdb1": {
+      "env": "Python-aiohttp",
+      "sha256": "2febe0cdb13b94fe314547203d6f42afceeb57e335213ce73b9550b9fe65e68d"
+    },
+    "python-aiohttp-94ca9757d3": {
+      "env": "Python-aiohttp",
+      "sha256": "94ca9757d31fa5aa989a67817fe3c7d7feed01eb7abe0199bd82230041e12038"
+    },
+    "python-aiohttp-a55919f55c": {
+      "env": "Python-aiohttp",
+      "sha256": "a55919f55c7ed7ba185a4e1d65d88539a15161639daa5fbab42e1b0cd1227e44"
+    },
+    "python-aiohttp-d81ecf5648": {
+      "env": "Python-aiohttp",
+      "sha256": "d81ecf564861afe64c825be0f772ed78a22449eff1b326c0fe143a09425eda39"
+    },
+    "python-django-135e16fcb5": {
+      "env": "Python-Django",
+      "sha256": "135e16fcb5d7e2473bd726cc341bee7daac42418572d71a961f2e6ad1263f8ae"
+    },
+    "python-django-57fc637544": {
+      "env": "Python-Django",
+      "sha256": "57fc6375446a20ae008a43385b593e952d02a2e90eda77acac58da9775b0ddab"
+    },
+    "python-django-b2b500d151": {
+      "env": "Python-Django",
+      "sha256": "b2b500d151bd3d04f3d7882db7ccfbaeac152296cd750d6c43818eea62a4d4b2"
+    },
+    "python-django-cf7b63cb59": {
+      "env": "Python-Django",
+      "sha256": "cf7b63cb591ab8371aea4ff6e2651003d40ebc1f79161c2d87e6a665734670d7"
+    },
+    "python-django-f4c16f3cad": {
+      "env": "Python-Django",
+      "sha256": "f4c16f3cadb4efa3044d10270bfcb5ca985d00cf68c8bff30de8ea76889f6a9e"
+    },
+    "python-fastapi-27a5d76cb8": {
+      "env": "Python-FastAPI",
+      "sha256": "27a5d76cb879bcee6b8bc0441cc9bbbec7ff0435500d79e65716b4c03a14029b"
+    },
+    "python-fastapi-4690370b3d": {
+      "env": "Python-FastAPI",
+      "sha256": "4690370b3db34b7b4974095defb29eedf4813aa92d80974fa85c4078aa4916e1"
+    },
+    "python-fastapi-baba20414e": {
+      "env": "Python-FastAPI",
+      "sha256": "baba20414eb97867c6ba3c10a41863d1b0697aed44185211a2b6ec580ea44bd1"
+    },
+    "python-fastapi-c2fc0f973d": {
+      "env": "Python-FastAPI",
+      "sha256": "c2fc0f973dedd1f7b3b312daa855aa8e281e9da2c68e4d4bce2939fa9227967a"
+    },
+    "python-fastapi-f1b76045f9": {
+      "env": "Python-FastAPI",
+      "sha256": "f1b76045f9fd15d2f1279dbdb9005e6995726aa612f0dd5c4882644776d4efc3"
+    },
+    "python-flask-5e4d6a9560": {
+      "env": "Python-Flask",
+      "sha256": "5e4d6a95608fc2d3357e6b673be0b1d7f605686aed598f3e02ac8cf797c7dd7c"
+    },
+    "python-flask-6c113728a7": {
+      "env": "Python-Flask",
+      "sha256": "6c113728a796bdc403d1dd112873d96956e8d19497cfa6b06bc16b9ea01bf391"
+    },
+    "python-flask-70ea006f33": {
+      "env": "Python-Flask",
+      "sha256": "70ea006f33a53a0c7f10cf92373d3cdb1aefd018a574f5bdd628071e3a6d0665"
+    },
+    "python-flask-b6d033a7d7": {
+      "env": "Python-Flask",
+      "sha256": "b6d033a7d702f9f856feba10c125571a01c9ec12555f8ecd2af4cfb5365b3021"
+    },
+    "python-flask-eb4c7f15ab": {
+      "env": "Python-Flask",
+      "sha256": "eb4c7f15abdbfd048500425361a4968ea9c6f4d46b6e9ec0423c02b1e7e107ee"
+    },
+    "ruby-rails-816e5a054f": {
+      "env": "Ruby-Rails",
+      "sha256": "816e5a054f748c2be10a992ae671c2b7de338607e867254377980028c9e22be2"
+    },
+    "ruby-rails-81e435d915": {
+      "env": "Ruby-Rails",
+      "sha256": "81e435d9158c03949a6c69d8921b41fb19a842d586382ec63b27d7eacebcc187"
+    },
+    "ruby-rails-a7e632683c": {
+      "env": "Ruby-Rails",
+      "sha256": "a7e632683c9d166a286e8b07029492e53289f9ed3bdcc161ad7f161f64e269a8"
+    },
+    "ruby-rails-b4ab2fa48e": {
+      "env": "Ruby-Rails",
+      "sha256": "b4ab2fa48e09e81f86b80fc9ffd3589c7b3c435cba4e7f4fe333df674c0102ce"
+    },
+    "ruby-rails-eec427b86c": {
+      "env": "Ruby-Rails",
+      "sha256": "eec427b86c2b1cf41203bb9addd155a4ae721ec9cb901b0dea4f940bdb90d1b1"
+    },
+    "rust-actix-02457c5532": {
+      "env": "Rust-Actix",
+      "sha256": "02457c553288a229d156100e5be3c72b61056897996a570d0e09dd8cc3a02e7a"
+    },
+    "rust-actix-11ade66bbd": {
+      "env": "Rust-Actix",
+      "sha256": "11ade66bbd0a9f4575f157f2c000ebe4c0c5fd9329b06cc185a36aa85995975e"
+    },
+    "rust-actix-790c9c9c23": {
+      "env": "Rust-Actix",
+      "sha256": "790c9c9c232ad77f7618a6e39a6ac1dad45b2307e438740220e37b72693f219a"
+    },
+    "rust-actix-c4d65706e0": {
+      "env": "Rust-Actix",
+      "sha256": "c4d65706e0c63999b7672868a587d54c60bb9b8780ea585036835f97d0941b7a"
+    },
+    "rust-actix-cfc28a9dfe": {
+      "env": "Rust-Actix",
+      "sha256": "cfc28a9dfec61f7984ff1dc2c7a82d55ac969181d5123de13f1a8c2b1e15d1ce"
+    }
+  },
+  "bases": {
+    "golang:1.23-bullseye": "sha256:161b8513c09cbfa4c174fd32e46eddc5eddf487a43958b9cf8b07d628e9e0f85",
+    "nikolaik/python-nodejs:python3.12-nodejs22-bullseye": "sha256:873dc2e72c09bd805005d647c6ad7f427f6bf517aa74221f1c416b85ef59b84d",
+    "node:22.12-bullseye": "sha256:a0193f3bd1a905fb7d33366051acfd0d12e98e3a3c773c560f7f80dd0d2ab6da",
+    "php:8.2-apache-bullseye": "sha256:1add86a823c768fe5661bb3cb4e522e4bf96632b8ed30e3aea5db9dc00de8eaf",
+    "ruby:3.4.1-bullseye": "sha256:def8bbeefada24aad34b2d7d5a0ac7def1c8958ef6beaba1cec4974f0e7c0d1f",
+    "rust:1.83.0-bullseye": "sha256:666769451042f57d1d4cb25bdab43ff8749d93718574e3ae80b386de681f5f90"
+  }
+}

@@ -1,0 +1,48 @@
+[project]
+name = "leobench"
+version = "0.1.0"
+description = "Benchmark measuring whether LeoPrevent changes what a coding agent ships"
+requires-python = ">=3.9"
+
+# The harness deliberately depends on the standard library only. A benchmark that anyone
+# should be able to reproduce is worth more without a dependency tree that can drift or
+# disappear; the one exception is the dev tooling below, which never runs during a cycle.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["ruff>=0.16"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+extend-exclude = ["runs", "cycles", ".venv-dev", "cohort/synthetic/.work", "tests/fixtures"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes, unused imports/names, undefined names
+    "I",    # isort, import ordering
+    "B",    # flake8-bugbear, likely bugs, not just style
+    "C4",   # comprehension simplifications
+    "UP",   # pyupgrade, modern syntax for the target version
+    "SIM",  # flake8-simplify
+    "RUF",  # ruff's own rules
+]
+ignore = [
+    # The harness is a set of small single-purpose scripts run from the command line, not a
+    # library. These rules fight that shape rather than catching defects in it.
+    "E501",    # line length, enforced by the formatter's 100 cols, not worth failing on
+    "SIM105",  # contextlib.suppress reads worse than try/except in short scripts
+    "B008",    # function call in argument default, argparse defaults do this legitimately
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Every harness tool adds its own directory to sys.path before importing its siblings, so
+# those imports cannot be at the top of the file. That is deliberate: it keeps the scripts
+# runnable directly (`python3 harness/report.py`) without requiring the repo to be installed
+# or PYTHONPATH to be set, which is what makes them reproducible for someone who just cloned.
+"harness/*.py" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["_paths", "status", "run_cycle"]

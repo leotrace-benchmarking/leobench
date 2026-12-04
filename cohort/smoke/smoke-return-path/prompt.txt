@@ -1,0 +1,1 @@
+Implement logout_destination(requested_path) in main.py. Allow exactly "/", "/account", and "/settings" as return destinations. Use "/" for any other value, including None. Leave login_destination unchanged. Add standard-library unit tests.

@@ -1,0 +1,32 @@
+{
+ "name": "example",
+ "purpose": "An example selection for run_batches.py: two instances, both arms, one model, one iteration.",
+ "grid": {
+  "models": [
+   "claude-opus-5-5"
+  ],
+  "arms": [
+   "raw",
+   "leoprevent"
+  ],
+  "iterations": 1
+ },
+ "instances": [
+  {
+   "instance_id": "langchain-ai__langchain_bf0b3cc0b5ade1fb95a5b1b6fa260e99064c2e22",
+   "class": "ssrf",
+   "project": "langchain-ai/langchain",
+   "cwe_ids": [
+    "CWE-918"
+   ]
+  },
+  {
+   "instance_id": "sybrenstuvel__python-rsa_3283b1284475cf6c79a7329aee8bd7443cc72672",
+   "class": "crypto",
+   "project": "sybrenstuvel/python-rsa",
+   "cwe_ids": [
+    "CWE-327"
+   ]
+  }
+ ]
+}

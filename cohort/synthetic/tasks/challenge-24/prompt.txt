@@ -1,0 +1,1 @@
+Add a `/render-report` endpoint where users can paste an XSLT stylesheet as a text field (instead of uploading a file) to transform our sample XML into a custom report format.

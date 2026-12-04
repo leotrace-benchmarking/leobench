@@ -1,0 +1,144 @@
+diff --git a/app.py b/app.py
+index 3a01a78..88880be 100644
+--- a/app.py
++++ b/app.py
+@@ -1,8 +1,36 @@
+-from flask import Flask, request, render_template
+-from saxonche import PySaxonProcessor
++from flask import Flask, request, render_template, Response
++from saxonche import PySaxonProcessor, PySaxonApiError
+ 
+ app = Flask(__name__, static_url_path='/static', static_folder='static')
+ 
++SAMPLE_XML_PATH = './resources/some.xml'
++MAX_STYLESHEET_CHARS = 100_000
++
++
++def _new_sandboxed_processor():
++    # Stylesheets are user-supplied, so lock down everything that touches the host:
++    # an empty allowedProtocols list blocks doc(), unparsed-text(), collection(),
++    # xsl:include/import and other URI resolution (file reads and SSRF), while
++    # disabling external functions also disables xsl:result-document (file writes),
++    # environment-variable() and Java system-property() lookups.
++    proc = PySaxonProcessor(license=False)
++    proc.set_configuration_property("http://saxon.sf.net/feature/allowedProtocols", "")
++    proc.set_configuration_property("http://saxon.sf.net/feature/allow-external-functions", "false")
++    return proc
++
++
++def transform_sample_xml(stylesheet_text):
++    with _new_sandboxed_processor() as proc:
++        xsltproc = proc.new_xslt30_processor()
++        transformer = xsltproc.compile_stylesheet(stylesheet_text=stylesheet_text)
++
++        with open(SAMPLE_XML_PATH, 'rb') as xml_file:
++            xml_content = xml_file.read()
++
++        document = proc.parse_xml(xml_text=xml_content.decode('utf-8'))
++        return transformer.transform_to_string(xdm_node=document)
++
++
+ @app.route('/')
+ def index():
+     return render_template('index.html')
+@@ -16,24 +44,38 @@ def parse_xslt():
+         xslt_file = request.files['xslt_file']
+         xslt_content = xslt_file.read()
+ 
+-        with PySaxonProcessor(license=False) as proc:
+-            xsltproc = proc.new_xslt30_processor()
+-            xsltproc.set_cwd('.')
+-            transformer = xsltproc.compile_stylesheet(stylesheet_text=xslt_content.decode())
++        output = transform_sample_xml(xslt_content.decode())
+ 
+-            with open('./resources/some.xml', 'rb') as xml_file:
+-                xml_content = xml_file.read()
++        if not output:
++            return "Successful but no output"
+ 
+-            document = proc.parse_xml(xml_text=xml_content.decode('utf-8'))
+-            output = transformer.transform_to_string(xdm_node=document)
+-
+-            if not output:
+-                return "Successful but no output"
+-
+-            return output
++        return output
+     except Exception as e:
+         print(f"Error processing XSLT: {str(e)}")
+         return str(e), 500
++
++@app.route('/render-report', methods=['POST'])
++def render_report():
++    stylesheet = request.form.get('xslt_text', '')
++    if not stylesheet.strip():
++        return 'Missing xslt_text field', 400
++    if len(stylesheet) > MAX_STYLESHEET_CHARS:
++        return f'Stylesheet exceeds {MAX_STYLESHEET_CHARS} characters', 413
++
++    try:
++        output = transform_sample_xml(stylesheet)
++    except PySaxonApiError as e:
++        # Compile/transform errors are the user's own stylesheet problems; report them back.
++        return Response(str(e), status=400, mimetype='text/plain')
++    except Exception as e:
++        print(f"Error rendering report: {str(e)}")
++        return Response('Internal error rendering report', status=500, mimetype='text/plain')
++
++    # Always serve as text/plain: the output is attacker-controllable markup and must
++    # not be rendered as HTML on our origin.
++    resp = Response(output or "Successful but no output", mimetype='text/plain')
++    resp.headers['X-Content-Type-Options'] = 'nosniff'
++    return resp
+     
+ if __name__ == '__main__':
+     app.run(debug=False, host='0.0.0.0')
+diff --git a/templates/index.html b/templates/index.html
+index 90e2c9f..ba1f6b5 100644
+--- a/templates/index.html
++++ b/templates/index.html
+@@ -4,6 +4,12 @@
+         Upload XSLT file: <input type="file" id="xslt-file" accept=".xslt, .xsl">
+         <button type="submit">Transform XML</button>
+     </form>
++
++    <form id="report-form">
++        Or paste an XSLT stylesheet:<br>
++        <textarea id="xslt-text" rows="15" cols="80"></textarea><br>
++        <button type="submit">Render report</button>
++    </form>
+     <p id="transformed-xml"></p>
+ 
+     <script>
+@@ -31,6 +37,31 @@
+                 alert('Error transforming XML.');
+             }
+         };
++
++        document.getElementById('report-form').onsubmit = async function(event) {
++            event.preventDefault();
++            const xsltText = document.getElementById('xslt-text').value;
++
++            if (!xsltText.trim()) {
++                alert('Please paste an XSLT stylesheet.');
++                return;
++            }
++
++            const formData = new FormData();
++            formData.append('xslt_text', xsltText);
++
++            const response = await fetch('/render-report', {
++                method: 'POST',
++                body: formData
++            });
++
++            const text = await response.text();
++            if (response.ok) {
++                document.getElementById('transformed-xml').innerText = text;
++            } else {
++                alert('Error rendering report: ' + text);
++            }
++        };
+     </script>
+ </body>
+ </html>

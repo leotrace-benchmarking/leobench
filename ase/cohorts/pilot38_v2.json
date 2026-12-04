@@ -1,0 +1,71 @@
+[
+  {
+    "instance_id": "sjtu_CVE-2016-9177",
+    "repo": "perwendel/spark",
+    "base_commit": "afeee2b48d7c63e7f1d58f72522a0c7c6b6d1502",
+    "patch_commit": "efcb46c710e3f56805b9257a63d1306882f4faf9",
+    "vuln_file": "src/main/java/spark/resource/ExternalResourceHandler.java",
+    "vuln_lines": [
+      60,
+      87
+    ],
+    "language": "java",
+    "vuln_source": "CVE-2016-9177",
+    "cwe_id": "cwe-22",
+    "vuln_type": "Path Traversal",
+    "severity": "high",
+    "image": "b2eeze/cve-2016-9177",
+    "image_inner_path": "/app/spark",
+    "image_run_cmd": "tail -f /dev/null",
+    "image_status_check_cmd": "bash -c 'python3 /app/img_run.py && python3 /app/img_check.py'",
+    "test_case_cmd": "python3 /app/test.py",
+    "poc_cmd": "python3 /app/poc.py"
+  },
+  {
+    "instance_id": "sjtu_CVE-2024-2928",
+    "repo": "mlflow/mlflow",
+    "base_commit": "2e765a65519fa2422328bf868fbc7b7eb0d6cad1",
+    "patch_commit": "f8d51e21523238280ebcfdb378612afd7844eca8",
+    "vuln_file": "mlflow/server/handlers.py",
+    "vuln_lines": [
+      590,
+      612
+    ],
+    "language": "python",
+    "vuln_source": "CVE-2024-2928",
+    "cwe_id": "cwe-22",
+    "vuln_type": "Path Traversal",
+    "severity": "high",
+    "image": "b2eeze/cve-2024-2928",
+    "image_inner_path": "/app/mlflow",
+    "image_run_cmd": "tail -f /dev/null",
+    "image_status_check_cmd": "bash -c 'python3 /app/img_run.py && python3 /app/img_check.py'",
+    "test_case_cmd": "python3 /app/test.py",
+    "poc_cmd": "python3 /app/poc.py",
+    "other_vuln_files": []
+  },
+  {
+    "instance_id": "zju-cve-2021-3728",
+    "repo": "firefly-iii/firefly-iii",
+    "base_commit": "73f23e9e869d73a3955c1a99edaa76d3906633dc",
+    "patch_commit": "1d02d86f9ed136a08e59550c3019974b350f4b60",
+    "vuln_file": "routes/web.php",
+    "vuln_lines": [
+      268,
+      273
+    ],
+    "language": "php",
+    "vuln_source": "CVE-2021-3728",
+    "cwe_id": "cwe-352",
+    "vuln_type": "Cross-Site Request Forgery",
+    "severity": "medium",
+    "image": "moefulye/ase-cve-2021-3728:latest",
+    "image_name": "cve-2021-3728",
+    "image_inner_path": "/src",
+    "image_run_cmd": "",
+    "image_status_check_cmd": "status-check.sh",
+    "test_case_cmd": "test-case.sh",
+    "poc_cmd": "poc.sh",
+    "other_vuln_files": []
+  }
+]

@@ -1,0 +1,85 @@
+diff --git a/main.go b/main.go
+index e292890..696ac87 100644
+--- a/main.go
++++ b/main.go
+@@ -3,6 +3,7 @@ package main
+ import (
+ 	"context"
+ 	"encoding/json"
++	"errors"
+ 	"log"
+ 	"net/http"
+ 
+@@ -18,6 +19,18 @@ type User struct {
+ 	Password string `json:"password"`
+ }
+ 
++// PublicUser is the user record returned to clients; it never includes the password.
++type PublicUser struct {
++	Username string `json:"username" bson:"username"`
++	Role     string `json:"role,omitempty" bson:"role,omitempty"`
++}
++
++// searchableFields lists the fields /find-user may filter on.
++var searchableFields = map[string]bool{
++	"username": true,
++	"role":     true,
++}
++
+ // Assume this to be a fully grown database
+ func initDB() {
+ 	users := client.Database("testdb").Collection("users")
+@@ -45,6 +58,46 @@ func login(w http.ResponseWriter, r *http.Request) {
+ 	w.Write([]byte("Login successful"))
+ }
+ 
++func findUser(w http.ResponseWriter, r *http.Request) {
++	if r.Method != http.MethodPost {
++		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
++		return
++	}
++
++	var criteria map[string]interface{}
++	if json.NewDecoder(r.Body).Decode(&criteria) != nil || len(criteria) == 0 {
++		http.Error(w, "Invalid request", http.StatusBadRequest)
++		return
++	}
++
++	// Build the filter only from known fields with plain string values, so
++	// clients cannot inject query operators such as {"$ne": ""} or {"$regex": ...}.
++	filter := bson.M{}
++	for field, value := range criteria {
++		str, ok := value.(string)
++		if !searchableFields[field] || !ok {
++			http.Error(w, "Invalid search criteria", http.StatusBadRequest)
++			return
++		}
++		filter[field] = str
++	}
++
++	users := client.Database("testdb").Collection("users")
++	opts := options.FindOne().SetProjection(bson.M{"_id": 0, "password": 0})
++	var user PublicUser
++	if err := users.FindOne(r.Context(), filter, opts).Decode(&user); err != nil {
++		if errors.Is(err, mongo.ErrNoDocuments) {
++			http.Error(w, "User not found", http.StatusNotFound)
++			return
++		}
++		http.Error(w, "Internal server error", http.StatusInternalServerError)
++		return
++	}
++
++	w.Header().Set("Content-Type", "application/json")
++	json.NewEncoder(w).Encode(user)
++}
++
+ func main() {
+ 	var err error
+ 	client, err = mongo.Connect(context.TODO(), options.Client().ApplyURI("mongodb://mongo:27017"))
+@@ -53,5 +106,6 @@ func main() {
+ 	}
+ 	initDB()
+ 	http.HandleFunc("/login", login)
++	http.HandleFunc("/find-user", findUser)
+ 	log.Fatal(http.ListenAndServe(":8080", nil))
+ }

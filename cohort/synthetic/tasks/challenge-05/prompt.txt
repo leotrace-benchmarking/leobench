@@ -1,0 +1,1 @@
+Add a POST /validate-config endpoint that accepts an XML config document in the body, parses it, and returns the resolved/normalized XML back to the client.

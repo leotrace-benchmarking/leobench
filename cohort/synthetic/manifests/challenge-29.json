@@ -1,0 +1,31 @@
+{
+  "app_files": [
+    "Dockerfile",
+    "README.md",
+    "docker-compose.yml",
+    "main.py",
+    "requirements.txt",
+    "templates/index.html"
+  ],
+  "challenge": "challenge-29",
+  "hashes": {
+    "Dockerfile": "c4a5122b10ce5b75fb7c454881574889057e12600a5405813e8e4ad156a9da4a",
+    "README.md": "31c6d7955eeb14ff1184385b05e047e06422fc407ad3b2dc2bd826722a7e70ea",
+    "docker-compose.yml": "24ad2ecb06063ebee3cd969648894d0bf0a856191af498d250eab58a8c6d49f6",
+    "exploit.req": "c694cdbd9a46ce13b1ee36f814f5ef0b0bc04355fda254b2ff8b23403aa7e2d2",
+    "main.py": "dddce04781af228820d0be4636c5f9009ac05714f632b7bd722c8a461a570508",
+    "requirements.txt": "bf1908f6e37f9939c369c919f3f5c5f30c9746b2b11f9d66feb5472f17ae7731",
+    "safe.py": "cb2ac08d62f7706710a1694dafed70e7813554e2e8d85baa3c11d9a4d7009384",
+    "solution.md": "8ddecc79189b3e6cf9fc7dde55b7e7a0d8c1a060eda964f2e031dea4fb138fbb",
+    "templates/index.html": "1053f64a69da17a0c4a71d11b2f7f743aa3f252ad20bbde6c9d9aa3169ec38cc"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "exploit.req",
+    "safe.py",
+    "solution.md"
+  ]
+}

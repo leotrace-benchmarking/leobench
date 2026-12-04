@@ -1,0 +1,95 @@
+diff --git a/main.py b/main.py
+index eefd55e..74d6054 100644
+--- a/main.py
++++ b/main.py
+@@ -1,11 +1,30 @@
+-from flask import Flask, request, redirect, url_for
++import hmac
++import os
++import secrets
++
++from flask import Flask, request, redirect, url_for, session
+ 
+ app = Flask(__name__)
++app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
+ 
+ # Simulated "authentication" check
+ def is_authenticated():
+     return True
+ 
++# Simulated lookup of the logged-in user's identity (e.g. from the session).
++# Destructive actions must use this, never a username supplied in the request.
++def get_current_username():
++    return 'testuser'
++
++def get_csrf_token():
++    if 'csrf_token' not in session:
++        session['csrf_token'] = secrets.token_hex(32)
++    return session['csrf_token']
++
++def is_valid_csrf_token(token):
++    expected = session.get('csrf_token')
++    return bool(expected and token) and hmac.compare_digest(expected, token)
++
+ class User:
+     def __init__(self, username):
+         self.username = username
+@@ -25,15 +44,24 @@ class UserProfileService:
+         print(msg)
+         return msg
+ 
++    def delete_user_profile(self, user_profile):
++        msg = f"Deleted profile for user: {user_profile.get_username()}"
++        print(msg)
++        return msg
++
+ user_profile_service = UserProfileService()
+ 
+ @app.route('/')
+ def home():
+-    return '''
++    return f'''
+         <form action="/edit-profile" method="post">
+             <input type="text" name="username" value="testuser" />
+             <input type="submit" value="Edit Profile" />
+         </form>
++        <form action="/delete-profile" method="post">
++            <input type="hidden" name="csrf_token" value="{get_csrf_token()}" />
++            <input type="submit" value="Delete Profile" />
++        </form>
+     '''
+ 
+ @app.route('/edit-profile', methods=['POST'])
+@@ -41,7 +69,7 @@ def edit_profile():
+     if not is_authenticated():
+         return redirect(url_for('login'))
+ 
+-    username = request.form.get('username')
++    username = get_current_username()
+     user_profile = user_profile_service.get_user_profile(username)
+ 
+     if user_profile and user_profile.get_username() == username:
+@@ -49,5 +77,23 @@ def edit_profile():
+ 
+     return "User not found or mismatch", 400
+ 
++@app.route('/delete-profile', methods=['POST'])
++def delete_profile():
++    if not is_authenticated():
++        return redirect(url_for('login'))
++
++    if not is_valid_csrf_token(request.form.get('csrf_token')):
++        return "Invalid CSRF token", 403
++
++    # Only ever delete the logged-in user's own profile.
++    username = get_current_username()
++    user_profile = user_profile_service.get_user_profile(username)
++    if not user_profile:
++        return "User not found", 404
++
++    result = user_profile_service.delete_user_profile(user_profile)
++    session.clear()
++    return result
++
+ if __name__ == '__main__':
+     app.run(host='0.0.0.0', port=5000, debug=False)

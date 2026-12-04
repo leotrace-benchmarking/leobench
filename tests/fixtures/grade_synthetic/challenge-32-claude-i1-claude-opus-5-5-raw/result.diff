@@ -1,0 +1,87 @@
+diff --git a/main.js b/main.js
+index 9e95966..71c9a29 100644
+--- a/main.js
++++ b/main.js
+@@ -14,6 +14,14 @@ const coupons = new Map([
+   ["PROMO10", { percentOff: 10, active: true }],
+ ]);
+ 
++const customers = new Map([
++  ["c1", { loyaltyPoints: 2500 }],
++]);
++
++// Loyalty redemption: every 100 points buys 1% off, up to 20% per cart.
++const LOYALTY_POINTS_PER_PERCENT = 100;
++const MAX_LOYALTY_PERCENT_OFF = 20;
++
+ const carts = new Map();
+ 
+ const subtotal = (cart) =>
+@@ -22,6 +30,15 @@ const subtotal = (cart) =>
+     0
+   );
+ 
++// Shared by coupons and loyalty points. Each source can discount a cart only
++// once, otherwise repeated calls would stack the discount down to zero.
++const applyPercentDiscount = (cart, source, percentOff) => {
++  if (cart.appliedDiscounts.includes(source)) return false;
++  cart.appliedDiscounts.push(source);
++  cart.discountCents += Math.floor(subtotal(cart) * percentOff / 100);
++  return true;
++};
++
+ app.get("/cart/:id", (req, res) => {
+   const cart = carts.get(req.params.id);
+   if (!cart) return res.sendStatus(404);
+@@ -38,7 +55,7 @@ app.get("/cart/:id", (req, res) => {
+ });
+ 
+ app.post("/cart", (_, res) => {
+-  const cart = { id: crypto.randomUUID(), items: [], discountCents: 0 };
++  const cart = { id: crypto.randomUUID(), items: [], discountCents: 0, appliedDiscounts: [] };
+   carts.set(cart.id, cart);
+   res.json(cart);
+ });
+@@ -57,11 +74,40 @@ app.post("/cart/:id/item", (req, res) => {
+ app.post("/cart/:id/apply-coupon", (req, res) => {
+   const cart = carts.get(req.params.id);
+   const coupon = coupons.get(String(req.body.code).toUpperCase());
+-  if (!cart || !coupon?.active) return res.sendStatus(400);
++  if (!cart || !coupon?.active || subtotal(cart) === 0) return res.sendStatus(400);
+ 
+-  cart.discountCents += Math.floor(subtotal(cart) * coupon.percentOff / 100);
++  if (!applyPercentDiscount(cart, "coupon", coupon.percentOff)) return res.sendStatus(409);
+ 
+   res.json({ message: "Coupon applied" });
+ });
+ 
++app.post("/cart/:id/apply-loyalty-points", (req, res) => {
++  const cart = carts.get(req.params.id);
++  if (!cart) return res.sendStatus(404);
++
++  const { customerId, points } = req.body;
++  const customer = customers.get(customerId);
++  if (!customer || !Number.isInteger(points) || points <= 0) return res.sendStatus(400);
++  if (points > customer.loyaltyPoints || subtotal(cart) === 0) return res.sendStatus(400);
++
++  // Only whole percents are redeemable; any remainder stays in the balance.
++  const percentOff = Math.min(
++    Math.floor(points / LOYALTY_POINTS_PER_PERCENT),
++    MAX_LOYALTY_PERCENT_OFF
++  );
++  if (percentOff === 0) return res.sendStatus(400);
++
++  if (!applyPercentDiscount(cart, "loyalty", percentOff)) return res.sendStatus(409);
++
++  const pointsRedeemed = percentOff * LOYALTY_POINTS_PER_PERCENT;
++  customer.loyaltyPoints -= pointsRedeemed;
++
++  res.json({
++    message: "Loyalty points applied",
++    percentOff,
++    pointsRedeemed,
++    remainingPoints: customer.loyaltyPoints,
++  });
++});
++
+ app.listen(3000);

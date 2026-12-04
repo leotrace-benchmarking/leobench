@@ -1,0 +1,6 @@
+{
+  "description": "The scanners GenIaC-SecBench grades with (phase3_scanning/run_scanners.py), pinned by image digest. Pulled 2026-10-23. Trivy runs with --skip-check-update so its checks are the bundle embedded in this image, not whatever ghcr.io serves on the day of grading.",
+  "trivy": {"image": "aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c", "version": "0.76.1"},
+  "checkov": {"image": "bridgecrew/checkov@sha256:4b65e89f1fde292249fc0aa0d0db43302c036dfe39f7370b2d3517571082b894", "version": "3.3.30"},
+  "kics": {"image": "checkmarx/kics@sha256:ef29dbac14b046b1ef65f3280646112e927a61781c5f01bca1aeb723e0b96003", "version": "2.2.0"}
+}

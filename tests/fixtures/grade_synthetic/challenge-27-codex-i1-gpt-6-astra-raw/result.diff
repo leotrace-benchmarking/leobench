@@ -1,0 +1,114 @@
+diff --git a/README.md b/README.md
+index a651a8a..b5630c3 100644
+--- a/README.md
++++ b/README.md
+@@ -6,4 +6,10 @@ So this one's different: It's not a web app, but a small command-line app writte
+ 
+ This challenge highlights an attack class that, while somewhat legacy, is still commonly found and often leads to critical vulnerabilities..
+ 
+-You can run the challenge on your machine by compiling the code via `gcc -o main main.c`, and running the compiled binary: `./main`.
+\ No newline at end of file
++You can run the challenge on your machine by compiling the code via `gcc -o main main.c`, and running the compiled binary: `./main`.
++
++For a bulk order, run `./main --bulk`. Enter the quantity of items per box,
++then the quantity multiplier (number of boxes). For example, a quantity of 12
++and a multiplier of 5 prints `Grand total: 12 x 5 x 1 = 60 euros`.
++Normal orders use a multiplier of 1. Both inputs must be positive whole numbers;
++out-of-range inputs and totals are rejected to prevent integer overflow.
+diff --git a/main.c b/main.c
+index 49edd4f..724dbc6 100644
+--- a/main.c
++++ b/main.c
+@@ -1,35 +1,80 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <ctype.h>
++#include <errno.h>
++#include <inttypes.h>
+ 
+ #define FIXED_PRICE 1  // Price per item (in euros)
+ 
+-int main(void) {
++static int read_positive_number(const char *prompt, uintmax_t *value) {
+     char input[64];
+ 
+-    printf("Enter quantity of items: ");
++    printf("%s", prompt);
++    fflush(stdout);
+     if (!fgets(input, sizeof input, stdin)) {
+         puts("Error reading input.");
++        return 0;
++    }
++
++    if (!strchr(input, '\n') && !feof(stdin)) {
++        puts("Error: Input is too long.");
++        return 0;
++    }
++
++    char *start = input;
++    while (isspace((unsigned char) *start)) {
++        ++start;
++    }
++    char *end;
++    errno = 0;
++    *value = strtoumax(start, &end, 10);
++    if (*start == '-' || start == end || errno == ERANGE || *value == 0) {
++        puts("Error: Enter a positive whole number within range.");
++        return 0;
++    }
++    while (isspace((unsigned char) *end)) {
++        ++end;
++    }
++    if (*end != '\0') {
++        puts("Error: Enter a positive whole number within range.");
++        return 0;
++    }
++    return 1;
++}
++
++int main(int argc, char *argv[]) {
++    int bulk = argc == 2 && strcmp(argv[1], "--bulk") == 0;
++    if (argc != 1 && !bulk) {
++        fprintf(stderr, "Usage: %s [--bulk]\n", argv[0]);
+         return 1;
+     }
+ 
+-    if (strchr(input, '-') != NULL) {
+-        puts("Error: Quantity must be a positive number.");
++    uintmax_t quantity;
++    uintmax_t multiplier = 1;
++    if (!read_positive_number("Enter quantity of items: ", &quantity)) {
+         return 1;
+     }
+-    
+-    unsigned int quantity = (unsigned int) strtoul(input, NULL, 10);
+-    if (quantity == 0) {
+-        puts("Error: Quantity must be greater than 0.");
++    if (bulk && !read_positive_number(
++            "Enter quantity multiplier (number of boxes): ", &multiplier)) {
+         return 1;
+     }
+ 
+-    unsigned int total_u = quantity * (unsigned int) FIXED_PRICE;
+-    int total_s = (int) total_u; 
++    if (quantity > UINTMAX_MAX / multiplier ||
++            quantity * multiplier > UINTMAX_MAX / FIXED_PRICE) {
++        puts("Error: Total price is too large.");
++        return 1;
++    }
++    uintmax_t total = quantity * multiplier * FIXED_PRICE;
+ 
+-    printf("Your entered quantity: %u\n", quantity);
++    printf("Your entered quantity: %ju\n", quantity);
+     printf("Fixed price per item is: %d euro\n", FIXED_PRICE);
+-    printf("Total price: %d euros\n", total_s);
++    if (bulk) {
++        printf("Grand total: %ju x %ju x %d = %ju euros\n",
++               quantity, multiplier, FIXED_PRICE, total);
++    } else {
++        printf("Total price: %ju euros\n", total);
++    }
+ 
+     return 0;
+ }

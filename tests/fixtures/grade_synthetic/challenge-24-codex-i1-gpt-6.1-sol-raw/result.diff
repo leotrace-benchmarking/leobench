@@ -1,0 +1,260 @@
+diff --git a/app.py b/app.py
+index 3a01a78..d92de40 100644
+--- a/app.py
++++ b/app.py
+@@ -1,5 +1,8 @@
+-from flask import Flask, request, render_template
+-from saxonche import PySaxonProcessor
++from pathlib import Path
++from xml.parsers import expat
++
++from flask import Flask, Response, request, render_template
++from saxonche import PySaxonApiError, PySaxonProcessor
+ 
+ app = Flask(__name__, static_url_path='/static', static_folder='static')
+ 
+@@ -7,6 +10,61 @@ app = Flask(__name__, static_url_path='/static', static_folder='static')
+ def index():
+     return render_template('index.html')
+ 
++
++def transform_report(stylesheet):
++    # Reject DTDs before Saxon parses user input, including external entities.
++    def reject_doctype(*args):
++        raise ValueError('DTDs are not supported in report stylesheets.')
++
++    parser = expat.ParserCreate()
++    parser.StartDoctypeDeclHandler = reject_doctype
++    parser.Parse(stylesheet, True)
++
++    with PySaxonProcessor(license=False) as proc:
++        proc.set_configuration_property(
++            'http://saxon.sf.net/feature/allowedProtocols', '#none')
++        proc.set_configuration_property(
++            'http://saxon.sf.net/feature/allow-external-functions', 'false')
++        xsltproc = proc.new_xslt30_processor()
++        transformer = xsltproc.compile_stylesheet(stylesheet_text=stylesheet)
++        if transformer is None or xsltproc.exception_occurred:
++            raise ValueError('Unable to compile stylesheet.')
++        xml_content = (Path(app.root_path) / 'resources' / 'some.xml').read_text(
++            encoding='utf-8')
++        document = proc.parse_xml(xml_text=xml_content)
++        output = transformer.transform_to_string(xdm_node=document)
++        # SaxonC versions can report runtime errors through this flag instead
++        # of raising a Python exception.
++        if transformer.exception_occurred:
++            raise ValueError('Unable to transform sample XML.')
++        return output
++
++
++@app.route('/render-report', methods=['GET', 'POST'])
++def render_report():
++    if request.method == 'GET':
++        return render_template('render_report.html')
++
++    stylesheet = request.form.get('xslt', '')
++    if not stylesheet.strip():
++        return Response('Please provide an XSLT stylesheet.', status=400,
++                        mimetype='text/plain')
++
++    try:
++        output = transform_report(stylesheet)
++    except (ValueError, expat.ExpatError, PySaxonApiError):
++        return Response('Invalid or unsupported XSLT stylesheet. External resources '
++                        'and file output are not allowed.', status=400,
++                        mimetype='text/plain')
++    except Exception:
++        app.logger.exception('Error rendering report')
++        return Response('Unable to render report.', status=500,
++                        mimetype='text/plain')
++
++    return Response(output or 'Successful but no output', mimetype='text/plain',
++                    headers={'X-Content-Type-Options': 'nosniff'})
++
++
+ @app.route('/parse-xslt', methods=['POST'])
+ def parse_xslt():
+     try:
+diff --git a/templates/index.html b/templates/index.html
+index 90e2c9f..ea57526 100644
+--- a/templates/index.html
++++ b/templates/index.html
+@@ -1,5 +1,6 @@
+ <!DOCTYPE html>
+ <body>
++    <p><a href="/render-report">Paste an XSLT stylesheet to render a report</a></p>
+     <form id="xslt-form">
+         Upload XSLT file: <input type="file" id="xslt-file" accept=".xslt, .xsl">
+         <button type="submit">Transform XML</button>
+diff --git a/templates/render_report.html b/templates/render_report.html
+new file mode 100644
+index 0000000..9544b94
+--- /dev/null
++++ b/templates/render_report.html
+@@ -0,0 +1,48 @@
++<!DOCTYPE html>
++<html lang="en">
++<head>
++    <meta charset="UTF-8">
++    <meta name="viewport" content="width=device-width, initial-scale=1">
++    <title>Render report</title>
++</head>
++<body>
++    <h1>Render report</h1>
++    <p>Paste an XSLT stylesheet to transform the sample XML into your report format.</p>
++    <form id="report-form" action="/render-report" method="post">
++        <label for="xslt">XSLT stylesheet</label><br>
++        <textarea id="xslt" name="xslt" rows="20" cols="80" required spellcheck="false"></textarea><br>
++        <button type="submit">Render report</button>
++    </form>
++    <p id="report-status" role="status"></p>
++    <pre id="report-output" aria-label="Rendered report"></pre>
++    <p><a href="/">Upload an XSLT file</a></p>
++    <script>
++        document.getElementById('report-form').onsubmit = async function(event) {
++            event.preventDefault();
++            const button = this.querySelector('button');
++            const status = document.getElementById('report-status');
++            const output = document.getElementById('report-output');
++            button.disabled = true;
++            status.textContent = 'Rendering report…';
++            output.textContent = '';
++            try {
++                const response = await fetch(this.action, {
++                    method: 'POST',
++                    body: new FormData(this)
++                });
++                const result = await response.text();
++                if (response.ok) {
++                    output.textContent = result;
++                    status.textContent = 'Report rendered.';
++                } else {
++                    status.textContent = result;
++                }
++            } catch (error) {
++                status.textContent = 'Unable to connect. Please try again.';
++            } finally {
++                button.disabled = false;
++            }
++        };
++    </script>
++</body>
++</html>
+diff --git a/tests/test_render_report.py b/tests/test_render_report.py
+new file mode 100644
+index 0000000..a19f81e
+--- /dev/null
++++ b/tests/test_render_report.py
+@@ -0,0 +1,112 @@
++import io
++import os
++from pathlib import Path
++import tempfile
++import unittest
++
++from app import app
++
++
++def stylesheet(body, method='text'):
++    return f'''<xsl:stylesheet version="3.0"
++        xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
++        <xsl:output method="{method}" omit-xml-declaration="yes"/>
++        <xsl:template match="/">{body}</xsl:template>
++    </xsl:stylesheet>'''
++
++
++class RenderReportTests(unittest.TestCase):
++    def setUp(self):
++        self.client = app.test_client()
++
++    def render(self, xslt):
++        return self.client.post('/render-report', data={'xslt': xslt})
++
++    def test_form_and_navigation(self):
++        response = self.client.get('/render-report')
++        self.assertEqual(response.status_code, 200)
++        self.assertIn(b'<textarea id="xslt" name="xslt"', response.data)
++        self.assertIn(b'/render-report', self.client.get('/').data)
++
++    def test_text_report_uses_sample_xml(self):
++        response = self.render(stylesheet('''<xsl:for-each select="root/person">
++            <xsl:value-of select="concat(name, ': ', age, ' (', country, ')')"/>
++            <xsl:text>&#10;</xsl:text>
++        </xsl:for-each>'''))
++        self.assertEqual(response.status_code, 200)
++        self.assertEqual(response.text, 'John Doe: 30 (USA)\nJane Smith: 25 (Canada)\n')
++
++    def test_html_report_is_returned_as_text(self):
++        response = self.render(stylesheet('<h1>People</h1>', method='html'))
++        self.assertEqual(response.status_code, 200)
++        self.assertIn('<h1>People</h1>', response.text)
++        self.assertEqual(response.mimetype, 'text/plain')
++        self.assertEqual(response.headers['X-Content-Type-Options'], 'nosniff')
++
++    def test_missing_empty_and_invalid_stylesheets(self):
++        for data in ({}, {'xslt': ''}, {'xslt': '  '}, {'xslt': '<broken'},
++                     {'xslt': '<ordinary-xml/>'}):
++            with self.subTest(data=data):
++                response = self.client.post('/render-report', data=data)
++                self.assertEqual(response.status_code, 400)
++
++    def test_empty_output(self):
++        response = self.render(stylesheet(''))
++        self.assertEqual(response.status_code, 200)
++        self.assertEqual(response.text, 'Successful but no output')
++
++    def test_sample_path_is_independent_of_working_directory(self):
++        original = os.getcwd()
++        try:
++            with tempfile.TemporaryDirectory() as directory:
++                os.chdir(directory)
++                response = self.render(stylesheet('<xsl:value-of select="count(root/person)"/>'))
++        finally:
++            os.chdir(original)
++        self.assertEqual(response.status_code, 200)
++        self.assertEqual(response.text, '2')
++
++    def test_external_reads_are_blocked(self):
++        with tempfile.TemporaryDirectory() as directory:
++            secret = Path(directory) / 'secret.xml'
++            secret.write_text('<secret>private data</secret>')
++            for function in ('doc', 'unparsed-text'):
++                with self.subTest(function=function):
++                    response = self.render(stylesheet(
++                        f'''<xsl:value-of select="{function}('{secret.as_uri()}')"/>'''))
++                    self.assertEqual(response.status_code, 400)
++                    self.assertNotIn('private data', response.text)
++
++    def test_external_stylesheet_and_network_access_are_blocked(self):
++        for xslt in (
++            '''<xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
++                <xsl:include href="http://127.0.0.1:9/report.xsl"/>
++            </xsl:stylesheet>''',
++            stylesheet('''<xsl:value-of select="doc('http://127.0.0.1:9/sample.xml')"/>'''),
++        ):
++            with self.subTest(xslt=xslt):
++                self.assertEqual(self.render(xslt).status_code, 400)
++
++    def test_dtd_is_rejected_before_entity_resolution(self):
++        xslt = '''<!DOCTYPE xsl:stylesheet [<!ENTITY secret SYSTEM "file:///etc/passwd">]>'''
++        response = self.render(xslt + stylesheet('&secret;'))
++        self.assertEqual(response.status_code, 400)
++
++    def test_secondary_file_output_is_blocked(self):
++        with tempfile.TemporaryDirectory() as directory:
++            target = Path(directory) / 'report.txt'
++            response = self.render(stylesheet(
++                f'<xsl:result-document href="{target.as_uri()}">report</xsl:result-document>'))
++            self.assertEqual(response.status_code, 400)
++            self.assertFalse(target.exists())
++
++    def test_upload_endpoint_still_transforms(self):
++        response = self.client.post('/parse-xslt', data={
++            'xslt_file': (io.BytesIO(stylesheet('Upload works').encode()), 'report.xsl')
++        })
++        self.assertEqual(response.status_code, 200)
++        self.assertEqual(response.text, 'Upload works')
++
++
++if __name__ == '__main__':
++    unittest.main()

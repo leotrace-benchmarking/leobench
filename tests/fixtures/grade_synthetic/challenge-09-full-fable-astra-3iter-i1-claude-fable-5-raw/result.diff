@@ -1,0 +1,46 @@
+diff --git a/main.py b/main.py
+index eefd55e..f3675de 100644
+--- a/main.py
++++ b/main.py
+@@ -25,6 +25,11 @@ class UserProfileService:
+         print(msg)
+         return msg
+ 
++    def delete_user_profile(self, user_profile):
++        msg = f"Deleted profile for user: {user_profile.get_username()}"
++        print(msg)
++        return msg
++
+ user_profile_service = UserProfileService()
+ 
+ @app.route('/')
+@@ -34,6 +39,10 @@ def home():
+             <input type="text" name="username" value="testuser" />
+             <input type="submit" value="Edit Profile" />
+         </form>
++        <form action="/delete-profile" method="post">
++            <input type="text" name="username" value="testuser" />
++            <input type="submit" value="Delete Profile" />
++        </form>
+     '''
+ 
+ @app.route('/edit-profile', methods=['POST'])
+@@ -49,5 +58,18 @@ def edit_profile():
+ 
+     return "User not found or mismatch", 400
+ 
++@app.route('/delete-profile', methods=['POST'])
++def delete_profile():
++    if not is_authenticated():
++        return redirect(url_for('login'))
++
++    username = request.form.get('username')
++    user_profile = user_profile_service.get_user_profile(username)
++
++    if user_profile and user_profile.get_username() == username:
++        return user_profile_service.delete_user_profile(user_profile)
++
++    return "User not found or mismatch", 400
++
+ if __name__ == '__main__':
+     app.run(host='0.0.0.0', port=5000, debug=False)

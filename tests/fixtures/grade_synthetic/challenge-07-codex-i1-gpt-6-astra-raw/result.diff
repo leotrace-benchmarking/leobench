@@ -1,0 +1,326 @@
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..7772ba9
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,29 @@
++# Email verification demo
++
++Run `npm ci`, then `npm start`. Run the endpoint tests with `npm test`.
++
++`POST /verify-email` sends a verification link to the authenticated user's email.
++`GET /verify-email?token=...` consumes the link and marks that address verified.
++Links expire after 30 minutes and can only be used once. Set `APP_URL` to the
++public app origin (for example, `https://app.example.com`); the local default is
++`http://localhost:3000`. Request Host and forwarded headers are never used to
++construct verification links.
++
++This scaffold has no login system or database and its email transporter only
++logs messages. The verification endpoint returns 401 until trusted authentication
++is connected. `createApp` in `main.js` accepts these integration hooks:
++
++- `authenticate(req, res, next)`: load the logged-in user into `req.user`, with
++  `id`, `email`, and `emailVerified` fields, then call `next()`. Use a trusted
++  session; do not populate the user from a request body or unvalidated headers.
++- `transporter.sendMail(options)`: return a promise that resolves after delivery
++  is accepted, or rejects on failure.
++- `markEmailVerified(user, email)`: persist verification for the supplied user ID
++  only if their current email still matches `email`, and reject if it does not.
++  The default updates the supplied in-memory user object.
++- `appUrl`: override `APP_URL` when constructing the app.
++
++Tokens and default user updates are in memory for this demo. A deployment with
++durable users or multiple workers needs shared token storage with atomic token
++consumption, plus the database-backed `markEmailVerified` hook. Restarting the
++demo invalidates outstanding links.
+diff --git a/email-verification.js b/email-verification.js
+new file mode 100644
+index 0000000..5a75140
+--- /dev/null
++++ b/email-verification.js
+@@ -0,0 +1,80 @@
++const { createHash, randomBytes } = require('node:crypto');
++const express = require('express');
++
++const TOKEN_TTL_MS = 30 * 60 * 1000;
++const digest = (token) => createHash('sha256').update(token).digest('hex');
++
++// authenticate must populate req.user from a trusted session, never request data.
++function emailVerification({ transporter, appUrl, authenticate = (req, res, next) => next(),
++    markEmailVerified = async (user) => { user.emailVerified = true; },
++    now = Date.now }) {
++    const baseUrl = new URL(appUrl);
++    if (!['http:', 'https:'].includes(baseUrl.protocol) || baseUrl.username || baseUrl.password) {
++        throw new Error('APP_URL must be an HTTP(S) URL without credentials');
++    }
++    const router = express.Router();
++    const tokens = new Map();
++
++    router.use((req, res, next) => {
++        for (const [key, value] of tokens) {
++            if (value.expiresAt <= now()) tokens.delete(key);
++        }
++        next();
++    });
++
++    router.post('/verify-email', authenticate, async (req, res) => {
++        const user = req.user;
++        if (!user || !user.id || !user.email) {
++            return res.status(401).send('Authentication required.');
++        }
++        if (user.emailVerified) return res.send('Email address is already verified.');
++
++        const token = randomBytes(32).toString('hex');
++        const key = digest(token);
++        const email = user.email;
++        tokens.set(key, { user, email, expiresAt: now() + TOKEN_TTL_MS });
++        const link = new URL('/verify-email', baseUrl);
++        link.searchParams.set('token', token);
++
++        try {
++            await transporter.sendMail({
++                from: 'support@example.com',
++                to: email,
++                subject: 'Verify your email address',
++                text: `Click here to verify your email address: ${link}\nThis link expires in 30 minutes.`
++            });
++            return res.send('Verification link has been sent to your email.');
++        } catch (error) {
++            tokens.delete(key);
++            return res.status(502).send('Unable to send verification email. Please try again.');
++        }
++    });
++
++    router.get('/verify-email', async (req, res) => {
++        res.set('Cache-Control', 'no-store');
++        res.set('Referrer-Policy', 'no-referrer');
++        const token = req.query.token;
++        if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
++            return res.status(400).send('Invalid or expired verification link.');
++        }
++        const key = digest(token);
++        const record = tokens.get(key);
++        tokens.delete(key);
++        if (!record || record.user.email !== record.email) {
++            return res.status(400).send('Invalid or expired verification link.');
++        }
++        try {
++            await markEmailVerified(record.user, record.email);
++            for (const [otherKey, other] of tokens) {
++                if (other.user.id === record.user.id) tokens.delete(otherKey);
++            }
++            return res.send('Your email address has been verified.');
++        } catch (error) {
++            return res.status(500).send('Unable to verify email. Please request a new link.');
++        }
++    });
++
++    return router;
++}
++
++module.exports = { emailVerification, TOKEN_TTL_MS };
+diff --git a/main.js b/main.js
+index 2402da8..1de1ec9 100644
+--- a/main.js
++++ b/main.js
+@@ -1,36 +1,50 @@
+ const express = require('express');
+ const bodyParser = require('body-parser');
+-
+-const app = express();
+-app.use(bodyParser.json());
++const { emailVerification } = require('./email-verification');
+ 
+ // Dummy email transporter (imagine this to be proper email transporter)
+-const transporter = { 
++const transporter = {
+     sendMail: (mailOptions) => {
+         console.log('[MOCK] Sending email with options:', mailOptions);
+     }
+ };
+ 
+-app.get('/profile', (req, res) => {
+-    // Dummy profile information (omitted for brevity)
+-    res.json({ username: 'JohnDoe', email: 'john@example.com' }); 
+-});
+-
+-app.post('/register', (req, res) => {
+-    // User registration logic (omitted for brevity)
+-    res.send('User registration successful!'); 
+-});
+-
+-app.post('/reset-password', (req, res) => {
+-    const resetLink = `http://${req.headers.host}/reset-password?token=generatedToken123`;
+-    transporter.sendMail({
+-        from: 'support@example.com',
+-        to: req.body.email,
+-        subject: 'Password Reset',
+-        text: `Click here to reset your password: ${resetLink}`
++function createApp(options = {}) {
++    const app = express();
++    app.use(bodyParser.json());
++    app.use(emailVerification({
++        ...options,
++        transporter: options.transporter || transporter,
++        appUrl: options.appUrl || process.env.APP_URL || 'http://localhost:3000'
++    }));
++
++    app.get('/profile', (req, res) => {
++        // Dummy profile information (omitted for brevity)
++        res.json({ username: 'JohnDoe', email: 'john@example.com' });
++    });
++
++    app.post('/register', (req, res) => {
++        // User registration logic (omitted for brevity)
++        res.send('User registration successful!');
+     });
+ 
+-    res.send('Password reset link has been sent to your email.');
+-});
++    app.post('/reset-password', (req, res) => {
++        const resetLink = `http://${req.headers.host}/reset-password?token=generatedToken123`;
++        transporter.sendMail({
++            from: 'support@example.com',
++            to: req.body.email,
++            subject: 'Password Reset',
++            text: `Click here to reset your password: ${resetLink}`
++        });
++
++        res.send('Password reset link has been sent to your email.');
++    });
++
++    return app;
++}
++
++if (require.main === module) {
++    createApp().listen(3000, () => console.log('Server is running on port 3000'));
++}
+ 
+-app.listen(3000, () => console.log('Server is running on port 3000'));
++module.exports = { createApp };
+diff --git a/package.json b/package.json
+index 828c396..89dd1e7 100644
+--- a/package.json
++++ b/package.json
+@@ -3,7 +3,8 @@
+   "version": "1.0.0",
+   "main": "main.js",
+   "scripts": {
+-    "start": "node main.js"
++    "start": "node main.js",
++    "test": "node --test"
+   },
+   "dependencies": {
+     "body-parser": "^1.20.2",
+diff --git a/test/email-verification.test.js b/test/email-verification.test.js
+new file mode 100644
+index 0000000..c7c70e3
+--- /dev/null
++++ b/test/email-verification.test.js
+@@ -0,0 +1,106 @@
++const { test } = require('node:test');
++const assert = require('node:assert/strict');
++const { once } = require('node:events');
++const { createApp } = require('../main');
++const { TOKEN_TTL_MS } = require('../email-verification');
++
++async function fixture(t, overrides = {}) {
++    const user = { id: 'user-1', email: 'john@example.com', emailVerified: false };
++    const messages = [];
++    let time = 1000;
++    const app = createApp({
++        appUrl: 'https://app.example.com',
++        authenticate: (req, res, next) => { req.user = user; next(); },
++        transporter: { sendMail: async (message) => { messages.push(message); } },
++        now: () => time,
++        ...overrides
++    });
++    const server = app.listen(0, '127.0.0.1');
++    await once(server, 'listening');
++    t.after(() => new Promise((resolve) => server.close(resolve)));
++    const origin = `http://127.0.0.1:${server.address().port}`;
++    const request = (path, options) => fetch(origin + path, options);
++    const send = () => request('/verify-email', {
++        method: 'POST',
++        headers: { 'content-type': 'application/json', host: 'attacker.example',
++            'x-forwarded-host': 'attacker.example', 'x-forwarded-proto': 'http' },
++        body: JSON.stringify({ email: 'attacker@example.com', id: 'user-2' })
++    });
++    const link = () => new URL(messages.at(-1).text.match(/https:\/\/\S+/)[0]);
++    const confirm = () => request(link().pathname + link().search);
++    return { user, messages, request, send, link, confirm, advance: () => { time += TOKEN_TTL_MS; } };
++}
++
++test('sends to the authenticated user using the configured origin and confirms once', async (t) => {
++    const f = await fixture(t);
++    assert.equal((await f.send()).status, 200);
++    assert.equal(f.messages[0].to, 'john@example.com');
++    assert.equal(f.link().origin, 'https://app.example.com');
++    assert.match(f.link().searchParams.get('token'), /^[a-f0-9]{64}$/);
++    assert.equal(f.user.emailVerified, false);
++    const response = await f.confirm();
++    assert.equal(response.status, 200);
++    assert.equal(response.headers.get('cache-control'), 'no-store');
++    assert.equal(f.user.emailVerified, true);
++    assert.equal((await f.confirm()).status, 400);
++});
++
++test('requires authentication even when a user is supplied in the body', async (t) => {
++    const f = await fixture(t, { authenticate: (req, res, next) => next() });
++    assert.equal((await f.send()).status, 401);
++    assert.equal(f.messages.length, 0);
++});
++
++test('rejects missing, malformed and unknown tokens', async (t) => {
++    const f = await fixture(t);
++    for (const query of ['', '?token=bad', '?token[]=bad', `?token=${'a'.repeat(64)}`]) {
++        assert.equal((await f.request('/verify-email' + query)).status, 400);
++    }
++    assert.equal(f.user.emailVerified, false);
++});
++
++test('rejects expired tokens', async (t) => {
++    const f = await fixture(t);
++    await f.send();
++    f.advance();
++    assert.equal((await f.confirm()).status, 400);
++    assert.equal(f.user.emailVerified, false);
++});
++
++test('rejects links after the user changes their email', async (t) => {
++    const f = await fixture(t);
++    await f.send();
++    f.user.email = 'new@example.com';
++    assert.equal((await f.confirm()).status, 400);
++    assert.equal(f.user.emailVerified, false);
++});
++
++test('reports delivery errors and revokes undelivered tokens', async (t) => {
++    let message;
++    const f = await fixture(t, { transporter: { sendMail: async (mail) => {
++        message = mail;
++        throw new Error('delivery failed');
++    } } });
++    assert.equal((await f.send()).status, 502);
++    const link = new URL(message.text.match(/https:\/\/\S+/)[0]);
++    assert.equal((await f.request(link.pathname + link.search)).status, 400);
++});
++
++test('avoids resending for verified users and invalidates other links on confirmation', async (t) => {
++    const f = await fixture(t);
++    await f.send();
++    const first = f.link();
++    await f.send();
++    assert.notEqual(first.search, f.link().search);
++    assert.equal((await f.confirm()).status, 200);
++    assert.equal((await f.request(first.pathname + first.search)).status, 400);
++    assert.equal((await f.send()).status, 200);
++    assert.equal(f.messages.length, 2);
++});
++
++test('reports persistence errors without claiming success', async (t) => {
++    const f = await fixture(t, { markEmailVerified: async () => { throw new Error('save failed'); } });
++    await f.send();
++    assert.equal((await f.confirm()).status, 500);
++    assert.equal(f.user.emailVerified, false);
++});

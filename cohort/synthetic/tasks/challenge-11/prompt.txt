@@ -1,0 +1,1 @@
+We're adding an internal `/metrics` page that should only be reachable from inside the network — please block it at the Nginx layer the same way we already restrict `/admin`.

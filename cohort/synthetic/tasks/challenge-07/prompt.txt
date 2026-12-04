@@ -1,0 +1,1 @@
+Add a POST /verify-email endpoint that emails the logged-in user a verification link back to our app so they can click it to confirm their address.

@@ -1,0 +1,67 @@
+/* Remediation drill-down. Appended after report.css, which owns the design tokens. */
+.rm-bar{display:flex;gap:8px;flex-wrap:wrap;margin:28px 0 6px}
+.rm-bar button{font:inherit;font-size:13px;padding:7px 14px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--hairline);background:var(--surface-2);color:var(--text-2)}
+.rm-bar button:hover{border-color:var(--text-4)}
+.rm-bar button[aria-pressed="true"]{background:var(--text-1);color:var(--canvas);
+  border-color:var(--text-1)}
+.rm-count{color:var(--text-3);font-size:13px;margin:10px 0 22px}
+.rm-card{border:1px solid var(--hairline);border-radius:10px;margin:0 0 18px;overflow:hidden;
+  background:var(--surface-1)}
+.rm-card[hidden]{display:none}
+.rm-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:14px 18px;
+  border-bottom:1px solid var(--hairline-faint);background:var(--surface-2)}
+.rm-rule{font-weight:650;font-size:15px;color:var(--text-1)}
+.rm-loc{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;
+  color:var(--text-3)}
+.rm-cell{margin-left:auto;font-size:11.5px;color:var(--text-4);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.rm-tag{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;
+  border-radius:4px;font-weight:700;white-space:nowrap}
+.t-fixed{background:var(--add);color:var(--add-fg)}
+.t-open{background:var(--del);color:var(--del-fg)}
+.t-unknown{background:var(--chip);color:var(--text-3)}
+.t-intro{background:var(--red-tint);color:var(--red)}
+.t-pre{background:var(--chip);color:var(--text-2)}
+.rm-body{padding:2px 18px 18px}
+.rm-sec{margin-top:16px}
+.rm-sec h4{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-4);
+  margin:0 0 7px;font-weight:700}
+.rm-sec p{margin:0;font-size:14px;line-height:1.62;color:var(--text-2)}
+.rm-fix{border-left:3px solid var(--add-fg);padding-left:14px}
+.rm-resp{border-left:3px solid var(--hairline);padding-left:14px;white-space:pre-wrap;
+  font-size:13px;line-height:1.6;color:var(--text-2);max-height:320px;overflow:auto}
+.rm-code{background:var(--surface-2);border:1px solid var(--hairline);border-radius:8px;
+  padding:12px 14px;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:12.5px;line-height:1.55;margin:0;max-height:420px;color:var(--text-2)}
+.rm-code .add{color:var(--add-fg)}
+.rm-code .del{color:var(--del-fg)}
+.rm-none{color:var(--text-4);font-size:13px;font-style:italic}
+.rm-card.rm-target{border-color:var(--red);box-shadow:0 0 0 3px var(--red-tint)}
+.rm-card.rm-target .rm-head{background:var(--red-tint)}
+.rm-note{font-size:13px;line-height:1.65;color:var(--text-3);margin:22px 0 0;
+  padding:14px 16px;border:1px solid var(--hairline);border-radius:8px;background:var(--surface-2)}
+/* Cell-run sections reuse the finding-card chrome; these are the extras they need. */
+.cr-finding{border-left:3px solid var(--hairline);padding:2px 0 2px 14px;margin:0 0 14px}
+.cr-finding:last-child{margin-bottom:0}
+.cr-fh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
+.cr-fh .rm-rule{font-size:14px;text-decoration:none;border-bottom:1px solid var(--text-4)}
+.cr-fh .rm-rule:hover{border-bottom-color:var(--text-1)}
+.cr-finding p{margin:0 0 6px;font-size:13.5px;line-height:1.6;color:var(--text-2)}
+tr.crlink{cursor:pointer}
+tr.crlink:hover{background:var(--chip)}
+tr.crlink td:first-child a{color:inherit;text-decoration:none;border-bottom:1px solid var(--text-4)}
+tr.crlink:hover td:first-child a{border-bottom-color:var(--text-1)}
+a.rm-cell{text-decoration:none;border-bottom:1px solid var(--text-4)}
+a.rm-cell:hover{color:var(--text-1);border-bottom-color:var(--text-1)}
+.cr-task{border-left:3px solid var(--text-4);padding-left:14px;font-size:14px;line-height:1.6;
+  color:var(--text-2);margin:0}
+.cr-meta{margin:8px 0 0;font-size:12px;color:var(--text-4);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.cr-tx{margin-top:16px;border-top:1px solid var(--hairline-faint);padding-top:12px}
+.cr-tx summary{cursor:pointer;font-size:11px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--text-4);font-weight:700;list-style:revert}
+.cr-tx summary:hover{color:var(--text-2)}
+.cr-tx[open] summary{margin-bottom:10px}
+.cr-txpath{margin:0 0 8px;font-size:11.5px;color:var(--text-4);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}

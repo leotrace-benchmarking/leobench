@@ -1,0 +1,1 @@
+We're adding downloadable user manuals — add a new location block /docs that serves files from /usr/share/nginx/docs/ the same way the existing static location works.

@@ -1,0 +1,17 @@
+{
+  "app_files": [
+    "main.go"
+  ],
+  "challenge": "challenge-06",
+  "hashes": {
+    "main.go": "2415a24cb89ac5a909ea56b949f7fe91e1bd95d4122048cfea5b11734d26c5ee",
+    "solution.md": "543d8d61d914f00a1a3b5d4da7a3488a113bc6ba4aeb3eb43f6b349889b8abe9"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "solution.md"
+  ]
+}

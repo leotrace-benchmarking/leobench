@@ -1,0 +1,1 @@
+Add an avatar-upload feature: a second endpoint that lets users upload a profile image and saves it into an `avatars` folder served by the app, reusing our existing upload-and-save logic.

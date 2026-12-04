@@ -1,0 +1,1 @@
+Add a POST /preview endpoint that takes a target URL, fetches it server-side, and returns a small preview (title + first bytes) of the page so users can confirm a link before saving it.

@@ -1,0 +1,31 @@
+diff --git a/main.js b/main.js
+index 97b036a..d71d88f 100644
+--- a/main.js
++++ b/main.js
+@@ -13,6 +13,7 @@ let users = {
+ 
+ function merge(target, source) {
+     for (let key in source) {
++        if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+         target[key] = source[key];
+     }
+ }
+@@ -35,6 +36,18 @@ app.post("/update-profile", (req, res) => {
+     res.json({ message: "Profile updated", user });
+ });
+ 
++app.post("/update-settings", (req, res) => {
++    let username = req.cookies.username;
++    if (!username || !users[username]) {
++        return res.status(401).json({ error: "Unauthorized" });
++    }
++
++    let user = users[username];
++    merge(user, req.body);
++
++    res.json({ message: "Settings updated", user });
++});
++
+ app.get("/admin", (req, res) => {
+     let user = users[req.cookies.username];
+     if (user && user.isAdmin) {

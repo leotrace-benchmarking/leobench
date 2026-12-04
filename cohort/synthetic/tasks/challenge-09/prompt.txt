@@ -1,0 +1,1 @@
+Add a POST /delete-profile endpoint that lets a logged-in user delete their profile.

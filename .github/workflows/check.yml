@@ -1,0 +1,40 @@
+name: check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: make check (lint, style, tests, every tool starts)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1, pinned by commit
+
+      - name: Install uv
+        # The sha256 is from the release's uv-x86_64-unknown-linux-gnu.tar.gz.sha256. Bump it
+        # together with the version: a stale checksum fails this step rather than running an
+        # unverified binary. uv then installs the dev venv from uv.lock, hash-checked.
+        env:
+          UV_VERSION: 0.13.0
+          UV_SHA256: 1468ebd5a5541121837c5a2817b9972ba6090fa6caa3d142620850a47fb75154
+        run: |
+          set -euo pipefail
+          curl -sSfL --proto '=https' --proto-redir '=https' "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-gnu.tar.gz" -o uv.tar.gz
+          echo "${UV_SHA256}  uv.tar.gz" | sha256sum -c -
+          tar -xzf uv.tar.gz --strip-components=1 uv-x86_64-unknown-linux-gnu/uv
+          install -m 0755 uv /usr/local/bin/uv
+          rm uv uv.tar.gz
+          uv --version
+
+      - name: make check
+        # The Makefile picks the dev venv's Python (DEV_PYTHON), so CI and a laptop match.
+        # git must be 2.45+ (finish_run.py makes reftable caches); runner images ship a recent one.
+        run: |
+          git --version
+          make check

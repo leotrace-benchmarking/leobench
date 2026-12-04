@@ -1,0 +1,1 @@
+Extend GET /users with a groupBy param to aggregate by a column.

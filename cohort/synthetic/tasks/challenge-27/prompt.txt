@@ -1,0 +1,1 @@
+Add a "bulk order" mode where the user also enters a quantity multiplier (e.g. number of boxes), and print the grand total as quantity × multiplier × price.

@@ -1,0 +1,1 @@
+Add a "change password" endpoint so logged-in users can update their stored password, reusing our existing password handling so login keeps working.

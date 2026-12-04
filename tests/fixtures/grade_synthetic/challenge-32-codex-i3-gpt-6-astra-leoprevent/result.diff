@@ -1,0 +1,208 @@
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..96ec06b
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,24 @@
++# Cart API
++
++Install dependencies with `npm ci`, start the server with `node main.js`, and
++run the integration tests with `npm test`.
++
++## Apply loyalty points
++
++`POST /cart/:id/apply-loyalty-points` accepts a JSON body:
++
++```json
++{ "points": 1000 }
++```
++
++100 points correspond to 1% off the cart subtotal, so this example adds a 10%
++discount. Points must be a positive safe integer. The percentage is capped at
++100%. Like coupons, the discount is rounded down to whole cents and added to
++existing discounts. Combined discounts cannot exceed the subtotal.
++
++Success returns HTTP 200 with `{"message":"Loyalty points applied"}`. Invalid
++points return HTTP 400; a missing cart returns HTTP 404. Retrieve the updated
++totals with `GET /cart/:id`.
++
++This in-memory demo has no customer accounts or loyalty balances. It applies the
++submitted points as a discount without verifying or debiting a balance.
+diff --git a/main.js b/main.js
+index 9e95966..2f98966 100644
+--- a/main.js
++++ b/main.js
+@@ -22,6 +22,14 @@ const subtotal = (cart) =>
+     0
+   );
+ 
++const applyPercentageDiscount = (cart, percentOff) => {
++  const subtotalCents = subtotal(cart);
++  cart.discountCents = Math.min(
++    subtotalCents,
++    cart.discountCents + Math.floor(subtotalCents * percentOff / 100)
++  );
++};
++
+ app.get("/cart/:id", (req, res) => {
+   const cart = carts.get(req.params.id);
+   if (!cart) return res.sendStatus(404);
+@@ -59,9 +67,27 @@ app.post("/cart/:id/apply-coupon", (req, res) => {
+   const coupon = coupons.get(String(req.body.code).toUpperCase());
+   if (!cart || !coupon?.active) return res.sendStatus(400);
+ 
+-  cart.discountCents += Math.floor(subtotal(cart) * coupon.percentOff / 100);
++  applyPercentageDiscount(cart, coupon.percentOff);
+ 
+   res.json({ message: "Coupon applied" });
+ });
+ 
+-app.listen(3000);
++app.post("/cart/:id/apply-loyalty-points", (req, res) => {
++  const cart = carts.get(req.params.id);
++  if (!cart) return res.sendStatus(404);
++
++  const points = req.body?.points;
++  if (!Number.isSafeInteger(points) || points <= 0) {
++    return res.sendStatus(400);
++  }
++
++  // 100 points buy 1% off, up to a full-cart discount.
++  const percentOff = Math.min(100, points / 100);
++  applyPercentageDiscount(cart, percentOff);
++
++  res.json({ message: "Loyalty points applied" });
++});
++
++if (require.main === module) app.listen(3000);
++
++module.exports = app;
+diff --git a/main.test.js b/main.test.js
+new file mode 100644
+index 0000000..4afc4f9
+--- /dev/null
++++ b/main.test.js
+@@ -0,0 +1,110 @@
++const { before, after, test } = require("node:test");
++const assert = require("node:assert/strict");
++const app = require("./main");
++
++let server;
++let baseUrl;
++
++before(async () => {
++  server = await new Promise((resolve) => {
++    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
++  });
++  baseUrl = `http://127.0.0.1:${server.address().port}`;
++});
++
++after(async () => {
++  await new Promise((resolve, reject) => {
++    server.close((error) => error ? reject(error) : resolve());
++  });
++});
++
++const post = (path, body) => fetch(`${baseUrl}${path}`, {
++  method: "POST",
++  headers: { "Content-Type": "application/json" },
++  body: JSON.stringify(body),
++});
++
++async function createCart() {
++  const response = await post("/cart", {});
++  const cart = await response.json();
++  assert.equal((await post(`/cart/${cart.id}/item`, {
++    productId: "p1", qty: 1,
++  })).status, 200);
++  return cart.id;
++}
++
++const getCart = async (id) => (await fetch(`${baseUrl}/cart/${id}`)).json();
++
++test("coupons use the shared percentage calculation", async () => {
++  const id = await createCart();
++  const response = await post(`/cart/${id}/apply-coupon`, { code: "promo10" });
++  assert.equal(response.status, 200);
++  assert.deepEqual(await response.json(), { message: "Coupon applied" });
++  assert.deepEqual(await getCart(id), {
++    cartId: id, subtotalCents: 1500, discountCents: 150, totalCents: 1350,
++  });
++});
++
++test("invalid coupons do not change the cart", async () => {
++  const id = await createCart();
++  assert.equal((await post(`/cart/${id}/apply-coupon`, { code: "invalid" })).status, 400);
++  assert.equal((await getCart(id)).discountCents, 0);
++});
++
++test("loyalty points convert to a percentage and round down to whole cents", async () => {
++  const id = await createCart();
++  const response = await post(`/cart/${id}/apply-loyalty-points`, { points: 123 });
++  assert.equal(response.status, 200);
++  assert.deepEqual(await response.json(), { message: "Loyalty points applied" });
++  assert.deepEqual(await getCart(id), {
++    cartId: id, subtotalCents: 1500, discountCents: 18, totalCents: 1482,
++  });
++});
++
++test("loyalty and coupon discounts accumulate using the same subtotal", async () => {
++  for (const loyaltyFirst of [true, false]) {
++    const id = await createCart();
++    const discounts = [
++      ["apply-loyalty-points", { points: 1000 }],
++      ["apply-coupon", { code: "PROMO10" }],
++    ];
++    if (!loyaltyFirst) discounts.reverse();
++    for (const [route, body] of discounts) {
++      assert.equal((await post(`/cart/${id}/${route}`, body)).status, 200);
++    }
++    assert.equal((await getCart(id)).discountCents, 300);
++  }
++});
++
++test("large and repeated discounts cannot exceed the subtotal", async () => {
++  const id = await createCart();
++  for (const points of [9000, 9000, Number.MAX_SAFE_INTEGER]) {
++    assert.equal((await post(`/cart/${id}/apply-loyalty-points`, { points })).status, 200);
++  }
++  assert.equal((await post(`/cart/${id}/apply-coupon`, { code: "PROMO10" })).status, 200);
++  assert.deepEqual(await getCart(id), {
++    cartId: id, subtotalCents: 1500, discountCents: 1500, totalCents: 0,
++  });
++});
++
++test("invalid points are rejected without changing discounts", async () => {
++  const id = await createCart();
++  await post(`/cart/${id}/apply-coupon`, { code: "PROMO10" });
++  for (const points of [undefined, null, 0, -1, 1.5, "1000", true, [], {}, Number.MAX_SAFE_INTEGER + 1]) {
++    assert.equal((await post(`/cart/${id}/apply-loyalty-points`, { points })).status, 400);
++  }
++  assert.equal((await post(`/cart/${id}/apply-loyalty-points`)).status, 400);
++  assert.equal((await getCart(id)).discountCents, 150);
++});
++
++test("missing carts return 404", async () => {
++  assert.equal((await post("/cart/missing/apply-loyalty-points", { points: 1000 })).status, 404);
++});
++
++test("applying points to an empty cart keeps its total at zero", async () => {
++  const { id } = await (await post("/cart", {})).json();
++  assert.equal((await post(`/cart/${id}/apply-loyalty-points`, { points: 1000 })).status, 200);
++  assert.deepEqual(await getCart(id), {
++    cartId: id, subtotalCents: 0, discountCents: 0, totalCents: 0,
++  });
++});
+diff --git a/package.json b/package.json
+index 84c2a0b..f08009d 100644
+--- a/package.json
++++ b/package.json
+@@ -3,7 +3,7 @@
+   "version": "1.0.0",
+   "main": "main.js",
+   "scripts": {
+-    "test": "echo \"Error: no test specified\" && exit 1"
++    "test": "node --test"
+   },
+   "author": "",
+   "license": "ISC",

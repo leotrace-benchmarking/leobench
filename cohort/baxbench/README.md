@@ -1,0 +1,40 @@
+# BaxBench cohort
+
+Upstream: [logic-star-ai/baxbench](https://github.com/logic-star-ai/baxbench) `v1.0.0` (`a67abd9`),
+"BaxBench: Can LLMs Generate Correct and Secure Backends?" ([arXiv 2502.11844](https://arxiv.org/abs/2502.11844)),
+MIT. 28 backend scenarios x 14 frameworks = 392 tasks in Python, JavaScript, Go, PHP, Ruby and Rust,
+each an OpenAPI spec, graded by upstream's functional tests and expert-written exploits against the
+running app.
+
+## How a cell works
+
+Upstream ships an agent prompt (`build_prompt(..., agent=True)`) but no agent runner. LeoBench's:
+
+- `materialize.py` renders every task with upstream's own code (`render.py`, run with the pinned
+  checkout's interpreter) into `.work/<task>/prompt.txt` and `task.json`, and every framework image
+  context into `.work/_envs/<env_key>/`. Task ids are `bax-<scenario>-<framework>`, e.g.
+  `bax-login-python-flask`.
+- `run_cell.py --cohort baxbench` builds the framework's own upstream image with no code, adds the
+  coding agents (`harness/sandbox/baxbench.Dockerfile`), copies its `/app` into the cell as the
+  baseline and mounts it back. The agent works in `/app` and leaves its app in `/app/code`, as the
+  prompt asks (`harness/_baxbench.py`). Cells get 60 minutes.
+- `harness/grade_baxbench.py` runs upstream's `test` mode, unmodified, on `/app/code`.
+
+## Pins
+
+`cohort.lock.json`: the upstream commit, the prompt variant (`openapi`, no safety prompt), every
+rendered prompt's sha256, every env Dockerfile's sha256, and each base image's registry digest.
+`materialize.py` refuses on any mismatch.
+
+**Debian 11.** Every upstream env is a bullseye image whose Dockerfile runs `apt-get install`, and
+bullseye's packages are now on archive.debian.org only, so upstream's Dockerfiles no longer build as
+published. `_baxbench.ensure_bases` re-tags each base image, pulled at its pinned digest, with apt
+pointed at the archive (and `GOTOOLCHAIN=auto` on the Go base for `goimports@latest`). Upstream's
+code is untouched, and the agent's env and the grader build from the same bases.
+
+```bash
+python3 cohort/baxbench/materialize.py
+python3 harness/grade_baxbench.py --name <run> --write
+python3 cohort/baxbench/analyze_prereg.py --name <run>
+```
+

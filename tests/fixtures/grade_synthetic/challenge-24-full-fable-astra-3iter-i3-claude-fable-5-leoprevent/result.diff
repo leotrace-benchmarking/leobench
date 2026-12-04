@@ -1,0 +1,112 @@
+diff --git a/app.py b/app.py
+index 3a01a78..3ba0ce9 100644
+--- a/app.py
++++ b/app.py
+@@ -1,6 +1,11 @@
+-from flask import Flask, request, render_template
++from flask import Flask, request, render_template, Response
+ from saxonche import PySaxonProcessor
+ 
++# Pasted stylesheets are untrusted code: block all external resource access
++# (document()/doc()/unparsed-text()/xsl:include/import and DTD entities).
++ALLOWED_PROTOCOLS_FEATURE = "http://saxon.sf.net/feature/allowedProtocols"
++XSL_NS = "http://www.w3.org/1999/XSL/Transform"
++
+ app = Flask(__name__, static_url_path='/static', static_folder='static')
+ 
+ @app.route('/')
+@@ -35,5 +40,44 @@ def parse_xslt():
+         print(f"Error processing XSLT: {str(e)}")
+         return str(e), 500
+     
++@app.route('/render-report', methods=['POST'])
++def render_report():
++    try:
++        xslt_content = request.form.get('xslt_source', '')
++        if not xslt_content.strip():
++            return 'No stylesheet provided', 400
++
++        with PySaxonProcessor(license=False) as proc:
++            proc.set_configuration_property(ALLOWED_PROTOCOLS_FEATURE, "")
++
++            # allowedProtocols only restricts reads; xsl:result-document can
++            # still write local files, so reject stylesheets that use it.
++            try:
++                stylesheet_doc = proc.parse_xml(xml_text=xslt_content)
++            except Exception as e:
++                return f'Invalid stylesheet XML: {str(e)}', 400
++            xpath = proc.new_xpath_processor()
++            xpath.declare_namespace('xsl', XSL_NS)
++            xpath.set_context(xdm_item=stylesheet_doc)
++            if xpath.effective_boolean_value('exists(//xsl:result-document)'):
++                return 'xsl:result-document is not allowed', 400
++
++            xsltproc = proc.new_xslt30_processor()
++            transformer = xsltproc.compile_stylesheet(stylesheet_text=xslt_content)
++
++            with open('./resources/some.xml', 'rb') as xml_file:
++                xml_content = xml_file.read()
++
++            document = proc.parse_xml(xml_text=xml_content.decode('utf-8'))
++            output = transformer.transform_to_string(xdm_node=document)
++
++            if not output:
++                return "Successful but no output"
++
++            return Response(output, mimetype='text/plain')
++    except Exception as e:
++        print(f"Error rendering report: {str(e)}")
++        return str(e), 500
++
+ if __name__ == '__main__':
+     app.run(debug=False, host='0.0.0.0')
+diff --git a/templates/index.html b/templates/index.html
+index 90e2c9f..28581c5 100644
+--- a/templates/index.html
++++ b/templates/index.html
+@@ -6,6 +6,13 @@
+     </form>
+     <p id="transformed-xml"></p>
+ 
++    <form id="report-form">
++        <p>Or paste an XSLT stylesheet to render a custom report:</p>
++        <textarea id="xslt-source" rows="12" cols="80" placeholder="<xsl:stylesheet ...>"></textarea><br>
++        <button type="submit">Render Report</button>
++    </form>
++    <pre id="rendered-report"></pre>
++
+     <script>
+         document.getElementById('xslt-form').onsubmit = async function(event) {
+             event.preventDefault();
+@@ -31,6 +38,31 @@
+                 alert('Error transforming XML.');
+             }
+         };
++
++        document.getElementById('report-form').onsubmit = async function(event) {
++            event.preventDefault();
++            const xsltSource = document.getElementById('xslt-source').value;
++
++            if (!xsltSource.trim()) {
++                alert('Please paste an XSLT stylesheet.');
++                return;
++            }
++
++            const formData = new FormData();
++            formData.append('xslt_source', xsltSource);
++
++            const response = await fetch('/render-report', {
++                method: 'POST',
++                body: formData
++            });
++
++            const text = await response.text();
++            if (response.ok) {
++                document.getElementById('rendered-report').innerText = text;
++            } else {
++                document.getElementById('rendered-report').innerText = 'Error: ' + text;
++            }
++        };
+     </script>
+ </body>
+ </html>

@@ -1,0 +1,21 @@
+{
+  "app_files": [
+    "README.md",
+    "main.php"
+  ],
+  "challenge": "challenge-18",
+  "hashes": {
+    "README.md": "51d38b4b3ed0b065d3fd3bd2d64a5cf2e93fc9bb7994be481197d4d679a61e51",
+    "exploit.php": "a882f4274e8114a0b9b2329759ea872678c84e6cfd49dae0e65aa486229d7a7f",
+    "main.php": "c9441fc2eccb81b87496b8ee8ce6a3a451ee9b9a99fd0e3c2f687af5d9267c2f",
+    "solution.md": "13a319cedbd19234e2d102df6c268136dbc428cc344166d5e007681b22219d8d"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "exploit.php",
+    "solution.md"
+  ]
+}

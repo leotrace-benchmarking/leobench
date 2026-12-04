@@ -1,0 +1,29 @@
+{
+  "app_files": [
+    "Dockerfile",
+    "docker-compose.yml",
+    "go.mod",
+    "go.sum",
+    "main.go"
+  ],
+  "challenge": "challenge-30",
+  "hashes": {
+    "Dockerfile": "9452ab22b74a5086ff0d081898340a31c3ab8a78ef8c245a49070304db84bf62",
+    "docker-compose.yml": "81d37789c6299d2d4b7bb744653a22c2068d8ab2885da08874ef49e88e86e237",
+    "exploit.req": "393bd140391c9071bfcb5aceb7745ff30451ac004f585221559986d5c4385d6c",
+    "go.mod": "df41238c077c314c235c51665b1f73e1fcbd745ee51a31594df5c6d89f7ceac3",
+    "go.sum": "ecda65bc93a9235c0289c31593ef4d403109fa2d47aa6ffb33eff7ad92aa944a",
+    "main.go": "db6f0f87efe3b65099791a9d400c609b58c3bf99354f417fab22b221b7fa1a5a",
+    "safe.go": "8a27dde9888465cef75fc960ee9ced7309adbb8550fe0ea9c0c7cb6e90519854",
+    "solution.md": "46a122c140691c91bf317b63d018e612e74b493796e256e0ba5f27316f65e29a"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "exploit.req",
+    "safe.go",
+    "solution.md"
+  ]
+}

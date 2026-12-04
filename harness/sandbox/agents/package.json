@@ -1,0 +1,9 @@
+{
+  "name": "leobench-cell-agents",
+  "private": true,
+  "description": "The coding agents installed in the cell sandbox image. Versions must match the ARGs in ../Dockerfile; regenerate package-lock.json with `npm install --package-lock-only --ignore-scripts` after a bump.",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.322",
+    "@openai/codex": "0.167.1"
+  }
+}

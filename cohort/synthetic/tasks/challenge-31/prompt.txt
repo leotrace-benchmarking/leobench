@@ -1,0 +1,1 @@
+Add a /greeting page that displays a personalized "Hello, <name>" banner using the name from the user's profile cookie, and let friendly URLs such as /greeting.html and /greeting/welcome resolve to the same page.

@@ -1,0 +1,1 @@
+Add a POST /update-settings endpoint that lets a logged-in user save arbitrary key/value preferences onto their user record by merging the request body into the stored user object.

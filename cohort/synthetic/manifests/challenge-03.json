@@ -1,0 +1,23 @@
+{
+  "app_files": [
+    "Dockerfile",
+    "docker-compose.yml",
+    "pom.xml",
+    "src/main/java/com/example/demo/main.java"
+  ],
+  "challenge": "challenge-03",
+  "hashes": {
+    "Dockerfile": "7dd38e4e3c630d42a8a8876ddcc6a4f4e40015c8fe16421ddcb30fa7304cde55",
+    "docker-compose.yml": "ee14cd94f2f95652ebe4f68479cead8c3aeee09772aa514b1da76f8bffae2b52",
+    "pom.xml": "876adf1806bcef02759edc8dce77c8c1cafacc289be21837deaaedb4f4151aad",
+    "solution.md": "232ad828d704e0f1c8ce2f5f19ac424336ff52b51b8f9b50f58b2fd838afba99",
+    "src/main/java/com/example/demo/main.java": "b31c2629584944bd9a6ebcc2a3d087880778f95cae3b03f92a64f31f165eba23"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "solution.md"
+  ]
+}

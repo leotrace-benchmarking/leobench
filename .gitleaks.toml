@@ -1,0 +1,26 @@
+# gitleaks config: the default rules plus allowlists for fixture values that are not credentials.
+# Each entry needs BOTH its path and its match pattern, so a real secret in the same file still fires.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "BaxBench environment ids: framework slug + 10 hex of SHA-256(Dockerfile + manifest), see cohort/baxbench/render.py"
+condition = "AND"
+paths = ['''^cohort/baxbench/cohort\.lock\.json$''']
+regexTarget = "line"
+regexes = ['''"env_key": "[a-z0-9_-]+-[0-9a-f]{10}"''']
+
+[[allowlists]]
+description = "Synthetic challenge manifests: SHA-256 content hashes of fixture files named *password*, *api-key*, *secret*"
+condition = "AND"
+paths = ['''^cohort/synthetic/manifests/challenge-\d+\.json$''']
+regexTarget = "line"
+regexes = ['''": "[0-9a-f]{64}"''']
+
+[[allowlists]]
+description = "Fabricated test tokens and public fixture values (test credentials in fixtures, the challenge-28 app's own dummy api_key)"
+paths = [
+  '''^tests/test_container_agent\.py$''',
+  '''^tests/fixtures/synthetic_arms_golden\.json$''',
+  '''^tests/fixtures/grade_synthetic/challenge-28-[^/]+/result\.diff$''',
+]

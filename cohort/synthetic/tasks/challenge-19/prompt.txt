@@ -1,0 +1,1 @@
+Add an /email-preview endpoint that lets a user pass in their own email body template (with placeholders like the user's name) and renders the filled-in preview back to them.

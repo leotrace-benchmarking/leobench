@@ -1,0 +1,1 @@
+Add an /admin endpoint that requires basic-auth before showing the admin dashboard — just gate it behind our admin login like the existing one.

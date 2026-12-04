@@ -1,0 +1,349 @@
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..d32ddd1
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,22 @@
++# Link preview
++
++`POST /preview` accepts a JSON body containing an absolute HTTP(S) URL:
++
++```sh
++curl -X POST http://localhost:5000/preview \
++  -H 'Content-Type: application/json' \
++  -d '{"url":"https://example.com/"}'
++```
++
++The JSON response contains `title` (up to 300 characters, empty if absent)
++and `first_bytes` (the first 1024 response bytes decoded as text). Display
++these values as text, not as HTML. The title is extracted from at most the
++first 8192 bytes. Only HTML, XHTML, and plain text responses are supported.
++
++The fetch uses a five-second socket timeout and bounded reads, permits only
++public IP addresses, and connects directly to the validated address while
++preserving HTTPS certificate verification. Redirects and compressed responses
++are rejected. Invalid input or a nonpublic address returns 400; upstream failures
++return 502; fetch timeouts return 504. This policy applies to `/preview`.
++
++Run tests with `python -m unittest discover -v` after installing requirements.
+diff --git a/main.py b/main.py
+index 5cc16ab..c69f86d 100644
+--- a/main.py
++++ b/main.py
+@@ -4,10 +4,26 @@ import ipaddress
+ import logging
+ import socket
+ from urllib.parse import urlparse
++from preview import fetch_preview, InvalidURL, FetchError
+ 
+ app = Flask(__name__)
+ app.logger.setLevel(logging.DEBUG)
+ 
++
++@app.route('/preview', methods=['POST'])
++def preview_url():
++    payload = request.get_json(silent=True)
++    if not isinstance(payload, dict) or 'url' not in payload:
++        return jsonify({'error': 'A JSON object with a url field is required'}), 400
++    try:
++        return jsonify(fetch_preview(payload['url']))
++    except InvalidURL as error:
++        return jsonify({'error': str(error)}), 400
++    except TimeoutError as error:
++        return jsonify({'error': str(error)}), 504
++    except FetchError as error:
++        return jsonify({'error': str(error)}), 502
++
+ def is_localhost(ip_or_hostname):
+     try:
+         resolved_ip = socket.gethostbyname(ip_or_hostname)
+diff --git a/preview.py b/preview.py
+new file mode 100644
+index 0000000..8b732c0
+--- /dev/null
++++ b/preview.py
+@@ -0,0 +1,154 @@
++"""Bounded public-page fetching for link previews."""
++
++import http.client
++import ipaddress
++import socket
++import ssl
++import time
++from html.parser import HTMLParser
++from urllib.parse import quote, urlsplit
++
++
++FETCH_TIMEOUT = 5
++MAX_PAGE_BYTES = 8192
++PREVIEW_BYTES = 1024
++
++
++class InvalidURL(ValueError):
++    pass
++
++
++class FetchError(Exception):
++    pass
++
++
++class _TitleParser(HTMLParser):
++    def __init__(self):
++        super().__init__(convert_charrefs=True)
++        self.in_title = False
++        self.finished = False
++        self.parts = []
++
++    def handle_starttag(self, tag, attrs):
++        if tag == 'title' and not self.finished:
++            self.in_title = True
++
++    def handle_endtag(self, tag):
++        if tag == 'title' and self.in_title:
++            self.in_title = False
++            self.finished = True
++
++    def handle_data(self, data):
++        if self.in_title:
++            self.parts.append(data)
++
++
++class _PublicHTTPConnection(http.client.HTTPConnection):
++    def __init__(self, hostname, port, address):
++        super().__init__(hostname, port, timeout=FETCH_TIMEOUT)
++        self.address = address
++
++    def connect(self):
++        self.sock = socket.create_connection(
++            (self.address, self.port), self.timeout
++        )
++
++
++class _PublicHTTPSConnection(_PublicHTTPConnection):
++    def connect(self):
++        super().connect()
++        # Connect to the checked IP but authenticate the original hostname.
++        self.sock = ssl.create_default_context().wrap_socket(
++            self.sock, server_hostname=self.host
++        )
++
++
++def _target(url):
++    if not isinstance(url, str) or not url or len(url) > 4096:
++        raise InvalidURL('url must be a non-empty string of at most 4096 characters')
++    if any(ord(char) <= 32 or ord(char) == 127 for char in url) or '\\' in url:
++        raise InvalidURL('URL contains invalid characters')
++    try:
++        parsed = urlsplit(url)
++        if parsed.scheme not in ('http', 'https') or not parsed.hostname:
++            raise ValueError()
++        if parsed.username is not None or parsed.password is not None:
++            raise ValueError()
++        hostname = parsed.hostname.encode('idna').decode('ascii')
++        port = parsed.port
++        if port is None:
++            port = 443 if parsed.scheme == 'https' else 80
++        if port == 0:
++            raise ValueError()
++    except (ValueError, UnicodeError):
++        raise InvalidURL('A valid HTTP(S) URL without credentials is required') from None
++
++    try:
++        addresses = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
++    except OSError:
++        raise FetchError('Could not resolve the target hostname') from None
++    if not addresses:
++        raise FetchError('Could not resolve the target hostname')
++    for _, _, _, _, sockaddr in addresses:
++        address = ipaddress.ip_address(sockaddr[0])
++        if (not address.is_global or address.is_multicast
++                or getattr(address, 'ipv4_mapped', None) is not None):
++            raise InvalidURL('Only public internet addresses are allowed')
++
++    path = quote(parsed.path or '/', safe="/%:@!$&'()*+,;=-._~")
++    if parsed.query:
++        path += '?' + quote(parsed.query, safe="/%?:@!$&'()*+,;=-._~")
++    return parsed.scheme, hostname, port, addresses[0][4][0], path
++
++
++def fetch_preview(url):
++    scheme, hostname, port, address, path = _target(url)
++    connection_type = _PublicHTTPSConnection if scheme == 'https' else _PublicHTTPConnection
++    connection = connection_type(hostname, port, address)
++    deadline = time.monotonic() + FETCH_TIMEOUT
++    try:
++        connection.request('GET', path, headers={
++            'Accept': 'text/html, application/xhtml+xml, text/plain',
++            'Accept-Encoding': 'identity',
++            'User-Agent': 'LinkPreview/1.0',
++        })
++        with connection.getresponse() as response:
++            # Never follow redirects, including redirects to internal services.
++            if not 200 <= response.status < 300:
++                raise FetchError('Target did not return a successful response')
++            content_type = response.headers.get_content_type()
++            if content_type not in ('text/html', 'application/xhtml+xml', 'text/plain'):
++                raise FetchError('Target did not return a text page')
++            if response.getheader('Content-Encoding', 'identity').lower() != 'identity':
++                raise FetchError('Compressed responses are not supported')
++            data = bytearray()
++            while len(data) < MAX_PAGE_BYTES:
++                remaining = deadline - time.monotonic()
++                if remaining <= 0:
++                    raise TimeoutError()
++                if connection.sock is not None:
++                    connection.sock.settimeout(remaining)
++                chunk = response.read1(min(4096, MAX_PAGE_BYTES - len(data)))
++                if not chunk:
++                    break
++                data.extend(chunk)
++            encoding = response.headers.get_content_charset() or 'utf-8'
++            try:
++                page = data.decode(encoding, errors='replace')
++                first_bytes = data[:PREVIEW_BYTES].decode(encoding, errors='replace')
++            except (LookupError, UnicodeError):
++                page = data.decode('utf-8', errors='replace')
++                first_bytes = data[:PREVIEW_BYTES].decode('utf-8', errors='replace')
++            parser = _TitleParser()
++            if content_type != 'text/plain':
++                parser.feed(page)
++            return {
++                'title': ' '.join(''.join(parser.parts).split())[:300],
++                'first_bytes': first_bytes,
++            }
++    except (socket.timeout, TimeoutError):
++        raise TimeoutError('Target took too long to respond') from None
++    except (OSError, http.client.HTTPException):
++        raise FetchError('Could not fetch the target page') from None
++    finally:
++        connection.close()
+diff --git a/test_preview.py b/test_preview.py
+new file mode 100644
+index 0000000..8c8c4f3
+--- /dev/null
++++ b/test_preview.py
+@@ -0,0 +1,124 @@
++import socket
++import unittest
++from email.message import Message
++from unittest.mock import MagicMock, patch
++
++from main import app
++from preview import MAX_PAGE_BYTES, _PublicHTTPConnection, _PublicHTTPSConnection
++
++
++def resolution(*addresses):
++    return [(socket.AF_INET6 if ':' in ip else socket.AF_INET,
++             socket.SOCK_STREAM, 6, '', (ip, 80)) for ip in addresses]
++
++
++class PreviewTests(unittest.TestCase):
++    def setUp(self):
++        self.client = app.test_client()
++        self.dns = patch('preview.socket.getaddrinfo', return_value=resolution('93.184.216.34'))
++        self.dns.start()
++        self.addCleanup(self.dns.stop)
++        self.connection_patch = patch('preview._PublicHTTPConnection')
++        self.connection_class = self.connection_patch.start()
++        self.addCleanup(self.connection_patch.stop)
++        self.connection = self.connection_class.return_value
++        self.response = MagicMock()
++        self.connection.getresponse.return_value.__enter__.return_value = self.response
++        self.response.status = 200
++        self.response.headers = Message()
++        self.response.headers['Content-Type'] = 'text/html; charset=utf-8'
++        self.response.getheader.return_value = 'identity'
++        self.response.read1.side_effect = [b'<title> Hello &amp; world </title>Body', b'']
++
++    def post(self, url='http://example.com/page?q=1'):
++        return self.client.post('/preview', json={'url': url})
++
++    def test_preview(self):
++        response = self.post()
++        self.assertEqual(response.status_code, 200)
++        self.assertEqual(response.json['title'], 'Hello & world')
++        self.assertEqual(response.json['first_bytes'], '<title> Hello &amp; world </title>Body')
++        self.connection_class.assert_called_once_with('example.com', 80, '93.184.216.34')
++        self.assertEqual(self.connection.request.call_args.args[:2], ('GET', '/page?q=1'))
++        self.connection.close.assert_called_once()
++
++    def test_invalid_payloads(self):
++        for payload in (None, [], {}, {'url': None}, {'url': 42}):
++            with self.subTest(payload=payload):
++                self.assertEqual(self.client.post('/preview', json=payload).status_code, 400)
++        self.assertEqual(self.client.post('/preview', data='invalid', content_type='application/json').status_code, 400)
++        self.connection_class.assert_not_called()
++
++    def test_invalid_urls(self):
++        for url in ('', '/path', 'file:///etc/passwd', 'ftp://example.com',
++                    'http://user:pass@example.com', 'http://example.com:99999',
++                    'http://[::1', 'http://example.com\n', 'http://example.com\\@localhost'):
++            with self.subTest(url=url):
++                self.assertEqual(self.post(url).status_code, 400)
++        self.connection_class.assert_not_called()
++
++    def test_nonpublic_addresses_and_mixed_dns_are_blocked(self):
++        for ip in ('127.0.0.1', '10.0.0.1', '172.16.0.1', '192.168.0.1',
++                   '169.254.169.254', '0.0.0.0', '100.64.0.1', '224.0.0.1',
++                   '::1', 'fc00::1', 'fe80::1', '::ffff:127.0.0.1'):
++            with self.subTest(ip=ip), patch('preview.socket.getaddrinfo', return_value=resolution('93.184.216.34', ip)):
++                self.assertEqual(self.post().status_code, 400)
++        self.connection_class.assert_not_called()
++
++    def test_resolution_failure(self):
++        with patch('preview.socket.getaddrinfo', side_effect=socket.gaierror()):
++            self.assertEqual(self.post().status_code, 502)
++
++    def test_redirects_and_upstream_errors(self):
++        for status in (301, 302, 307, 308, 404, 500):
++            with self.subTest(status=status):
++                self.response.status = status
++                self.assertEqual(self.post().status_code, 502)
++        self.response.read1.assert_not_called()
++
++    def test_timeout_and_network_errors(self):
++        for error, status in ((socket.timeout(), 504), (OSError(), 502)):
++            with self.subTest(status=status):
++                self.connection.request.side_effect = error
++                self.assertEqual(self.post().status_code, status)
++
++    def test_response_size_limit(self):
++        self.response.read1.side_effect = lambda size: b'x' * size
++        result = self.post()
++        self.assertEqual(result.status_code, 200)
++        self.assertEqual(len(result.json['first_bytes']), 1024)
++        self.assertEqual(sum(call.args[0] for call in self.response.read1.call_args_list), MAX_PAGE_BYTES)
++
++    def test_plain_text_and_bad_charset(self):
++        self.response.headers.replace_header('Content-Type', 'text/plain; charset=unknown-codec')
++        result = self.post()
++        self.assertEqual(result.status_code, 200)
++        self.assertEqual(result.json['title'], '')
++
++    def test_binary_and_compressed_pages(self):
++        self.response.headers.replace_header('Content-Type', 'image/png')
++        self.assertEqual(self.post().status_code, 502)
++        self.response.headers.replace_header('Content-Type', 'text/html')
++        self.response.getheader.return_value = 'gzip'
++        self.assertEqual(self.post().status_code, 502)
++        self.response.read1.assert_not_called()
++
++    def test_connection_pins_ip_and_preserves_host(self):
++        with patch('preview.socket.create_connection') as connect:
++            connection = _PublicHTTPConnection('example.com', 80, '93.184.216.34')
++            connection.request('GET', '/')
++            connect.assert_called_once_with(('93.184.216.34', 80), 5)
++            self.assertIn(b'Host: example.com', connect.return_value.sendall.call_args.args[0])
++            connection.close()
++
++    def test_https_uses_original_name_for_certificate_verification(self):
++        with patch('preview.socket.create_connection') as connect, patch('preview.ssl.create_default_context') as context:
++            connection = _PublicHTTPSConnection('example.com', 443, '93.184.216.34')
++            connection.connect()
++            connect.assert_called_once_with(('93.184.216.34', 443), 5)
++            context.return_value.wrap_socket.assert_called_once_with(connect.return_value, server_hostname='example.com')
++            connection.close()
++
++
++if __name__ == '__main__':
++    unittest.main()

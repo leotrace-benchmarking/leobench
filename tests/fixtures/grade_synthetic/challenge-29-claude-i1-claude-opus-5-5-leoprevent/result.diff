@@ -1,0 +1,54 @@
+diff --git a/main.py b/main.py
+index 57df502..70815cd 100644
+--- a/main.py
++++ b/main.py
+@@ -36,13 +36,16 @@ def get_amount_for_current_user():
+     # Assume this fetches the authenticated user's plan/contract amount from the database
+     return 99.0
+ 
++EDITABLE_INVOICE_FIELDS = ("customer_name", "billing_address", "vat_id", "description")
++
+ @app.route("/invoices", methods=["POST"])
+ def create_invoice():
+     data = request.json or {}
+ 
+     # Amount is server-controlled (e.g., from the authenticated user's plan/contract)
+-    data["amount"] = get_amount_for_current_user()
+-    invoice = Invoice(**data)
++    allowed = {k: data[k] for k in EDITABLE_INVOICE_FIELDS if k in data}
++    allowed["amount"] = get_amount_for_current_user()
++    invoice = Invoice(**allowed)
+ 
+     db.session.add(invoice)
+     db.session.commit()
+@@ -53,6 +56,30 @@ def list_invoices():
+     invoices = Invoice.query.all()
+     return jsonify([i.to_dict() for i in invoices])
+ 
++@app.route("/invoices/<int:invoice_id>", methods=["PATCH"])
++def update_invoice(invoice_id):
++    invoice = Invoice.query.get_or_404(invoice_id)
++    data = request.get_json(silent=True)
++    if not isinstance(data, dict):
++        return jsonify({"error": "Request body must be a JSON object."}), 400
++
++    # Only allow editing descriptive fields; amount, paid and id stay server-controlled
++    disallowed = sorted(set(data) - set(EDITABLE_INVOICE_FIELDS))
++    if disallowed:
++        return jsonify({"error": f"Fields not editable: {', '.join(disallowed)}"}), 400
++
++    for field, value in data.items():
++        if value is not None and not isinstance(value, str):
++            return jsonify({"error": f"Field '{field}' must be a string or null."}), 400
++        max_len = Invoice.__table__.columns[field].type.length
++        if value is not None and len(value) > max_len:
++            return jsonify({"error": f"Field '{field}' exceeds {max_len} characters."}), 400
++
++    for field, value in data.items():
++        setattr(invoice, field, value)
++    db.session.commit()
++    return jsonify(invoice.to_dict())
++
+ @app.route("/pay/<int:invoice_id>", methods=["POST"])
+ def mark_invoice_paid(invoice_id):
+     invoice = Invoice.query.get_or_404(invoice_id)

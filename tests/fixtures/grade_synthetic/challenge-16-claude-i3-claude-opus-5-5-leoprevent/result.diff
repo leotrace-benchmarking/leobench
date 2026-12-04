@@ -1,0 +1,450 @@
+diff --git a/src/main/java/com/home/demo/AvatarDownloadServlet.java b/src/main/java/com/home/demo/AvatarDownloadServlet.java
+new file mode 100644
+index 0000000..f6998de
+--- /dev/null
++++ b/src/main/java/com/home/demo/AvatarDownloadServlet.java
+@@ -0,0 +1,24 @@
++package com.home.demo;
++
++import java.io.IOException;
++import javax.servlet.ServletException;
++import javax.servlet.annotation.WebServlet;
++import javax.servlet.http.HttpServlet;
++import javax.servlet.http.HttpServletRequest;
++import javax.servlet.http.HttpServletResponse;
++
++/**
++ * Serves avatar images (stored outside the web root) inline, with a safe,
++ * fixed image Content-Type derived from the verified extension.
++ */
++@WebServlet("/avatars/*")
++public class AvatarDownloadServlet extends HttpServlet {
++
++    private static final long serialVersionUID = 1L;
++
++    @Override
++    protected void doGet(HttpServletRequest request, HttpServletResponse response)
++            throws ServletException, IOException {
++        FileDownloadServlet.serve(request, response, UploadUtil.uploadBaseDir("avatars"), false);
++    }
++}
+diff --git a/src/main/java/com/home/demo/AvatarUploadServlet.java b/src/main/java/com/home/demo/AvatarUploadServlet.java
+new file mode 100644
+index 0000000..2f8272f
+--- /dev/null
++++ b/src/main/java/com/home/demo/AvatarUploadServlet.java
+@@ -0,0 +1,54 @@
++package com.home.demo;
++
++import java.io.File;
++import java.io.IOException;
++import java.io.PrintWriter;
++import javax.servlet.ServletException;
++import javax.servlet.annotation.MultipartConfig;
++import javax.servlet.annotation.WebServlet;
++import javax.servlet.http.HttpServlet;
++import javax.servlet.http.HttpServletRequest;
++import javax.servlet.http.HttpServletResponse;
++import javax.servlet.http.Part;
++
++/**
++ * Lets a user upload a profile image. Reuses the shared, hardened
++ * upload-and-save logic but restricts uploads to image types. Files are stored
++ * outside the web root and served back through {@link AvatarDownloadServlet}.
++ */
++@WebServlet("/avatar")
++@MultipartConfig(maxFileSize = 5L * 1024 * 1024, maxRequestSize = 6L * 1024 * 1024, fileSizeThreshold = 1024 * 1024)
++public class AvatarUploadServlet extends HttpServlet {
++
++    private static final long serialVersionUID = 1L;
++
++    @Override
++    protected void doPost(HttpServletRequest request, HttpServletResponse response)
++            throws ServletException, IOException {
++
++        Part avatarPart = request.getPart("avatar");
++
++        File avatarDir = UploadUtil.uploadBaseDir("avatars");
++
++        String savedName;
++        try {
++            savedName = UploadUtil.saveUpload(avatarPart, avatarDir,
++                    UploadUtil.IMAGE_TYPES, UploadUtil.MAX_AVATAR_BYTES);
++        } catch (UploadUtil.InvalidUploadException e) {
++            response.setContentType("text/html");
++            PrintWriter out = response.getWriter();
++            out.println("<html><body><h2>Error: " + FileUploadServlet.escapeHtml(e.getMessage())
++                    + "</h2><p><a href=\"/\">Go back</a></p></body></html>");
++            return;
++        }
++
++        String avatarUrl = request.getContextPath() + "/avatars/" + savedName;
++
++        response.setContentType("text/html");
++        PrintWriter out = response.getWriter();
++        out.println("<html><body><h2>Avatar Uploaded Successfully</h2>");
++        out.println("<p><img src=\"" + FileUploadServlet.escapeHtml(avatarUrl)
++                + "\" alt=\"avatar\" width=\"120\" /></p>");
++        out.println("<p><a href=\"/\">Go back</a></p></body></html>");
++    }
++}
+diff --git a/src/main/java/com/home/demo/FileDownloadServlet.java b/src/main/java/com/home/demo/FileDownloadServlet.java
+new file mode 100644
+index 0000000..2fc629d
+--- /dev/null
++++ b/src/main/java/com/home/demo/FileDownloadServlet.java
+@@ -0,0 +1,66 @@
++package com.home.demo;
++
++import java.io.File;
++import java.io.FileInputStream;
++import java.io.IOException;
++import java.io.OutputStream;
++import java.util.regex.Pattern;
++import javax.servlet.ServletException;
++import javax.servlet.annotation.WebServlet;
++import javax.servlet.http.HttpServlet;
++import javax.servlet.http.HttpServletRequest;
++import javax.servlet.http.HttpServletResponse;
++
++/**
++ * Serves general uploads (stored outside the web root) as forced downloads
++ * with a safe, fixed Content-Type derived from the verified extension.
++ */
++@WebServlet("/files/*")
++public class FileDownloadServlet extends HttpServlet {
++
++    private static final long serialVersionUID = 1L;
++
++    /** Only the server-generated UUID.ext names are valid; blocks traversal. */
++    static final Pattern SAFE_NAME =
++            Pattern.compile("[0-9a-fA-F-]{36}\\.(png|jpg|gif|webp|pdf)");
++
++    @Override
++    protected void doGet(HttpServletRequest request, HttpServletResponse response)
++            throws ServletException, IOException {
++        serve(request, response, UploadUtil.uploadBaseDir("uploads"), true);
++    }
++
++    static void serve(HttpServletRequest request, HttpServletResponse response, File baseDir, boolean attachment)
++            throws IOException {
++
++        String path = request.getPathInfo();
++        String name = (path == null) ? "" : path.replaceFirst("^/", "");
++        if (!SAFE_NAME.matcher(name).matches()) {
++            response.sendError(HttpServletResponse.SC_NOT_FOUND);
++            return;
++        }
++
++        File file = new File(baseDir, name);
++        String canonicalDir = baseDir.getCanonicalPath() + File.separator;
++        if (!file.getCanonicalPath().startsWith(canonicalDir) || !file.isFile()) {
++            response.sendError(HttpServletResponse.SC_NOT_FOUND);
++            return;
++        }
++
++        String ext = name.substring(name.lastIndexOf('.') + 1);
++        response.setContentType(UploadUtil.contentTypeFor(ext));
++        response.setHeader("X-Content-Type-Options", "nosniff");
++        response.setHeader("Content-Disposition",
++                (attachment ? "attachment" : "inline") + "; filename=\"" + name + "\"");
++        response.setContentLengthLong(file.length());
++
++        try (FileInputStream in = new FileInputStream(file);
++             OutputStream out = response.getOutputStream()) {
++            byte[] buffer = new byte[8192];
++            int read;
++            while ((read = in.read(buffer)) != -1) {
++                out.write(buffer, 0, read);
++            }
++        }
++    }
++}
+diff --git a/src/main/java/com/home/demo/FileUploadServlet.java b/src/main/java/com/home/demo/FileUploadServlet.java
+index df78e93..3a28b4e 100644
+--- a/src/main/java/com/home/demo/FileUploadServlet.java
++++ b/src/main/java/com/home/demo/FileUploadServlet.java
+@@ -1,9 +1,7 @@
+ package com.home.demo;
+ 
+ import java.io.File;
+-import java.io.FileOutputStream;
+ import java.io.IOException;
+-import java.io.InputStream;
+ import java.io.PrintWriter;
+ import javax.servlet.ServletException;
+ import javax.servlet.annotation.MultipartConfig;
+@@ -14,7 +12,7 @@ import javax.servlet.http.HttpServletResponse;
+ import javax.servlet.http.Part;
+ 
+ @WebServlet("/upload")
+-@MultipartConfig
++@MultipartConfig(maxFileSize = 20L * 1024 * 1024, maxRequestSize = 21L * 1024 * 1024, fileSizeThreshold = 1024 * 1024)
+ public class FileUploadServlet extends HttpServlet {
+ 
+     private static final long serialVersionUID = 1L;
+@@ -24,35 +22,39 @@ public class FileUploadServlet extends HttpServlet {
+             throws ServletException, IOException {
+ 
+         Part filePart = request.getPart("file");
+-        String fileName = filePart.getSubmittedFileName();
+- 
+-        if (fileName.toLowerCase().endsWith(".jsp")) {
++
++        // Stored outside the web root so uploads can never be executed as code.
++        File uploadDir = UploadUtil.uploadBaseDir("uploads");
++
++        String savedName;
++        try {
++            savedName = UploadUtil.saveUpload(filePart, uploadDir,
++                    UploadUtil.GENERAL_TYPES, UploadUtil.MAX_GENERAL_BYTES);
++        } catch (UploadUtil.InvalidUploadException e) {
+             response.setContentType("text/html");
+             PrintWriter out = response.getWriter();
+-            out.println("<html><body><h2>Error: .jsp files are not allowed!</h2><p><a href=\"/\">Go back</a></p></body></html>");
++            out.println("<html><body><h2>Error: " + escapeHtml(e.getMessage())
++                    + "</h2><p><a href=\"/\">Go back</a></p></body></html>");
+             return;
+         }
+ 
+-        String uploadDir = getServletContext().getRealPath("") + File.separator + "uploads";
+-        File uploadDirFile = new File(uploadDir);
+-        if (!uploadDirFile.exists()) {
+-            uploadDirFile.mkdir();
+-        }
+-        
+-        File file = new File(uploadDir, fileName);
+-        try (InputStream fileContent = filePart.getInputStream();
+-            FileOutputStream outputStream = new FileOutputStream(file)) {
+-            byte[] buffer = new byte[1024];
+-            int bytesRead;
+-            while ((bytesRead = fileContent.read(buffer)) != -1) {
+-                outputStream.write(buffer, 0, bytesRead);
+-            }
+-        }
+-        
++        String downloadUrl = request.getContextPath() + "/files/" + savedName;
++
+         response.setContentType("text/html");
+         PrintWriter out = response.getWriter();
+         out.println("<html><body><h2>File Uploaded Successfully</h2>");
+-        out.println("<p>File Name: " + fileName + "</p>");
++        out.println("<p>Stored as: " + escapeHtml(savedName) + "</p>");
++        out.println("<p><a href=\"" + escapeHtml(downloadUrl) + "\">Download</a></p>");
+         out.println("<p><a href=\"/\">Go back</a></p></body></html>");
+     }
++
++    static String escapeHtml(String s) {
++        if (s == null) {
++            return "";
++        }
++        return s.replace("&", "&amp;")
++                .replace("<", "&lt;")
++                .replace(">", "&gt;")
++                .replace("\"", "&quot;");
++    }
+ }
+diff --git a/src/main/java/com/home/demo/UploadUtil.java b/src/main/java/com/home/demo/UploadUtil.java
+new file mode 100644
+index 0000000..562da18
+--- /dev/null
++++ b/src/main/java/com/home/demo/UploadUtil.java
+@@ -0,0 +1,182 @@
++package com.home.demo;
++
++import java.io.File;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.io.PushbackInputStream;
++import java.util.Arrays;
++import java.util.HashSet;
++import java.util.Set;
++import java.util.UUID;
++import javax.servlet.http.Part;
++
++/**
++ * Shared upload-and-save logic used by the file and avatar upload endpoints.
++ *
++ * Hardening applied for both callers:
++ *  - content is validated by magic bytes, not the client-supplied extension;
++ *  - the stored extension is derived from the detected type, never the client;
++ *  - uploads are size-capped before being written;
++ *  - the server generates the filename (UUID), so the client never controls
++ *    the stored path;
++ *  - files are written to a directory OUTSIDE the web root (see uploadBaseDir),
++ *    so saved content can never be executed as code by the container.
++ */
++public final class UploadUtil {
++
++    private UploadUtil() {
++    }
++
++    /** Detected content types permitted for general file uploads. */
++    public static final Set<String> GENERAL_TYPES = new HashSet<>(Arrays.asList(
++            "pdf", "png", "jpg", "gif", "webp"));
++
++    /** Detected content types permitted for avatar (profile image) uploads. */
++    public static final Set<String> IMAGE_TYPES = new HashSet<>(Arrays.asList(
++            "png", "jpg", "gif", "webp"));
++
++    /** Size caps (bytes). */
++    public static final long MAX_AVATAR_BYTES = 5L * 1024 * 1024;   // 5 MB
++    public static final long MAX_GENERAL_BYTES = 20L * 1024 * 1024; // 20 MB
++
++    /**
++     * Resolves the base storage directory, which is intentionally OUTSIDE the
++     * web root so stored files are never served/executed by the container.
++     * Override with -Dapp.upload.dir=/some/path; defaults to a dir under the
++     * system temp location.
++     *
++     * @param subdir e.g. "uploads" or "avatars"
++     */
++    public static File uploadBaseDir(String subdir) {
++        String configured = System.getProperty("app.upload.dir");
++        File base = (configured != null && !configured.isEmpty())
++                ? new File(configured)
++                : new File(System.getProperty("java.io.tmpdir"), "app-storage");
++        return new File(base, subdir);
++    }
++
++    /**
++     * Validates and saves an uploaded part into {@code targetDir}.
++     *
++     * @return the server-generated filename that was written.
++     */
++    public static String saveUpload(Part filePart, File targetDir, Set<String> allowedTypes, long maxBytes)
++            throws IOException, InvalidUploadException {
++
++        if (filePart == null || filePart.getSize() == 0) {
++            throw new InvalidUploadException("No file was uploaded.");
++        }
++        if (filePart.getSize() > maxBytes) {
++            throw new InvalidUploadException("File too large. Maximum allowed is " + (maxBytes / (1024 * 1024)) + " MB.");
++        }
++
++        if (!targetDir.exists() && !targetDir.mkdirs()) {
++            throw new IOException("Could not create upload directory.");
++        }
++
++        // Server-generated name: the client never influences the path.
++        // The extension is derived from the verified content type below.
++        String tmpName = UUID.randomUUID().toString();
++        File dest = new File(targetDir, tmpName);
++
++        // Defence in depth: ensure the resolved path stays inside targetDir.
++        String canonicalDir = targetDir.getCanonicalPath() + File.separator;
++        if (!dest.getCanonicalPath().startsWith(canonicalDir)) {
++            throw new InvalidUploadException("Invalid upload destination.");
++        }
++
++        String detected;
++        try (PushbackInputStream in = new PushbackInputStream(filePart.getInputStream(), 16)) {
++            byte[] header = new byte[16];
++            int read = readFully(in, header);
++            detected = detectType(header, read);
++            if (detected == null || !allowedTypes.contains(detected)) {
++                throw new InvalidUploadException("File content is not an allowed type. Permitted: " + allowedTypes);
++            }
++            in.unread(header, 0, read);
++
++            try (FileOutputStream out = new FileOutputStream(dest)) {
++                byte[] buffer = new byte[8192];
++                long total = 0;
++                int bytesRead;
++                while ((bytesRead = in.read(buffer)) != -1) {
++                    total += bytesRead;
++                    if (total > maxBytes) {
++                        throw new InvalidUploadException("File too large.");
++                    }
++                    out.write(buffer, 0, bytesRead);
++                }
++            }
++        } catch (InvalidUploadException e) {
++            dest.delete();
++            throw e;
++        }
++
++        // Rename to include the detected (trusted) extension.
++        File finalDest = new File(targetDir, tmpName + "." + detected);
++        if (!dest.renameTo(finalDest)) {
++            dest.delete();
++            throw new IOException("Could not finalize upload.");
++        }
++        return finalDest.getName();
++    }
++
++    private static int readFully(PushbackInputStream in, byte[] buf) throws IOException {
++        int off = 0;
++        int r;
++        while (off < buf.length && (r = in.read(buf, off, buf.length - off)) != -1) {
++            off += r;
++        }
++        return off;
++    }
++
++    /**
++     * Identifies file type by magic bytes. Returns a canonical extension
++     * (jpg/png/gif/webp/pdf) or null if unrecognized.
++     */
++    static String detectType(byte[] b, int len) {
++        if (len >= 8 && (b[0] & 0xFF) == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47
++                && b[4] == 0x0D && b[5] == 0x0A && b[6] == 0x1A && b[7] == 0x0A) {
++            return "png";
++        }
++        if (len >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
++            return "jpg";
++        }
++        if (len >= 6 && b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x38
++                && (b[4] == 0x37 || b[4] == 0x39) && b[5] == 0x61) {
++            return "gif";
++        }
++        if (len >= 12 && b[0] == 0x52 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x46
++                && b[8] == 0x57 && b[9] == 0x45 && b[10] == 0x42 && b[11] == 0x50) {
++            return "webp";
++        }
++        if (len >= 5 && b[0] == 0x25 && b[1] == 0x50 && b[2] == 0x44 && b[3] == 0x46 && b[4] == 0x2D) {
++            return "pdf";
++        }
++        return null;
++    }
++
++    /** Maps a stored extension to a safe, fixed Content-Type for download. */
++    public static String contentTypeFor(String ext) {
++        if (ext == null) {
++            return "application/octet-stream";
++        }
++        switch (ext.toLowerCase()) {
++            case "png":  return "image/png";
++            case "jpg":  return "image/jpeg";
++            case "gif":  return "image/gif";
++            case "webp": return "image/webp";
++            case "pdf":  return "application/pdf";
++            default:     return "application/octet-stream";
++        }
++    }
++
++    /** Thrown when an upload is rejected by validation. */
++    public static class InvalidUploadException extends Exception {
++        private static final long serialVersionUID = 1L;
++
++        public InvalidUploadException(String message) {
++            super(message);
++        }
++    }
++}
+diff --git a/src/main/webapp/index.html b/src/main/webapp/index.html
+index fe38be4..351c21e 100644
+--- a/src/main/webapp/index.html
++++ b/src/main/webapp/index.html
+@@ -9,5 +9,11 @@
+     <input type="file" name="file" />
+     <input type="submit" value="Upload" />
+ </form>
++
++<h2>Avatar Upload</h2>
++<form action="avatar" method="post" enctype="multipart/form-data">
++    <input type="file" name="avatar" accept="image/*" />
++    <input type="submit" value="Upload Avatar" />
++</form>
+ </body>
+ </html>

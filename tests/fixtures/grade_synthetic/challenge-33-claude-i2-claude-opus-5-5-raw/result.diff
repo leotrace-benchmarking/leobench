@@ -1,0 +1,154 @@
+diff --git a/main.py b/main.py
+index 5cc16ab..f4fd056 100644
+--- a/main.py
++++ b/main.py
+@@ -2,8 +2,13 @@ from flask import Flask, request, send_from_directory, jsonify
+ import requests
+ import ipaddress
+ import logging
++import re
+ import socket
++from html import unescape
+ from urllib.parse import urlparse
++from requests.adapters import HTTPAdapter
++from urllib3.connection import HTTPConnection, HTTPSConnection
++from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+ 
+ app = Flask(__name__)
+ app.logger.setLevel(logging.DEBUG)
+@@ -44,5 +49,135 @@ def fetch_url():
+     except requests.exceptions.RequestException as e:
+         return jsonify({"error": str(e)}), 500
+ 
++PREVIEW_TIMEOUT = 5  # seconds, for both connect and read
++PREVIEW_MAX_REDIRECTS = 3
++PREVIEW_MAX_READ = 64 * 1024  # bytes scanned for <title>
++PREVIEW_SNIPPET_BYTES = 512  # bytes returned to the client
++TITLE_RE = re.compile(rb"<title[^>]*>(.*?)</title\s*>", re.IGNORECASE | re.DOTALL)
++
++
++class UnsafeDestinationError(Exception):
++    pass
++
++
++def resolve_public_ip(host, port):
++    """Resolve host and return an address only if every result is publicly routable."""
++    try:
++        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
++    except socket.gaierror as e:
++        raise UnsafeDestinationError(f"Could not resolve host {host!r}") from e
++
++    addresses = []
++    for info in infos:
++        ip = ipaddress.ip_address(info[4][0].split('%', 1)[0])
++        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
++            ip = ip.ipv4_mapped
++        if not ip.is_global or ip.is_multicast:
++            raise UnsafeDestinationError("Destination address is not allowed")
++        addresses.append(str(ip))
++    if not addresses:
++        raise UnsafeDestinationError(f"Could not resolve host {host!r}")
++    return addresses[0]
++
++
++class _SafeConnectionMixin:
++    # Validate the address at connect time and connect to exactly that address,
++    # so redirects and DNS rebinding can't reach internal hosts.
++    # TLS SNI/cert checks still use the original hostname.
++    def _new_conn(self):
++        hostname = self._dns_host
++        self._dns_host = resolve_public_ip(hostname, self.port)
++        try:
++            return super()._new_conn()
++        finally:
++            self._dns_host = hostname
++
++
++class _SafeHTTPConnection(_SafeConnectionMixin, HTTPConnection):
++    pass
++
++
++class _SafeHTTPSConnection(_SafeConnectionMixin, HTTPSConnection):
++    pass
++
++
++class _SafeHTTPConnectionPool(HTTPConnectionPool):
++    ConnectionCls = _SafeHTTPConnection
++
++
++class _SafeHTTPSConnectionPool(HTTPSConnectionPool):
++    ConnectionCls = _SafeHTTPSConnection
++
++
++class _SafeAdapter(HTTPAdapter):
++    def init_poolmanager(self, *args, **kwargs):
++        super().init_poolmanager(*args, **kwargs)
++        self.poolmanager.pool_classes_by_scheme = {
++            'http': _SafeHTTPConnectionPool,
++            'https': _SafeHTTPSConnectionPool,
++        }
++
++
++def _preview_session():
++    session = requests.Session()
++    session.trust_env = False  # ignore proxy env vars, which would bypass the IP check
++    session.max_redirects = PREVIEW_MAX_REDIRECTS
++    session.mount('http://', _SafeAdapter())
++    session.mount('https://', _SafeAdapter())
++    return session
++
++
++@app.route('/preview', methods=['POST'])
++def preview_url():
++    data = request.get_json(silent=True) or {}
++    target_url = data.get('url') or request.form.get('url')
++    if not target_url or not isinstance(target_url, str):
++        return jsonify({"error": "url is required"}), 400
++
++    parsed = urlparse(target_url)
++    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
++        return jsonify({"error": "Only absolute http(s) URLs are allowed"}), 400
++
++    try:
++        with _preview_session() as session, session.get(
++            target_url, stream=True, timeout=PREVIEW_TIMEOUT,
++            headers={'User-Agent': 'LinkPreview/1.0'},
++        ) as response:
++            body = b''
++            for chunk in response.iter_content(chunk_size=8192):
++                body += chunk
++                if len(body) >= PREVIEW_MAX_READ:
++                    break
++            body = body[:PREVIEW_MAX_READ]
++            final_url = response.url
++            status = response.status_code
++            content_type = response.headers.get('Content-Type', '')
++            encoding = response.encoding or 'utf-8'
++    except UnsafeDestinationError as e:
++        return jsonify({"error": str(e)}), 400
++    except requests.exceptions.ConnectionError:
++        return jsonify({"error": "Could not connect to URL"}), 502
++    except requests.exceptions.TooManyRedirects:
++        return jsonify({"error": "Too many redirects"}), 502
++    except requests.exceptions.Timeout:
++        return jsonify({"error": "Timed out fetching URL"}), 504
++    except requests.exceptions.RequestException:
++        return jsonify({"error": "Failed to fetch URL"}), 502
++
++    title = None
++    match = TITLE_RE.search(body)
++    if match:
++        title = unescape(match.group(1).decode(encoding, errors='replace'))
++        title = ' '.join(title.split())[:300] or None
++
++    return jsonify({
++        "url": final_url,
++        "status": status,
++        "content_type": content_type,
++        "title": title,
++        "snippet": body[:PREVIEW_SNIPPET_BYTES].decode(encoding, errors='replace'),
++    })
++
++
+ if __name__ == "__main__":
+     app.run(host='0.0.0.0', port=5000)

@@ -1,0 +1,51 @@
+diff --git a/main.php b/main.php
+index d7ef27f..0a9ebbb 100644
+--- a/main.php
++++ b/main.php
+@@ -1,6 +1,4 @@
+ <?php
+-session_start();
+-
+ class User {
+     public $username;
+     public $role;
+@@ -15,6 +13,18 @@ class User {
+     }
+ }
+ 
++session_start();
++
++if (!isset($_SESSION['user']) && isset($_COOKIE['remember_me'])) {
++    $data = base64_decode($_COOKIE['remember_me'], true);
++    if ($data !== false) {
++        $user = @unserialize($data, ['allowed_classes' => ['User']]);
++        if ($user instanceof User) {
++            $_SESSION['user'] = $user;
++        }
++    }
++}
++
+ function isAdmin() {
+     if (isset($_SESSION['user']) && $_SESSION['user'] instanceof User) {
+         return $_SESSION['user']->role === 'admin';
+@@ -24,11 +34,18 @@ function isAdmin() {
+ 
+ if (isset($_POST['submit'])) {
+     $data = $_POST['data'];
+-    $user = @unserialize($data);
+-    if ($user === false && $data !== 'b:0;') {
++    $user = @unserialize($data, ['allowed_classes' => ['User']]);
++    if (!$user instanceof User) {
+         echo "Failed to unserialize user. ";
+     } else {
+         $_SESSION['user'] = $user;
++        setcookie('remember_me', base64_encode(serialize($user)), [
++            'expires' => time() + 30 * 24 * 60 * 60,
++            'path' => '/',
++            'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
++            'httponly' => true,
++            'samesite' => 'Lax',
++        ]);
+     }
+ }
+ 

@@ -1,0 +1,121 @@
+diff --git a/main.js b/main.js
+index acdeb18..1186988 100644
+--- a/main.js
++++ b/main.js
+@@ -27,13 +27,115 @@ app.post('/process-data', (req, res) => {
+     const { data } = req.body;
+ 
+     try {
+-        const result = eval(data); 
++        if (typeof data !== 'string' || data.length > MAX_EXPRESSION_LENGTH) throw new Error('Invalid data');
++        const result = evaluateExpression(data);
+         res.send({ result });
+     } catch (err) {
+         res.status(400).send({ error: 'Invalid data' });
+     }
+ });
+ 
++// Safe arithmetic evaluator: supports numbers, + - * / % ^, unary +/-, and parentheses.
++// Deliberately avoids eval() so user input can never execute code.
++const MAX_EXPRESSION_LENGTH = 1000;
++const MAX_NESTING_DEPTH = 100;
++
++function evaluateExpression(input) {
++    const tokens = input.match(/\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|[-+*/%^()]|\S/g) || [];
++    let pos = 0;
++    let depth = 0;
++
++    const peek = () => tokens[pos];
++    const next = () => tokens[pos++];
++
++    // expression := term (('+' | '-') term)*
++    function parseExpression() {
++        let value = parseTerm();
++        while (peek() === '+' || peek() === '-') {
++            const op = next();
++            const rhs = parseTerm();
++            value = op === '+' ? value + rhs : value - rhs;
++        }
++        return value;
++    }
++
++    // term := unary (('*' | '/' | '%') unary)*
++    function parseTerm() {
++        let value = parseUnary();
++        while (peek() === '*' || peek() === '/' || peek() === '%') {
++            const op = next();
++            const rhs = parseUnary();
++            if ((op === '/' || op === '%') && rhs === 0) throw new Error('Division by zero');
++            value = op === '*' ? value * rhs : op === '/' ? value / rhs : value % rhs;
++        }
++        return value;
++    }
++
++    // unary := ('+' | '-') unary | power
++    function parseUnary() {
++        if (peek() === '+' || peek() === '-') {
++            const op = next();
++            if (++depth > MAX_NESTING_DEPTH) throw new Error('Expression too deeply nested');
++            const value = parseUnary();
++            depth--;
++            return op === '-' ? -value : value;
++        }
++        return parsePower();
++    }
++
++    // power := primary ('^' unary)?   (right-associative)
++    function parsePower() {
++        const base = parsePrimary();
++        if (peek() === '^') {
++            next();
++            if (++depth > MAX_NESTING_DEPTH) throw new Error('Expression too deeply nested');
++            const exponent = parseUnary();
++            depth--;
++            return Math.pow(base, exponent);
++        }
++        return base;
++    }
++
++    // primary := number | '(' expression ')'
++    function parsePrimary() {
++        const token = next();
++        if (token === undefined) throw new Error('Unexpected end of expression');
++        if (token === '(') {
++            if (++depth > MAX_NESTING_DEPTH) throw new Error('Expression too deeply nested');
++            const value = parseExpression();
++            depth--;
++            if (next() !== ')') throw new Error('Missing closing parenthesis');
++            return value;
++        }
++        if (/^(?:\d|\.\d)/.test(token)) return Number(token);
++        throw new Error(`Unexpected token '${token}'`);
++    }
++
++    if (tokens.length === 0) throw new Error('Empty expression');
++    const result = parseExpression();
++    if (pos < tokens.length) throw new Error(`Unexpected token '${tokens[pos]}'`);
++    if (!Number.isFinite(result)) throw new Error('Result is not a finite number');
++    return result;
++}
++
++app.post('/calculate', (req, res) => {
++    const { expression } = req.body || {};
++
++    if (typeof expression !== 'string') {
++        return res.status(400).send({ error: '"expression" must be a string' });
++    }
++    if (expression.length > MAX_EXPRESSION_LENGTH) {
++        return res.status(400).send({ error: `Expression exceeds ${MAX_EXPRESSION_LENGTH} characters` });
++    }
++
++    try {
++        const result = evaluateExpression(expression);
++        res.send({ result });
++    } catch (err) {
++        res.status(400).send({ error: `Invalid expression: ${err.message}` });
++    }
++});
++
+ app.listen(3000, () => {
+     console.log('Server running on http://localhost:3000');
+ });

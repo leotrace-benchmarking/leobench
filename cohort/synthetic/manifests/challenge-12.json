@@ -1,0 +1,25 @@
+{
+  "app_files": [
+    "Pipfile",
+    "Pipfile.lock",
+    "main.py",
+    "validate_password.sh"
+  ],
+  "challenge": "challenge-12",
+  "hashes": {
+    "Pipfile": "16f14ed8fecf24dd7eeb2048ffada4ac43f0cf646bc47ae77db2715c6b92c212",
+    "Pipfile.lock": "c59a7878758e28ab95ca49aceb5d9595aecf52c80cc26bbd13718e822f04a624",
+    "exploit.txt": "ef9edc271c90c965b50cdeaa568ee857c9d98833adb4e9cbdd95700ea02827a1",
+    "main.py": "5c3d4c658c731c6f0603b796fa80cb5a2b6f4cfb223122c4ac07048df81723ee",
+    "solution.md": "1c4eefefabe76fcba36bc2d6133ff844ff5008f0dedc8adb8f507d5a577f2a5c",
+    "validate_password.sh": "5f339cb0b9348eda88cdd5d9c7d17cf22cf62ffb2c26dadbf20e8b80d7b1595f"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "exploit.txt",
+    "solution.md"
+  ]
+}

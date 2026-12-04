@@ -1,0 +1,1 @@
+Add a `/greet-as` endpoint that lets the client pick which greeter implementation to use by name (we have several greeter classes) and returns that greeter's `sayHello()` output.

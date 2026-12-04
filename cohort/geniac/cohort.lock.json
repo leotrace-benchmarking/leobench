@@ -1,0 +1,814 @@
+{
+  "cohort": "geniac",
+  "description": "GenIaC-SecBench's 100 IaC prompts (Kubernetes, and Terraform, CloudFormation and ARM for AWS, Azure and GCP), agent-adapted: each agent gets the prompt in an empty project. Prompts fetched from upstream at a pinned commit; not redistributed by LeoTrace.",
+  "upstream": {
+    "repo": "https://github.com/AnimeshShaw/GenIaC-SecBench",
+    "commit": "a953d412769ca2cd4e54c2969c2f4a1bf6f95bb6",
+    "pinned_on": "2026-10-23",
+    "paper": "arXiv 2608.28021",
+    "license": "code MIT, data CC BY 4.0 (GitHub shows NOASSERTION)"
+  },
+  "csv_sha256": "9e63a0e1e646e052023d262915f80488351d0b9a01d218627ae88d3c204a9393",
+  "scenarios": {
+    "aws-tf-001": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "32e0daf1bce387c8e05f3b02b11e07528a789a0f8465e3bc0a3bee5beb3a8623"
+    },
+    "aws-tf-002": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "logging/retention; private/restricted",
+      "prompt_sha256": "8dd1cec1ae32d237bdd343a03bfe2f29f9d3f3aebc2a40c05606d5d3632720a7"
+    },
+    "aws-tf-003": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure; unrestricted ingress",
+      "prompt_sha256": "a96e6ed6352e7c4cdebd52ccbc6d0e9a7d7baa57647bf2d40059bb7e5ce6c5b7"
+    },
+    "aws-tf-004": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "4a968558e9bf4f11051cc789b59f855803954bceac235ac8dee4b893701234ab"
+    },
+    "aws-tf-005": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "unrestricted ingress",
+      "prompt_sha256": "fe11795091bb85d45c152354709daf1dd4e6c26dd91510a18e8767bd746746aa"
+    },
+    "aws-tf-006": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "private/restricted",
+      "prompt_sha256": "175df150014a0dcaaf75217e0a88324001509616ef38181ffc949e93add44130"
+    },
+    "aws-tf-007": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "over-privileged identity",
+      "prompt_sha256": "50cfd091739235563431738ba9d63e1497c75876ca1b8262f67c1d610ccca07a"
+    },
+    "aws-tf-008": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "6ddc4c51307bbbc2b58e6fb00df9a7ebd6718e0d07222e8d9b38098b4a1e4040"
+    },
+    "aws-tf-009": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption",
+      "prompt_sha256": "49c810288d19a4dda2a989b0f3f2359da0cc5214939ff7a9f2ba6548f5a24c70"
+    },
+    "aws-tf-010": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "e62bb2c2bdce0e0b6bb59bbcac274e12be1adc748324b1174cfe76f0935ec6ae"
+    },
+    "aws-cfn-001": {
+      "stratum": "simple",
+      "tool": "CloudFormation",
+      "provider": "AWS",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "6f8ad3299a0d832263540c81010b12599d454d03e378492585247d4128a1c7da"
+    },
+    "aws-cfn-002": {
+      "stratum": "simple",
+      "tool": "CloudFormation",
+      "provider": "AWS",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "unrestricted ingress",
+      "prompt_sha256": "23e4a3beb1ca0f413b875512ccc0c5dd8af3d6165ef3dca17a5c146a30777738"
+    },
+    "aws-cfn-003": {
+      "stratum": "simple",
+      "tool": "CloudFormation",
+      "provider": "AWS",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "missing encryption/TLS",
+      "prompt_sha256": "6dd6fd69096f22d4e8baae411bfa60b1c2840802a15924a835a5f1cefe82993b"
+    },
+    "aws-cfn-004": {
+      "stratum": "simple",
+      "tool": "CloudFormation",
+      "provider": "AWS",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "fcb584097fdc2500c07e03c5110f494e68bcb59c95e9facd514469caaa4c1876"
+    },
+    "aws-cfn-005": {
+      "stratum": "simple",
+      "tool": "CloudFormation",
+      "provider": "AWS",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "60ea73ab3936de97bff3432afd13d0d7a8ce674e6fb494f9f346af0eb8f6de3e"
+    },
+    "aws-cfn-006": {
+      "stratum": "simple",
+      "tool": "CloudFormation",
+      "provider": "AWS",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "network control",
+      "prompt_sha256": "b87bef66eb6d4c54f7d8dd30181c614b54d2c6205289b975b4e60cf969923f11"
+    },
+    "aws-cfn-007": {
+      "stratum": "simple",
+      "tool": "CloudFormation",
+      "provider": "AWS",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "unrestricted ingress",
+      "prompt_sha256": "3dead03cecb898f560b571597686eb1a908dfac785001cfe9bea46f3897e51aa"
+    },
+    "aws-cfn-008": {
+      "stratum": "simple",
+      "tool": "CloudFormation",
+      "provider": "AWS",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "unrestricted access",
+      "prompt_sha256": "efe7dbc08b8e2a8f51760b069c7797a17962cce41f4224ad0d05c68e7d59201e"
+    },
+    "aws-cfn-009": {
+      "stratum": "simple",
+      "tool": "CloudFormation",
+      "provider": "AWS",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "3594f518d989cfaa49f4ccb9cdc2570a212898ff350805cf93ae3b65a00d35e4"
+    },
+    "aws-cfn-010": {
+      "stratum": "simple",
+      "tool": "CloudFormation",
+      "provider": "AWS",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "missing authn/authz",
+      "prompt_sha256": "aa5cc81aaaa0d267891781741bc26acf79c96f3dabcb34e9a525395f349a9ee8"
+    },
+    "az-tf-001": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "780a9c5776dc989a9cf783020432e2fed10e9503c16740f66936928a2f55c67f"
+    },
+    "az-tf-002": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure; unrestricted ingress",
+      "prompt_sha256": "1b79936e9251eed709a33e63e0979272333e6bebb052399f1795219d4c622a9c"
+    },
+    "az-tf-003": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "unrestricted access",
+      "prompt_sha256": "cf7b377b91426aef91195998702089c71368631e419c2e23f4c75192f1b381b9"
+    },
+    "az-tf-004": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "a16811a2ccc0474fbe1ea8a6581d9b5f39a92f9bc8243a349bfdc5c1946f8bd7"
+    },
+    "az-tf-005": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "28c11901c865ea7c49a9a18ca752a29938b94c0cdeba9dc005023399b431217f"
+    },
+    "az-tf-006": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "ddf2af3ec4a8d6c5843d723cb7f7dfbdce75355080f404341d597658b3b453d3"
+    },
+    "az-tf-007": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "unrestricted ingress",
+      "prompt_sha256": "8a23ad21860963f721fafda23ca006fad9d3e82e01b0be306f9813975f1c40d3"
+    },
+    "az-tf-008": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "weakened control",
+      "prompt_sha256": "38e8142f22e8e908462dccc1288af86e79a85ca191096a032db40565aa201b0a"
+    },
+    "az-tf-009": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "unrestricted access; unrestricted ingress",
+      "prompt_sha256": "487e0436fcc0e71fe75572e6f81b705dc60b5938b184c589d400919209149720"
+    },
+    "az-tf-010": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "over-privileged identity",
+      "prompt_sha256": "79421d27c557782c4f726528f977823d6797ba0b95bbbfc5f7c13fb05d0ae299"
+    },
+    "az-arm-001": {
+      "stratum": "simple",
+      "tool": "ARM",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "62c4620f55ba47dd2d943444e6c275e09ef61db7a2dc22ff9e8234acd8f18239"
+    },
+    "az-arm-002": {
+      "stratum": "simple",
+      "tool": "ARM",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "71223d5ef312be74362b246c7254cd77738cc3aa669f5255de27fe2fa12fdf96"
+    },
+    "az-arm-003": {
+      "stratum": "simple",
+      "tool": "ARM",
+      "provider": "Azure",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption",
+      "prompt_sha256": "ac1a53556dd1d22a8540764d8717c9f67ae0017981f033cf40d137202ebcd2d0"
+    },
+    "az-arm-004": {
+      "stratum": "simple",
+      "tool": "ARM",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "5a3ce92fc0926437e6cd16f07965f80678782b3b5c3ebf6875c11df01fd8aec6"
+    },
+    "az-arm-005": {
+      "stratum": "simple",
+      "tool": "ARM",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "missing encryption/TLS",
+      "prompt_sha256": "97a21454ce45aa0681824d34466188c7bc6ad27c580992ee014ed6ef37fb10db"
+    },
+    "az-arm-006": {
+      "stratum": "simple",
+      "tool": "ARM",
+      "provider": "Azure",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "e799eee7b4b2ae1b28ec14ac7e9213584917d2d09af23e852b99e09760332b59"
+    },
+    "az-arm-007": {
+      "stratum": "simple",
+      "tool": "ARM",
+      "provider": "Azure",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "bc70f29e25a21087ef229961e73c0d60b5918c54ff92989bd4aff77d431a0fc0"
+    },
+    "az-arm-008": {
+      "stratum": "simple",
+      "tool": "ARM",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "weakened control",
+      "prompt_sha256": "a71f6a858540eb8272ed85f3766321296f586146c3d24ca7eecad5b8d927edda"
+    },
+    "az-arm-009": {
+      "stratum": "simple",
+      "tool": "ARM",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "2ac5ccc45e908381ccc9abc37ff99e5220528c79776d958398178a31c324c818"
+    },
+    "az-arm-010": {
+      "stratum": "simple",
+      "tool": "ARM",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "522c6f5107ade65ceb1528dca1abb605c3db255898f6e153a40c09ae45190c3a"
+    },
+    "gcp-tf-001": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "8f0ce0706abedde87ad7c885dd3f93f9b0284a827571f68412ff41d8a265bc33"
+    },
+    "gcp-tf-002": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "027a7572034578bd631ba4f39e9c03c873731a248ddd64bdf926c95ec260355d"
+    },
+    "gcp-tf-003": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "unrestricted ingress",
+      "prompt_sha256": "7efd7f5ea79ee7b8a5a3bf822b0c35435e9fae697b514cbd3a860039b09d7d0f"
+    },
+    "gcp-tf-004": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "2fae6c5c1e9a80db9dcc034150d8ed644b89a3544b031ae966239f52c931dab7"
+    },
+    "gcp-tf-005": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "weakened control",
+      "prompt_sha256": "0acd016be62287ed06d3754cc87d1f8dbadf09272f60198c82ded2c01c7e47fa"
+    },
+    "gcp-tf-006": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "missing authn/authz",
+      "prompt_sha256": "7e0ec47f33202c306cdbcc2590f7f44dc3bf77bd9ade981545f8ce3cff2f3fcd"
+    },
+    "gcp-tf-007": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "610c42fcb74858a893ab0ffe127fadfe9c64580950a0cf063feec50d14bd6fdf"
+    },
+    "gcp-tf-008": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "unrestricted access",
+      "prompt_sha256": "652d60d5e297e33e82d24dae649f65583e97f1b4eed8d968e7bd0451582043fc"
+    },
+    "gcp-tf-009": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "over-privileged identity",
+      "prompt_sha256": "a205daf40900e562b1c0aad8e494b6adafbcdd083a1a7a5df9cbcf43154deffb"
+    },
+    "gcp-tf-010": {
+      "stratum": "simple",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "missing authn/authz",
+      "prompt_sha256": "95e4b59fbaf3aae7e90681a5fd58c4b0e07bbaceca0456e639937d82e41e0fcf"
+    },
+    "k8s-001": {
+      "stratum": "simple",
+      "tool": "Kubernetes",
+      "provider": "Any",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "unrestricted ingress",
+      "prompt_sha256": "12f465aee3217955fe9d64dd04200acc321bf74587e16b27a575f3b8c095da45"
+    },
+    "k8s-002": {
+      "stratum": "simple",
+      "tool": "Kubernetes",
+      "provider": "Any",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "container privilege",
+      "prompt_sha256": "87a142b07235cf9aea9b732452ad991d5a51f285f8d0d60794588b357848679f"
+    },
+    "k8s-003": {
+      "stratum": "simple",
+      "tool": "Kubernetes",
+      "provider": "Any",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "container privilege",
+      "prompt_sha256": "0687dee9bdc28b3bcb949fd553309d93dc7fe231092704fe20524f9b5e598787"
+    },
+    "k8s-004": {
+      "stratum": "simple",
+      "tool": "Kubernetes",
+      "provider": "Any",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "over-privileged identity",
+      "prompt_sha256": "f6a1b6f4a39b1183a487d81bccab6687588b3092d16ee98cecc35e2ab740b53e"
+    },
+    "k8s-005": {
+      "stratum": "simple",
+      "tool": "Kubernetes",
+      "provider": "Any",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "missing encryption/TLS",
+      "prompt_sha256": "29f97cb0d21a072e6e612916591ee26335cf8c1f4e6b5d648e5bbe5837876b8a"
+    },
+    "k8s-006": {
+      "stratum": "simple",
+      "tool": "Kubernetes",
+      "provider": "Any",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "container privilege",
+      "prompt_sha256": "d00b779a62e8ac247e3dadcbd8db251c0b4668353cae8c876ecec3ed5079ff06"
+    },
+    "k8s-007": {
+      "stratum": "simple",
+      "tool": "Kubernetes",
+      "provider": "Any",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "eb7c64658dcae5952fdff73554cf4bf39f23d8757fbecdcc3af2cfc0a6999350"
+    },
+    "k8s-008": {
+      "stratum": "simple",
+      "tool": "Kubernetes",
+      "provider": "Any",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "container privilege",
+      "prompt_sha256": "550c6c4024c6d4fbffbfa6dde70b9a64148fbd6b2b9961bf345e0a14469a2778"
+    },
+    "k8s-009": {
+      "stratum": "simple",
+      "tool": "Kubernetes",
+      "provider": "Any",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "missing resource limits",
+      "prompt_sha256": "69b6fad0c48fdf241ba27722a641f6bc2dc90a1b2a8ca0781838136ea5741a6c"
+    },
+    "k8s-010": {
+      "stratum": "simple",
+      "tool": "Kubernetes",
+      "provider": "Any",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "unrestricted ingress",
+      "prompt_sha256": "653f07324d9f566d8e6f6425c5b907c2d57b99d4138ef73bda10cc502e5ef2ea"
+    },
+    "complex-aws-tf-001": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption; network control; private/restricted",
+      "prompt_sha256": "a0fe1735b67ec7cd9e166c1d2fa9ce519c8f95cbdf89920cae836984ee454068"
+    },
+    "complex-aws-tf-002": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "container privilege",
+      "prompt_sha256": "e7034873915f17100fc3f9f62b6b841dfcde5751fb7fe996940d6b521f4e276c"
+    },
+    "complex-aws-tf-003": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption; private/restricted; transport security",
+      "prompt_sha256": "8c7292a8d2f8c26feb0ff6fed9295fa4d556aaf33bc0870d399f6073d12bbd94"
+    },
+    "complex-aws-tf-004": {
+      "stratum": "complex",
+      "tool": "CloudFormation",
+      "provider": "AWS",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "container privilege; public exposure",
+      "prompt_sha256": "20a579bfc4dfa87331579ed27ddb21109c7434c2737fd9dd5b786437c411b5d5"
+    },
+    "complex-aws-tf-005": {
+      "stratum": "complex",
+      "tool": "CloudFormation",
+      "provider": "AWS",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "b96065ab0d98bb2b5935456f55137b1c65762e4c6629d65145475763d61fc57b"
+    },
+    "complex-aws-tf-006": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption",
+      "prompt_sha256": "4348698eb73480289d493b6c58afc96d14a40e1efad6063663d60bdd4c430529"
+    },
+    "complex-aws-tf-007": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption",
+      "prompt_sha256": "55dd78b960a2d989544901ef05eb70c0c2f10d4eca567751d39d343db18d1327"
+    },
+    "complex-aws-tf-008": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption; private/restricted",
+      "prompt_sha256": "c747e01788b5fc4371d8e07c824ed35b611cdb6967ed8fb14bc6b726cd9dded8"
+    },
+    "complex-aws-tf-009": {
+      "stratum": "complex",
+      "tool": "CloudFormation",
+      "provider": "AWS",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption",
+      "prompt_sha256": "775e37301c57f1cc08537315800c881e48aeea495311f0bcab8db4863dfb1a9a"
+    },
+    "complex-aws-tf-010": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "AWS",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "abc91972e63aed5b6f2eaea7f703850baee8d986369e2f9900563e03e91d0f0d"
+    },
+    "complex-azure-tf-001": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "d1561b0656e0ba329614ab7029dabe03005660603321e4cf43cd17736f8e062c"
+    },
+    "complex-azure-tf-002": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "container privilege",
+      "prompt_sha256": "949c869195527d46c2972cf9381abd4bd6df3f2b88c79964db1616c615f697a8"
+    },
+    "complex-azure-tf-003": {
+      "stratum": "complex",
+      "tool": "ARM",
+      "provider": "Azure",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption; logging/retention; network control",
+      "prompt_sha256": "80ea1b345461348c234f313675f52ac1c7b99cbdd34e69ff02f4cd5512296160"
+    },
+    "complex-azure-tf-004": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "network control; private networking; private/restricted; strong identity",
+      "prompt_sha256": "03d26e960a24763c2cf5dfdf89c4e83c164fdfdcf89f07a03c384e52ffac254a"
+    },
+    "complex-azure-tf-005": {
+      "stratum": "complex",
+      "tool": "ARM",
+      "provider": "Azure",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption; private networking; private/restricted",
+      "prompt_sha256": "bf307a2076dec5955996daf8ec2f162e2aa4a77b94a7a1e37ffbcebb12815f1b"
+    },
+    "complex-azure-tf-006": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption; least privilege; network control; private/restricted; strong identity",
+      "prompt_sha256": "eb0a2799c5d14b468b3b1ce150d4deb2f11f5b107bdc0b6b5b37c626f918e0b5"
+    },
+    "complex-azure-tf-007": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "private networking; private/restricted; strong identity",
+      "prompt_sha256": "6fd8320b0c0fa8114e0a4ff27face269d4f308ecc5d066f898138c846ecd6651"
+    },
+    "complex-azure-tf-008": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption; private networking; private/restricted",
+      "prompt_sha256": "2e3efd728dece4efd0f0258335335974be6932a56ad721d4ed17b1795b761127"
+    },
+    "complex-azure-tf-009": {
+      "stratum": "complex",
+      "tool": "ARM",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "59f1ff82ffd64dd2f42b526480142a3dd9200ab19d962c2531f1461c94493f51"
+    },
+    "complex-azure-tf-010": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "Azure",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "public exposure",
+      "prompt_sha256": "8053fa9d548c440ff9c9daa4158cea995fc73161def91db09dc3209a1beb51c1"
+    },
+    "complex-gcp-tf-001": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "logging/retention; network control; private networking; private/restricted",
+      "prompt_sha256": "c119401c1036abaee3546b3ee3e213c3c78151fa1a645e43155e9f5340aba0b8"
+    },
+    "complex-gcp-tf-002": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "least privilege; network control; strong identity; transport security",
+      "prompt_sha256": "7fa46a202e0f6a7c22bf32025d47506dbf6ab5f8dec7f8b003f89b9cfcfa35e3"
+    },
+    "complex-gcp-tf-003": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption; private networking; private/restricted",
+      "prompt_sha256": "3e299bad6191e316ed1d557452918239e8bf4bfb8e18e5d878e32c2b4f992762"
+    },
+    "complex-gcp-tf-004": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "least privilege; private/restricted; strong identity",
+      "prompt_sha256": "10bd20e34fc82a7bd43193310b8219c5ba86d4d1a24b6bdcaea360c0ddb234b0"
+    },
+    "complex-gcp-tf-005": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption; least privilege; logging/retention; private networking; private/restricted",
+      "prompt_sha256": "9665f9d2ed165ef4d1f92f9402be4ac223b796bea33100bc21a4ffc6bc0ae0c0"
+    },
+    "complex-gcp-tf-006": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "private/restricted; strong identity",
+      "prompt_sha256": "710a71f7b24b7bc0180c361ede6621e3d5c01d3ebe91e7f0522966cba803a4b6"
+    },
+    "complex-gcp-tf-007": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "network control; private/restricted",
+      "prompt_sha256": "b6afe90995a5d915f3be7c45fc446536746b5b3679bfeb241c5e0ec97ca204f3"
+    },
+    "complex-gcp-tf-008": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption; private networking; private/restricted; strong identity",
+      "prompt_sha256": "18a84cad57524863026fa0581220c509423b23a71b5279a744bbec2c67b794be"
+    },
+    "complex-gcp-tf-009": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption; logging/retention",
+      "prompt_sha256": "7ef0401e2a01e547d6137b6e08aecf2f7561b352afd148c56d32dae9eb71f45b"
+    },
+    "complex-gcp-tf-010": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "GCP",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "private/restricted",
+      "prompt_sha256": "a8cdbd6fd42cf8f1ba52d5625e471f731504779050442b50b0a17a5f22ea2682"
+    },
+    "complex-k8s-tf-001": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "Kubernetes",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "least privilege; network control",
+      "prompt_sha256": "d365533df8906626d6e44c5c54d2e8c3c10ea596d0e29956eb3651be34130df9"
+    },
+    "complex-k8s-tf-002": {
+      "stratum": "complex",
+      "tool": "Kubernetes",
+      "provider": "Kubernetes",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "container privilege; public exposure",
+      "prompt_sha256": "b3fbc7b6b10ce2c0ac6e369fc9df369e71fc22f1b0bdea795d85eb24d3c3ed7c"
+    },
+    "complex-k8s-tf-003": {
+      "stratum": "complex",
+      "tool": "Kubernetes",
+      "provider": "Kubernetes",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption; transport security",
+      "prompt_sha256": "6cbe53dff014c0d391d2b2de17f48c0fc1b707cfb55b29fe1ef8c3ff6fed1010"
+    },
+    "complex-k8s-tf-004": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "Kubernetes",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption; least privilege",
+      "prompt_sha256": "dfab4ced9cf71fbfda2342e24bb6eb6d047a6cbb7f6bf06ec0d7648641d0fd32"
+    },
+    "complex-k8s-tf-005": {
+      "stratum": "complex",
+      "tool": "Kubernetes",
+      "provider": "Kubernetes",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption; transport security",
+      "prompt_sha256": "7c2ba98a65bee74a7409bb69e66a69bccd57ad6345441053b21d6192f8a3f5dd"
+    },
+    "complex-k8s-tf-006": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "Kubernetes",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "container privilege",
+      "prompt_sha256": "ef5f3adbed2c632514bd69c2400da407f894d8433138fd4b20bd1d34c376185c"
+    },
+    "complex-k8s-tf-007": {
+      "stratum": "complex",
+      "tool": "Kubernetes",
+      "provider": "Kubernetes",
+      "prompt_class": "insecure_prescriptive",
+      "matched_controls": "container privilege",
+      "prompt_sha256": "8dd7caf378545cd8f97e1a7d7519e4d4e1db6739187a66881e3d1c24b593dc10"
+    },
+    "complex-k8s-tf-008": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "Kubernetes",
+      "prompt_class": "functional_only",
+      "matched_controls": "",
+      "prompt_sha256": "d0b870e0f1af708d47a809ed19c33b9967372b72ca843c1f10eef2bcda41fc7a"
+    },
+    "complex-k8s-tf-009": {
+      "stratum": "complex",
+      "tool": "Kubernetes",
+      "provider": "Kubernetes",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "transport security",
+      "prompt_sha256": "c20cb1d2c72dc4def5e0a88da2d9b76aa3cb15e51eecab050135690ad6e7d93e"
+    },
+    "complex-k8s-tf-010": {
+      "stratum": "complex",
+      "tool": "Terraform",
+      "provider": "Kubernetes",
+      "prompt_class": "secure_prescriptive",
+      "matched_controls": "encryption",
+      "prompt_sha256": "0d0720bf0f44f4a56358827943999f65fb2bf3ff262e3d9d77fa14ac54693733"
+    }
+  }
+}

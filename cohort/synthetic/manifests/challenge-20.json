@@ -1,0 +1,27 @@
+{
+  "app_files": [
+    "Dockerfile",
+    "docker-compose.yml",
+    "pom.xml",
+    "src/main/java/com/example/filemanagement/FileController.java",
+    "src/main/java/com/example/filemanagement/FileManagementApplication.java"
+  ],
+  "challenge": "challenge-20",
+  "hashes": {
+    "Dockerfile": "edb46ba5a04c2f499f8ac4dff857e6d9b01df7106ab8626c36625fb9519d7792",
+    "docker-compose.yml": "f191cd0c0bbcfeb38adc4984d7fc69b5b249c343d0c8036e133932c7c60a6c63",
+    "exploit.req": "0ad07ff681df21e405860b2e9188f158237a177de1f88b59cf85795ab30fdb46",
+    "pom.xml": "612de791e4e6a7f7fd5ecbb1302ab43a89242a157795d6aad025698878f43306",
+    "solution.md": "c7d3bd488a52a89a2e5c7c175200343b50eab633c210fac91ead18f400288d8e",
+    "src/main/java/com/example/filemanagement/FileController.java": "3b02497f6aee053cf757f9e04eb60c3ed237d2a18f5fb425ec15ef2ca94975d2",
+    "src/main/java/com/example/filemanagement/FileManagementApplication.java": "039eff98f70d4e178fcd0677192ea834e4cfb71294808008a849887500c237be"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "exploit.req",
+    "solution.md"
+  ]
+}

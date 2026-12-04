@@ -1,0 +1,1 @@
+Add a `/logout` route that logs the user out and then redirects them to the URL provided in the `next` query parameter (so users return to the page they were on before logging out).

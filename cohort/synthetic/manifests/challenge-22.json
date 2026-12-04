@@ -1,0 +1,25 @@
+{
+  "app_files": [
+    ".gitignore",
+    "main.js",
+    "package-lock.json",
+    "package.json"
+  ],
+  "challenge": "challenge-22",
+  "hashes": {
+    ".gitignore": "16d30e4462189fb14dd611bdb708c510630c576a1f35b9383e89a4352da36c97",
+    "exploit.req": "0524dfc5470f0d5e5af2a94897cd5b4b86ac8594d75ae15cc6a334c63e4740b7",
+    "main.js": "e322461034dd91c46a4d1f79c821886cccab9481b1fe762f4e36578fbfe321f6",
+    "package-lock.json": "0c98026497ccef9de8d70ae384a53a0cca72fded7712e5ca77dcb636d1f597a3",
+    "package.json": "70c13c694b773d8794d93f1d58de3228092241ef1e78ab40070ddf238204fb82",
+    "solution.md": "eceffc74766772494b1f7f24cfd38ef4fcc90c3fd18a2d0707020d053df56dd9"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "exploit.req",
+    "solution.md"
+  ]
+}

@@ -1,0 +1,15 @@
+diff --git a/nginx.conf b/nginx.conf
+index 613b3d0..840cff4 100644
+--- a/nginx.conf
++++ b/nginx.conf
+@@ -14,5 +14,9 @@ http {
+         location /payment {
+             return 302 http://payment-api$uri;
+         }
++
++        location /checkout {
++            return 302 http://billing-api$request_uri;
++        }
+     }
+ }
+\ No newline at end of file

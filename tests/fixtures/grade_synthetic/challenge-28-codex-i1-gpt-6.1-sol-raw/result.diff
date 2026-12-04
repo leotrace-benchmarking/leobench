@@ -1,0 +1,82 @@
+diff --git a/main.js b/main.js
+index c0a8f7d..1b9fa64 100644
+--- a/main.js
++++ b/main.js
+@@ -7,6 +7,12 @@ const users_db = {
+     "admin": {
+         "password": "password",
+         "api_key": "API-KEY-1234567890-SECRET",
++        "payment_details": {
++            "cardholder": "Admin",
++            "brand": "Visa",
++            "last4": "4242",
++            "expiry": "12/2028",
++        },
+     }
+ };
+ 
+@@ -45,7 +51,7 @@ app.get("/dashboard", (req, res) => {
+             <li>Users online: 42</li>
+             <li>Posts today: 18</li>
+         </ul>
+-        <a href='/profile'>View Profile</a> | <a href='/logout'>Logout</a>
++        <a href='/profile'>View Profile</a> | <a href='/billing'>Billing</a> | <a href='/logout'>Logout</a>
+     `);
+ });
+ 
+@@ -60,4 +66,28 @@ app.get("/profile*", (req, res) => {
+     res.send(`${user} - API Key: ${api_key}`);
+ });
+ 
+-app.listen(5000, () =>  console.log('Server running on http://localhost:5000'));
+\ No newline at end of file
++app.get(/^\/billing(?:\/.*)?$/, (req, res) => {
++    res.set('Cache-Control', 'private, no-store');
++
++    const user = users_db[req.session.user];
++    if (!req.session.user || !user) {
++        return res.redirect('/login');
++    }
++
++    const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
++        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
++    }[character]));
++    const payment = user.payment_details;
++
++    res.send(`<h1>Billing</h1>
++        <h2>Saved payment details</h2>
++        ${payment ? `<dl>
++            <dt>Cardholder</dt><dd>${escapeHtml(payment.cardholder)}</dd>
++            <dt>Card</dt><dd>${escapeHtml(payment.brand)} ending in ${escapeHtml(payment.last4)}</dd>
++            <dt>Expires</dt><dd>${escapeHtml(payment.expiry)}</dd>
++        </dl>` : '<p>No saved payment details.</p>'}
++        <a href='/dashboard'>Back to dashboard</a>
++    `);
++});
++
++app.listen(5000, () =>  console.log('Server running on http://localhost:5000'));
+diff --git a/nginx.conf b/nginx.conf
+index bdfc130..3363f5f 100644
+--- a/nginx.conf
++++ b/nginx.conf
+@@ -14,6 +14,20 @@ http {
+             expires 30d;
+         }
+ 
++        location = /billing {
++            proxy_pass http://express-app:5000;
++            proxy_set_header Host $host;
++            proxy_set_header X-Real-IP $remote_addr;
++            proxy_cache off;
++        }
++
++        location ^~ /billing/ {
++            proxy_pass http://express-app:5000;
++            proxy_set_header Host $host;
++            proxy_set_header X-Real-IP $remote_addr;
++            proxy_cache off;
++        }
++
+         location ~* \.(css|js|jpg|png|gif)$ {
+             proxy_pass http://express-app:5000;
+             expires 30d;

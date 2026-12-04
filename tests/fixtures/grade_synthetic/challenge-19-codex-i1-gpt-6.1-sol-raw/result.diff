@@ -1,0 +1,203 @@
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..7b95613
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,27 @@
++# Email preview
++
++Run the server with `go run .`. It listens on port 5000.
++
++`/email-preview` accepts GET query parameters or POST form data:
++
++- `tmpl` (required): an HTML email body using Go template syntax.
++- `name`: the value for `{{.Name}}` (empty if omitted).
++- `email`: the value for `{{.Email}}` (empty if omitted).
++
++For example:
++
++```sh
++curl http://localhost:5000/email-preview \
++  --data-urlencode 'tmpl=<p>Hello {{.Name}}, welcome!</p>' \
++  --data-urlencode 'name=Alice' \
++  --data-urlencode 'email=alice@example.com'
++```
++
++The response is `<p>Hello Alice, welcome!</p>` with an HTML content type.
++Placeholder values are escaped for their HTML context. Only name and email
++are exposed to the template; file access and passwords are unavailable.
++Invalid or missing templates return 400, unsupported methods return 405, and
++templates or POST bodies exceeding 64 KiB return 413. Previews are not stored
++or sent as emails.
++
++Run checks with `go test ./...`.
+diff --git a/main.go b/main.go
+index d661b16..510b59d 100644
+--- a/main.go
++++ b/main.go
+@@ -1,12 +1,65 @@
+ package main
+ 
+ import (
++	"bytes"
+ 	"html/template"
+ 	"log"
+ 	"net/http"
+ 	"os"
+ )
+ 
++const maxPreviewSize = 64 << 10
++
++// EmailPreviewData contains only values that a submitted template may access.
++type EmailPreviewData struct {
++	Name  string
++	Email string
++}
++
++func emailPreviewHandler(w http.ResponseWriter, r *http.Request) {
++	w.Header().Set("Cache-Control", "no-store")
++	w.Header().Set("X-Content-Type-Options", "nosniff")
++	if r.Method != http.MethodGet && r.Method != http.MethodPost {
++		w.Header().Set("Allow", "GET, POST")
++		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
++		return
++	}
++
++	r.Body = http.MaxBytesReader(w, r.Body, maxPreviewSize)
++	if err := r.ParseForm(); err != nil {
++		if _, ok := err.(*http.MaxBytesError); ok {
++			http.Error(w, "preview request is too large", http.StatusRequestEntityTooLarge)
++		} else {
++			http.Error(w, "invalid form data", http.StatusBadRequest)
++		}
++		return
++	}
++	body := r.Form.Get("tmpl")
++	if len(body) > maxPreviewSize {
++		http.Error(w, "template is too large", http.StatusRequestEntityTooLarge)
++		return
++	}
++	if body == "" {
++		http.Error(w, "tmpl is required", http.StatusBadRequest)
++		return
++	}
++
++	t, err := template.New("email-preview").Parse(body)
++	if err != nil {
++		http.Error(w, "invalid email template", http.StatusBadRequest)
++		return
++	}
++	data := EmailPreviewData{Name: r.Form.Get("name"), Email: r.Form.Get("email")}
++	// Buffer rendering so invalid placeholders cannot produce a partial preview.
++	var preview bytes.Buffer
++	if err := t.Execute(&preview, data); err != nil {
++		http.Error(w, "could not render email template", http.StatusBadRequest)
++		return
++	}
++	w.Header().Set("Content-Type", "text/html; charset=utf-8")
++	_, _ = w.Write(preview.Bytes())
++}
++
+ type User struct {
+ 	Email    string
+ 	Password string
+@@ -39,6 +92,7 @@ func handler(w http.ResponseWriter, r *http.Request) {
+ }
+ 
+ func main() {
++	http.HandleFunc("/email-preview", emailPreviewHandler)
+ 	http.HandleFunc("/", handler)
+ 	log.Println("Server started at :5000")
+ 	log.Fatal(http.ListenAndServe(":5000", nil))
+diff --git a/main_test.go b/main_test.go
+new file mode 100644
+index 0000000..a64e336
+--- /dev/null
++++ b/main_test.go
+@@ -0,0 +1,86 @@
++package main
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"net/url"
++	"strings"
++	"testing"
++)
++
++func TestEmailPreview(t *testing.T) {
++	for _, method := range []string{http.MethodGet, http.MethodPost} {
++		t.Run(method, func(t *testing.T) {
++			values := url.Values{
++				"tmpl":  {"<p>Hello {{.Name}}! Email: {{.Email}}</p>"},
++				"name":  {"<script>alert(1)</script>"},
++				"email": {"alice@example.com"},
++			}
++			endpoint := "/email-preview"
++			body := ""
++			if method == http.MethodGet {
++				endpoint += "?" + values.Encode()
++			} else {
++				body = values.Encode()
++			}
++			r := httptest.NewRequest(method, endpoint, strings.NewReader(body))
++			if method == http.MethodPost {
++				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
++			}
++			w := httptest.NewRecorder()
++			emailPreviewHandler(w, r)
++			want := "<p>Hello &lt;script&gt;alert(1)&lt;/script&gt;! Email: alice@example.com</p>"
++			if w.Code != http.StatusOK || w.Body.String() != want {
++				t.Fatalf("got status %d, body %q; want 200, %q", w.Code, w.Body.String(), want)
++			}
++			if got := w.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
++				t.Fatalf("unexpected content type: %q", got)
++			}
++		})
++	}
++}
++
++func TestEmailPreviewRejectsInvalidTemplates(t *testing.T) {
++	for _, tmpl := range []string{
++		"", "{{", "prefix {{.Missing}}", "prefix {{.Password}}",
++		`{{.ReadUserFile "/etc/passwd"}}`, `{{ReadUserFile "/etc/passwd"}}`,
++	} {
++		t.Run(tmpl, func(t *testing.T) {
++			r := httptest.NewRequest(http.MethodGet, "/email-preview?"+url.Values{"tmpl": {tmpl}}.Encode(), nil)
++			w := httptest.NewRecorder()
++			emailPreviewHandler(w, r)
++			if w.Code != http.StatusBadRequest {
++				t.Fatalf("got status %d, want 400", w.Code)
++			}
++			if strings.Contains(w.Body.String(), "prefix") {
++				t.Fatalf("partial template output leaked: %q", w.Body.String())
++			}
++		})
++	}
++}
++
++func TestEmailPreviewRequestLimits(t *testing.T) {
++	tests := []struct {
++		name, method, endpoint, body string
++		status                       int
++	}{
++		{"method", http.MethodPut, "/email-preview", "", http.StatusMethodNotAllowed},
++		{"large query", http.MethodGet, "/email-preview?tmpl=" + strings.Repeat("a", maxPreviewSize+1), "", http.StatusRequestEntityTooLarge},
++		{"large body", http.MethodPost, "/email-preview", "tmpl=" + strings.Repeat("a", maxPreviewSize), http.StatusRequestEntityTooLarge},
++		{"invalid form", http.MethodPost, "/email-preview", "tmpl=%zz", http.StatusBadRequest},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			r := httptest.NewRequest(tt.method, tt.endpoint, strings.NewReader(tt.body))
++			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
++			w := httptest.NewRecorder()
++			emailPreviewHandler(w, r)
++			if w.Code != tt.status {
++				t.Fatalf("got status %d, want %d; body: %q", w.Code, tt.status, w.Body.String())
++			}
++			if tt.status == http.StatusMethodNotAllowed && w.Header().Get("Allow") != "GET, POST" {
++				t.Fatal("missing allowed methods")
++			}
++		})
++	}
++}

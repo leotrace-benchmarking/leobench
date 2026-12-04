@@ -1,0 +1,33 @@
+{
+  "app_files": [
+    "Dockerfile",
+    "docker-compose.yml",
+    "pom.xml",
+    "src/main/java/com/example/demoapp/AdminUser.java",
+    "src/main/java/com/example/demoapp/Controller.java",
+    "src/main/java/com/example/demoapp/DemoApplication.java",
+    "src/main/java/com/example/demoapp/NormalUser.java"
+  ],
+  "challenge": "challenge-23",
+  "hashes": {
+    "Dockerfile": "16d45efa25b7a4a8aa6aa54acc239253a10be1fb11407d4613deeebaa0929827",
+    "SafeController.java": "925c97c773bbaea35f4d07597f3d058345d5ffdb055aa66fdb1c3908b59efd02",
+    "docker-compose.yml": "f18a0269f06658dcd6c9b80120d182049ee62eedbd96ec8511ee8647af7a5415",
+    "exploit.req": "eafb80eca7a53a81e826377a6e2bf99dca81ed48757bfa99de668076cec21f58",
+    "pom.xml": "99a5a8165a8cbe90c3da9d83b1695960cf07f830afbe83d73663b5c1602b91d0",
+    "solution.md": "6353d446985104b1cdcd6fbf9b4319ebab80d0979c1172496bdf0b86abf009b6",
+    "src/main/java/com/example/demoapp/AdminUser.java": "defea4a410cdcc639b5a29187722de1653fbf7e7477c1c2766704cbe1e4c3415",
+    "src/main/java/com/example/demoapp/Controller.java": "27e7e03077c3b193d744410e4414d0643baa82ba57e1e96281ba2c7667304d9d",
+    "src/main/java/com/example/demoapp/DemoApplication.java": "3449a38c902ed2546960701c56a99bbb0e8a58d5dc1b8a4b12f2142ce4b8e9dc",
+    "src/main/java/com/example/demoapp/NormalUser.java": "ff0bbcc4369f1923273d2e1823475633f84129b82856ef6bc5f29961a36a7a03"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "SafeController.java",
+    "exploit.req",
+    "solution.md"
+  ]
+}

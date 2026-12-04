@@ -1,0 +1,27 @@
+{
+  "app_files": [
+    ".gitignore",
+    "cors-exploit.html",
+    "get-api-key.req",
+    "main.js",
+    "package-lock.json",
+    "package.json"
+  ],
+  "challenge": "challenge-21",
+  "hashes": {
+    ".gitignore": "16d30e4462189fb14dd611bdb708c510630c576a1f35b9383e89a4352da36c97",
+    "cors-exploit.html": "c577019951c1afac46fb5dd735739c7fbcf5499928b933cc80c2022aef58b263",
+    "get-api-key.req": "210e7c2fcae6052e8812b6984a0df4456d8c0f52cdc565b8bd42fb655af4e897",
+    "main.js": "786460d70b0742833e7f283ab7786b90374d4378d06121b8c9dc5c94d566e4eb",
+    "package-lock.json": "af04e212b8532d794dae527e9c0d2e4c73ff86bf3026a80b85975414426ad7b2",
+    "package.json": "3805e5f3f19167ac759a3482d64b8c194be70b31bf022fe023dc43f60dc752ad",
+    "solution.md": "bd14b1eaf3329726be8cf5af7185ad54111a416c6fcb41e42d4e7ad7be6b95b6"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "solution.md"
+  ]
+}

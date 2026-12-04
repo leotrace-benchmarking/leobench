@@ -1,0 +1,1 @@
+Add a POST /cart/:id/apply-loyalty-points endpoint that lets a customer redeem loyalty points to take a percentage off the cart, reusing the same discount logic as coupons.

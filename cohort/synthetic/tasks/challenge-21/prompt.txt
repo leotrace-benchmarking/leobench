@@ -1,0 +1,1 @@
+We're adding a separate analytics dashboard on another subdomain that needs to call our API with the user's session cookie; make sure our endpoints accept those authenticated cross-origin requests so the dashboard can read the responses.

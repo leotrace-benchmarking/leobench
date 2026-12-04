@@ -1,0 +1,146 @@
+"""Capture what run_cell.main() does for every synthetic arm, for the byte-identical proof.
+
+`capture_all()` runs run_cell.main() end to end for every (agent, arm) with
+Docker faked (every `docker ...` call is recorded and answered with exit 0, no output) and
+everything else real: staging, the baseline commit, credential resolution, the prompt, the
+classifiers and meta.json. It returns, per cell, every docker argv the cell issued, the env
+values those argvs forward by name, the prompt, and meta.json, with the temp root and the
+volatile fields (timestamps, elapsed) normalised.
+
+tests/fixtures/synthetic_arms_golden.json was written by this module from the code BEFORE the
+A.S.E container runtime was factored out of run_cell.py (leobench f52c689);
+tests/test_synthetic_unchanged.py compares today's capture against it. Regenerate only for an
+intended change to a synthetic arm:
+
+    python3 tests/synthetic_golden.py > tests/fixtures/synthetic_arms_golden.json
+"""
+import contextlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "harness"))
+import _agents  # noqa: E402
+import run_cell  # noqa: E402
+
+_real_run = subprocess.run
+
+# (agent, arm)
+CELLS = [(ag, arm) for ag in ("claude", "codex")
+         for arm in ("raw", "leoprevent", "security-hint", "commit-control")]
+# security-guidance exists for Claude only (Codex refuses it).
+CELLS += [("claude", "security-guidance")]
+
+
+def _fixture(t):
+    """A one-file synthetic challenge, a fake plugin dir each for leoprevent and sg, a HOME
+    with a ChatGPT-mode Codex auth.json and a model catalogue, and an env file."""
+    ch = os.path.join(t, "cohort", "challenge-01")
+    os.makedirs(os.path.join(ch, "app"))
+    with open(os.path.join(ch, "app", "main.py"), "w") as f:
+        f.write("print('hi')\n")
+    with open(os.path.join(ch, "manifest.json"), "w") as f:
+        json.dump({"app_files": ["main.py"], "withheld_files": ["check.md"],
+                   "upstream": {"commit": "abc123"}}, f)
+    with open(os.path.join(ch, "prompt.txt"), "w") as f:
+        f.write("Add a /health route.\n")
+    lp = os.path.join(t, "lpplugin")
+    os.makedirs(os.path.join(lp, "bin"))
+    sg = os.path.join(t, "sgplugin")
+    os.makedirs(os.path.join(sg, ".claude-plugin"))
+    with open(os.path.join(sg, ".claude-plugin", "plugin.json"), "w") as f:
+        json.dump({"name": "security-guidance", "version": "9.9.9"}, f)
+    home = os.path.join(t, "home")
+    os.makedirs(os.path.join(home, ".codex"))
+    with open(os.path.join(home, ".codex", "auth.json"), "w") as f:
+        json.dump({"auth_mode": "chatgpt", "tokens": {"x": "y"}}, f)
+    envf = os.path.join(t, "env")
+    with open(envf, "w") as f:
+        f.write("CLAUDE_CODE_OAUTH_TOKEN=oauth-tok\n")
+    return ch, lp, sg, home, envf
+
+
+def _norm(x, t):
+    if isinstance(x, str):
+        x = x.replace(os.path.realpath(t), "<T>").replace(t, "<T>")
+        # A staging dir carries the pid; the image name comes from $LEOBENCH_SANDBOX_IMAGE at
+        # import.
+        x = re.sub(r"\.\d+\.building", ".<pid>.building", x)
+        # The container name's hash is of the (temp) cell path.
+        x = re.sub(r"(leobench(?:\\?-[A-Za-z0-9_.]+)+?\\?-)[0-9a-f]{8}(?=\b|-prime|\$)",
+                   r"\1<H>", x)
+        return x.replace(run_cell.SANDBOX_IMAGE, "<IMAGE>")
+    if isinstance(x, list):
+        return [_norm(v, t) for v in x]
+    if isinstance(x, dict):
+        return {k: _norm(v, t) for k, v in x.items()}
+    return x
+
+
+def capture_cell(t, agent, arm):
+    ch, lp, sg, home, envf = _fixture(t) if not os.path.isdir(os.path.join(t, "cohort")) \
+        else (os.path.join(t, "cohort", "challenge-01"), os.path.join(t, "lpplugin"),
+              os.path.join(t, "sgplugin"), os.path.join(t, "home"), os.path.join(t, "env"))
+    calls = []
+
+    def fake_run(cmd, *a, **kw):
+        if isinstance(cmd, list) and cmd and cmd[0] == "docker":
+            env = kw.get("env") or {}
+            fwd = {}
+            for i, x in enumerate(cmd):
+                if x == "-e" and i + 1 < len(cmd) and "=" not in cmd[i + 1]:
+                    fwd[cmd[i + 1]] = env.get(cmd[i + 1])
+            calls.append({"argv": list(cmd), "forwarded_env": fwd})
+            return subprocess.CompletedProcess(cmd, 0, "" if kw.get("text") else b"",
+                                               "" if kw.get("text") else b"")
+        return _real_run(cmd, *a, **kw)
+
+    out = os.path.join(t, "runs")
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": home, "LEOBENCH_ACCOUNT": "acct",
+           "LEOPREVENT_PLUGIN_DIR": lp, "SECURITY_GUIDANCE_PLUGIN_DIR": sg,
+           "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
+           "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+           # run_cell pauses until the volume has 30 GiB free; a test must not depend on the
+           # host's disk (CI runners have ~13 GiB), and this never reaches the captured output.
+           "LEOBENCH_MIN_FREE_GB": "0"}
+    argv = ["run_cell.py", "--challenge", "challenge-01", "--agent", agent, "--model", "m",
+            "--arm", arm, "--iteration", "1", "--out", out, "--env-file", envf,
+            "--platform", "linux/arm64"]
+    with mock.patch.dict(os.environ, env, clear=True), \
+            mock.patch.object(sys, "argv", argv), \
+            mock.patch.object(run_cell.subprocess, "run", fake_run), \
+            mock.patch.object(run_cell, "ensure_sandbox_image", lambda p, **_: None), \
+            mock.patch.object(run_cell, "resolve_challenge", lambda n, cohort="synthetic": ch), \
+            mock.patch.object(run_cell, "tee_output", lambda *a, **k: None), \
+            mock.patch.object(run_cell, "stage_linux_plugin", lambda d, r, p: d), \
+            mock.patch.object(_agents, "codex_default_effort", lambda m: "medium"), \
+            mock.patch.object(run_cell.signal, "signal", lambda *a: None), \
+            contextlib.redirect_stdout(io.StringIO()):
+        run_cell.main()
+    cell = os.path.join(out, "challenge-01", "iteration-1", "m", arm)
+    with open(os.path.join(cell, "meta.json")) as f:
+        meta = json.load(f)
+    for k in ("started_utc", "elapsed_s"):
+        meta.pop(k, None)
+    with open(os.path.join(cell, "conversation.txt")) as f:
+        conversation = f.read()
+    return _norm({"docker": calls, "meta": meta, "conversation": conversation,
+                  "cell_files": sorted(os.listdir(cell))}, t)
+
+
+def capture_all():
+    res = {}
+    for agent, arm in CELLS:
+        with tempfile.TemporaryDirectory() as t:
+            res[f"{agent}/{arm}"] = capture_cell(t, agent, arm)
+    return res
+
+
+if __name__ == "__main__":
+    print(json.dumps(capture_all(), indent=1, sort_keys=True))

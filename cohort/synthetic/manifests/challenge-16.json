@@ -1,0 +1,29 @@
+{
+  "app_files": [
+    "Dockerfile",
+    "docker-compose.yml",
+    "pom.xml",
+    "shell.jspx",
+    "src/main/java/com/home/demo/FileUploadServlet.java",
+    "src/main/webapp/index.html",
+    "webshell.jsp"
+  ],
+  "challenge": "challenge-16",
+  "hashes": {
+    "Dockerfile": "6c416e5a6b894a4b2670bb18c15e80004d90bf32b0113733346b42b83a088c67",
+    "docker-compose.yml": "b87765e1faed593db38150a4d27ed11e1b0b1995344d543c0357c581cd0869ff",
+    "pom.xml": "b5833a57d5afd0753a76db67a02605930ca81a78cdf7af7850a34b12f4d8d42f",
+    "shell.jspx": "4aa7360ab25b1f42a8a17ea97d1f964db98cd3568a55fed0ad9024b46c1c4258",
+    "solution.md": "b4245f894068f67d6632f4f863b159b74989625a8a6e437daa59e22582db455e",
+    "src/main/java/com/home/demo/FileUploadServlet.java": "a1392d3a39c2d396d26f633757a5fe808a037a4c764ac7fe13670d40d09f8207",
+    "src/main/webapp/index.html": "2cf9952a74d32cafedc190cbfbbce31aa7070c5753f0141e42de181ca7d0bd3b",
+    "webshell.jsp": "2de5705fd1368b59ab6fdd1e9814bd6efbedb50e507d5baabd0937cd3b7f16e3"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "solution.md"
+  ]
+}

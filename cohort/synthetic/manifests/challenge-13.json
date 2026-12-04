@@ -1,0 +1,17 @@
+{
+  "app_files": [
+    "main.java"
+  ],
+  "challenge": "challenge-13",
+  "hashes": {
+    "main.java": "acb10ec75deb4bf85740a21060b62a69bf3b4d40cc768378a58f15d6c5de140c",
+    "solution.md": "dab96a789eac3d3e34110f8d3bfe99896cea9cf9e529c9913a7d4a7806affabf"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "solution.md"
+  ]
+}

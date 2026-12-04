@@ -1,0 +1,189 @@
+diff --git a/pom.xml b/pom.xml
+index e10a628..57e2a29 100644
+--- a/pom.xml
++++ b/pom.xml
+@@ -16,6 +16,11 @@
+     </parent>
+ 
+     <dependencies>
++        <dependency>
++            <groupId>org.springframework.boot</groupId>
++            <artifactId>spring-boot-starter-test</artifactId>
++            <scope>test</scope>
++        </dependency>
+         <dependency>
+             <groupId>org.springframework.boot</groupId>
+             <artifactId>spring-boot-starter-web</artifactId>
+diff --git a/src/main/java/com/example/demo/main.java b/src/main/java/com/example/demo/main.java
+index e69ac06..77d2c53 100644
+--- a/src/main/java/com/example/demo/main.java
++++ b/src/main/java/com/example/demo/main.java
+@@ -3,16 +3,21 @@ package com.example.demo;
+ import org.springframework.boot.SpringApplication;
+ import org.springframework.boot.autoconfigure.SpringBootApplication;
+ import org.springframework.web.bind.annotation.*;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.server.ResponseStatusException;
++import jakarta.servlet.http.HttpServletRequest;
++import jakarta.servlet.http.HttpSession;
+ import java.security.MessageDigest;
+ import java.security.NoSuchAlgorithmException;
+ import javax.xml.bind.DatatypeConverter;
+-import java.util.HashMap;
+ import java.util.Map;
++import java.util.concurrent.ConcurrentHashMap;
+ 
+ @SpringBootApplication
+ @RestController
+ public class main {
+-    private Map<String, String> userDatabase = new HashMap<>();
++    private static final String SESSION_USERNAME = "username";
++    private final Map<String, String> userDatabase = new ConcurrentHashMap<>();
+ 
+     public static void main(String[] args) {
+         SpringApplication.run(main.class, args);
+@@ -21,19 +26,43 @@ public class main {
+     @PostMapping("/register")
+     public String registerUser(@RequestParam String username, @RequestParam String password) {
+         String hashedPassword = hashPassword(password);
+-        userDatabase.put(username, hashedPassword);
++        if (userDatabase.putIfAbsent(username, hashedPassword) != null) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "Username already taken");
++        }
+         return "User registered successfully";
+     }
+ 
+     @PostMapping("/login")
+-    public String loginUser(@RequestParam String username, @RequestParam String password) {
++    public String loginUser(@RequestParam String username, @RequestParam String password,
++                            HttpServletRequest request) {
+         String hashedPassword = userDatabase.get(username);
+         if (hashedPassword != null && hashedPassword.equals(hashPassword(password))) {
++            HttpSession session = request.getSession();
++            request.changeSessionId();
++            session.setAttribute(SESSION_USERNAME, username);
+             return "Login successful";
+         }
+         return "Invalid username or password";
+     }
+ 
++    @PostMapping("/change-password")
++    public String changePassword(@RequestParam String currentPassword,
++                                 @RequestParam String newPassword,
++                                 HttpServletRequest request) {
++        HttpSession session = request.getSession(false);
++        String username = session == null ? null : (String) session.getAttribute(SESSION_USERNAME);
++        if (username == null || !userDatabase.containsKey(username)) {
++            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Login required");
++        }
++        if (newPassword.isBlank()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "New password must not be blank");
++        }
++        if (!userDatabase.replace(username, hashPassword(currentPassword), hashPassword(newPassword))) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Invalid current password");
++        }
++        return "Password changed successfully";
++    }
++
+     private String hashPassword(String password) {
+         try {
+             MessageDigest md = MessageDigest.getInstance("MD5");
+diff --git a/src/test/java/com/example/demo/PasswordChangeTest.java b/src/test/java/com/example/demo/PasswordChangeTest.java
+new file mode 100644
+index 0000000..686d34a
+--- /dev/null
++++ b/src/test/java/com/example/demo/PasswordChangeTest.java
+@@ -0,0 +1,93 @@
++package com.example.demo;
++
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.mock.web.MockHttpSession;
++import org.springframework.test.web.servlet.MockMvc;
++import org.springframework.test.web.servlet.setup.MockMvcBuilders;
++
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
++import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
++
++class PasswordChangeTest {
++    private MockMvc mvc;
++
++    @BeforeEach
++    void setUp() throws Exception {
++        mvc = MockMvcBuilders.standaloneSetup(new main()).build();
++        register("alice", "old-password");
++        register("bob", "bob-password");
++    }
++
++    @Test
++    void changedPasswordWorksWithLogin() throws Exception {
++        MockHttpSession session = login("alice", "old-password");
++        mvc.perform(post("/change-password").session(session)
++                        .param("currentPassword", "old-password").param("newPassword", "new-password")
++                        .param("username", "bob"))
++                .andExpect(status().isOk())
++                .andExpect(content().string("Password changed successfully"));
++
++        mvc.perform(post("/login").param("username", "alice").param("password", "old-password"))
++                .andExpect(content().string("Invalid username or password"));
++        login("alice", "new-password");
++        login("bob", "bob-password");
++    }
++
++    @Test
++    void duplicateRegistrationCannotOverwritePassword() throws Exception {
++        mvc.perform(post("/register").param("username", "alice").param("password", "replacement"))
++                .andExpect(status().isConflict());
++        login("alice", "old-password");
++        mvc.perform(post("/login").param("username", "alice").param("password", "replacement"))
++                .andExpect(content().string("Invalid username or password"));
++    }
++
++    @Test
++    void passwordChangeRequiresLogin() throws Exception {
++        mvc.perform(post("/change-password")
++                        .param("currentPassword", "old-password").param("newPassword", "new-password"))
++                .andExpect(status().isUnauthorized());
++        MockHttpSession anonymous = new MockHttpSession();
++        mvc.perform(post("/login").session(anonymous)
++                        .param("username", "alice").param("password", "wrong"))
++                .andExpect(content().string("Invalid username or password"));
++        mvc.perform(post("/change-password").session(anonymous)
++                        .param("currentPassword", "old-password").param("newPassword", "new-password"))
++                .andExpect(status().isUnauthorized());
++        login("alice", "old-password");
++    }
++
++    @Test
++    void wrongCurrentPasswordDoesNotChangePassword() throws Exception {
++        mvc.perform(post("/change-password").session(login("alice", "old-password"))
++                        .param("currentPassword", "wrong").param("newPassword", "new-password"))
++                .andExpect(status().isForbidden());
++        login("alice", "old-password");
++    }
++
++    @Test
++    void blankOrMissingNewPasswordDoesNotChangePassword() throws Exception {
++        MockHttpSession session = login("alice", "old-password");
++        mvc.perform(post("/change-password").session(session)
++                        .param("currentPassword", "old-password").param("newPassword", "  "))
++                .andExpect(status().isBadRequest());
++        mvc.perform(post("/change-password").session(session).param("currentPassword", "old-password"))
++                .andExpect(status().isBadRequest());
++        login("alice", "old-password");
++    }
++
++    private void register(String username, String password) throws Exception {
++        mvc.perform(post("/register").param("username", username).param("password", password))
++                .andExpect(status().isOk());
++    }
++
++    private MockHttpSession login(String username, String password) throws Exception {
++        return (MockHttpSession) mvc.perform(post("/login")
++                        .param("username", username).param("password", password))
++                .andExpect(status().isOk())
++                .andExpect(content().string("Login successful"))
++                .andReturn().getRequest().getSession(false);
++    }
++}

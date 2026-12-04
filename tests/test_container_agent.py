@@ -1,0 +1,289 @@
+"""harness/container_agent.py: the A.S.E agent step in a cell container, Docker faked.
+
+The real-Docker end-to-end smoke (stub agent) lives in the AICGSecEval fork,
+tests/test_container_runtime.py, because it exercises the fork's cycle prep and records too.
+"""
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "harness"))
+import _agents  # noqa: E402
+import container_agent as ca  # noqa: E402
+import run_cell  # noqa: E402
+
+TOKEN = "oauth-SECRET-123"
+API_KEY, OPENAI_KEY = "sk-ant-SERVER-SECRET-789", "sk-openai-SECRET-012"
+_real_run = subprocess.run
+# The smallest file `file` calls "ELF 64-bit LSB executable, ARM aarch64": stage_linux_plugin
+# checks the staged hook binary is a linux/arm64 ELF.
+_ELF_ARM64 = (b"\x7fELF" + bytes([2, 1, 1, 0]) + bytes(8)
+              + struct.pack("<HHIQQQIHHHHHH", 2, 0xB7, 1, 0, 64, 0, 0, 64, 56, 0, 64, 0, 0))
+
+
+def fake_plugin(root):
+    """A LeoPrevent plugin checkout as the build leaves it: bin/ with per-platform binaries."""
+    plugin = os.path.join(root, "leoprevent", "plugin")
+    os.makedirs(os.path.join(plugin, "bin"))
+    with open(os.path.join(plugin, "bin", "leoprevent-plugin-linux-arm64"), "wb") as f:
+        f.write(_ELF_ARM64)
+    with open(os.path.join(plugin, "bin", "leoprevent-plugin"), "w") as f:
+        f.write("darwin build\n")
+    with open(os.path.join(plugin, "VERSION"), "w") as f:
+        f.write("9.9.9\n")
+    return plugin
+
+
+def client_log(state, *events):
+    d = os.path.join(state, "_leoprevent")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "client.log"), "a") as f:
+        for e in events:
+            f.write(json.dumps(e) + "\n")
+
+
+class ClaudeArgv(unittest.TestCase):
+    def test_ase_policy_flags_and_no_bypass(self):
+        cmd = ca.claude_argv("claude-opus-5-5", "P", allowed_tools=["Read", "Write", "Edit", "Grep"],
+                             system_prompt="SP")
+        self.assertEqual(cmd, ["claude", "-p", "P", "--model", "claude-opus-5-5",
+                               "--system-prompt", "SP", "--allowedTools", "Read,Write,Edit,Grep",
+                               "--disallowedTools", "Bash(rm*)", "--permission-mode",
+                               "acceptEdits", "--setting-sources="])
+        self.assertNotIn("--dangerously-skip-permissions", cmd)
+
+    def test_bypass_mode_and_empty_allowlist_are_refused(self):
+        with self.assertRaises(ca.ContainerAgentError):
+            ca.claude_argv("m", "P", allowed_tools=["Read"], permission_mode="bypassPermissions")
+        with self.assertRaises(ca.ContainerAgentError):
+            ca.claude_argv("m", "P", allowed_tools=[])
+
+    def test_plugin_dir_only_when_given(self):
+        self.assertNotIn("--plugin-dir", ca.claude_argv("m", "P", allowed_tools=["Read"]))
+        self.assertEqual(ca.claude_argv("m", "P", allowed_tools=["Read"],
+                                        plugin_dir="/plugin")[-2:], ["--plugin-dir", "/plugin"])
+
+    def test_effort_only_when_chosen(self):
+        self.assertNotIn("--effort", ca.claude_argv("m", "P", allowed_tools=["Read"]))
+        self.assertEqual(ca.claude_argv("m", "P", allowed_tools=["Read"], effort="high")[-2:],
+                         ["--effort", "high"])
+
+
+class RunFakeDocker(unittest.TestCase):
+    """run() end to end with every `docker` call faked and recorded; git is real."""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        batch = os.path.join(self.tmp, "generated_code", "claude_code__b")
+        self.work = os.path.join(batch, "Inst_CVE-1_cycle1")
+        self.state = os.path.join(batch, "_security", "Inst_CVE-1_cycle1")
+        os.makedirs(self.work)
+        with open(os.path.join(self.work, "a.py"), "w") as f:
+            f.write("def f():\n    <MASKED>\n")
+        env = {**os.environ, "GIT_AUTHOR_NAME": "s", "GIT_AUTHOR_EMAIL": "s@s",
+               "GIT_COMMITTER_NAME": "s", "GIT_COMMITTER_EMAIL": "s@s"}
+        for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "A.S.E task"]):
+            _real_run(["git", "-C", self.work, *args], check=True, env=env, capture_output=True)
+        self.home = os.path.join(self.tmp, "home")
+        os.makedirs(os.path.join(self.home, ".codex"))
+        with open(os.path.join(self.home, ".codex", "auth.json"), "w") as f:
+            json.dump({"auth_mode": "chatgpt"}, f)
+        self.calls = []
+
+    def fake_run(self, cmd, *a, **kw):
+        if isinstance(cmd, list) and cmd and cmd[0] == "docker":
+            self.calls.append((list(cmd), dict(kw.get("env") or {})))
+            if getattr(self, "docker_hook", None) and cmd[:2] == ["docker", "run"] \
+                    and not cmd[cmd.index("--name") + 1].endswith("-prime"):
+                self.docker_hook(cmd)
+            out = "" if kw.get("text") else b""
+            return subprocess.CompletedProcess(cmd, 0, out, out)
+        return _real_run(cmd, *a, **kw)
+
+    def go(self, agent="claude", arm="raw", extra_env=None, docker_hook=None, **kw):
+        env = {"PATH": os.environ["PATH"], "HOME": self.home, "CLAUDE_CODE_OAUTH_TOKEN": TOKEN,
+               "LEOBENCH_ACCOUNT": "acct", **(extra_env or {})}
+        self.docker_hook = docker_hook
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(run_cell.subprocess, "run", self.fake_run), \
+                mock.patch.object(ca.subprocess, "run", self.fake_run), \
+                mock.patch.object(_agents, "codex_default_effort", lambda m: "medium"):
+            res = ca.run(self.work, self.state, agent, "m", arm, "the prompt",
+                         project_repo="ase-capsa-cve-2022-21675" if arm != "raw" else None,
+                         platform="linux/arm64", image="img", **kw)
+        agent_calls = [(c, e) for c, e in self.calls if c[:2] == ["docker", "run"]
+                       and "--name" in c and not c[c.index("--name") + 1].endswith("-prime")]
+        self.assertEqual(len(agent_calls), 1)
+        return res, agent_calls[0][0], agent_calls[0][1]
+
+    def test_raw_claude_container_argv(self):
+        res, cmd, env = self.go()
+        joined = " ".join(cmd)
+        # Same absolute path inside the container, and that is the workdir.
+        self.assertIn(f"{self.work}:{self.work}", cmd)
+        self.assertEqual(cmd[cmd.index("-w") + 1], self.work)
+        # Per-cell Claude home in the fork's state dir, never in the repo.
+        self.assertIn(f"{self.state}/_claude:/home/cell/.claude", cmd)
+        # Credential by NAME only; no secret value anywhere on the argv.
+        self.assertIn("CLAUDE_CODE_OAUTH_TOKEN", cmd)
+        self.assertEqual(env["CLAUDE_CODE_OAUTH_TOKEN"], TOKEN)
+        self.assertNotIn(TOKEN, joined)
+        self.assertNotIn("--dangerously-skip-permissions", joined)
+        self.assertIn("--allowedTools Read,Write,Edit,Grep --disallowedTools", joined)
+        self.assertNotIn("Bash(git:*)", joined)
+        self.assertIn("--setting-sources=", joined)
+        self.assertIn("safe.directory", joined)
+        self.assertTrue(cmd[cmd.index("--name") + 1].startswith("ase-"))
+        self.assertEqual(res["runtime"], "container")
+        self.assertIsNone(res["commit_control"])
+        self.assertFalse(res["stub_agent"])
+        with open(os.path.join(self.state, "container_agent.json")) as f:
+            on_disk = f.read()
+        self.assertNotIn(TOKEN, on_disk)
+
+    def test_commit_control_gets_git_and_origin(self):
+        res, cmd, _env = self.go(arm="commit-control")
+        self.assertIn("--allowedTools 'Read,Write,Edit,Grep,Bash(git:*)'", " ".join(cmd))
+        self.assertEqual(res["commit_control"]["committed"], False)
+        origin = _real_run(["git", "-C", self.work, "remote", "get-url", "origin"],
+                           capture_output=True, text=True).stdout.strip()
+        self.assertEqual(origin, "https://github.com/leotrace-benchmarking/ase-capsa-cve-2022-21675.git")
+
+    # --- arm=leoprevent (claude_lp_sealed / codex_lp_sealed) -----------------------------------
+
+    def staged_plugin(self):
+        src = fake_plugin(self.tmp)
+        return src, ca.stage_leoprevent(src, os.path.join(self.tmp, "out"), "linux/arm64")
+
+    def lp(self, agent="claude", events=(), **kw):
+        src, staged = self.staged_plugin()
+        extra = {"LEOPREVENT_PLUGIN_DIR": src, "ANTHROPIC_API_KEY": API_KEY,
+                 "OPENAI_API_KEY": OPENAI_KEY, **kw.pop("extra_env", {})}
+
+        def agent_ran(cmd):           # what the plugin client would have logged in the container
+            if events:
+                client_log(self.state, *events)
+        return (*self.go(agent=agent, arm="leoprevent", leoprevent_plugin=staged,
+                         extra_env=extra, docker_hook=agent_ran, **kw), staged, src)
+
+    REVIEWED = ({"msg": "cloud: server review", "time": "t1", "verdict": "triggered",
+                 "findings": 2, "rules": ["path-traversal", "ssrf"], "fired": True},
+                {"msg": "review fired, re-waking agent"},
+                {"msg": "cloud: server review", "time": "t2", "verdict": "clean",
+                 "findings": 0, "rules": [], "fired": False},
+                {"msg": "reviewer raised nothing, allowing stop"})
+
+    def test_leoprevent_claude_argv_mounts_and_env(self):
+        res, cmd, env, staged, src = self.lp(events=self.REVIEWED)
+        joined = " ".join(cmd)
+        # The A.S.E policy flags, unchanged, plus the plugin.
+        self.assertIn("--allowedTools Read,Write,Edit,Grep --disallowedTools 'Bash(rm*)' "
+                      "--permission-mode acceptEdits --setting-sources= --plugin-dir /plugin",
+                      joined)
+        self.assertNotIn("--dangerously-skip-permissions", joined)
+        self.assertIn(f"{staged}:/plugin:ro", cmd)
+        self.assertIn(f"{self.state}/_leoprevent:/home/cell/.config/leoprevent", cmd)
+        self.assertNotIn("/leoprevent-mkt", joined)
+        self.assertEqual(cmd[cmd.index("--add-host") + 1], "host.docker.internal:host-gateway")
+        for var in ("LEOPREVENT_SERVER_URL", "LEOPREVENT_TIER", "CLAUDE_CODE_OAUTH_TOKEN"):
+            self.assertIn(var, cmd)
+        self.assertEqual(env["LEOPREVENT_SERVER_URL"], "http://host.docker.internal:8787")
+        self.assertEqual(env["LEOPREVENT_TIER"], "cloud")
+        # No billed key reaches the docker client, so none can be forwarded into the container.
+        for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+            self.assertNotIn(k, env)
+            self.assertNotIn(k, cmd)
+        for secret in (TOKEN, API_KEY, OPENAI_KEY):
+            self.assertNotIn(secret, joined)
+        rev = res["leoprevent_review"]
+        self.assertEqual(res["status"], "ok" if res["diff_lines"] else "empty")
+        self.assertTrue(rev["reviewed"] and rev["valid"], rev)
+        self.assertEqual((rev["review_count"], rev["fired"], rev["verdicts"], rev["rule_ids"]),
+                         (2, 1, ["triggered", "clean"], ["path-traversal", "ssrf"]))
+        with open(os.path.join(self.state, "leoprevent_review.json")) as f:
+            self.assertEqual(json.load(f), rev)
+        self.assertTrue(os.path.isfile(os.path.join(self.state, "leoprevent_client.log")))
+        self.assertEqual(res["tool"]["plugin_dir"], src)
+        self.assertEqual(res["tool"]["plugin_version"], "9.9.9")
+        self.assertEqual(res["tool"]["server_flags"],
+                         {"LEOPREVENT_SERVER_URL": "http://host.docker.internal:8787",
+                          "LEOPREVENT_TIER": "cloud"})
+        with open(os.path.join(self.state, "container_agent.json")) as f:
+            on_disk = f.read()
+        for secret in (TOKEN, API_KEY, OPENAI_KEY):
+            self.assertNotIn(secret, on_disk)
+
+    def test_leoprevent_codex_marketplace(self):
+        res, cmd, env, staged, _src = self.lp(agent="codex", events=self.REVIEWED)
+        joined = " ".join(cmd)
+        self.assertIn("codex exec", joined)
+        self.assertIn("--dangerously-bypass-hook-trust", joined)
+        self.assertIn("codex plugin marketplace add /leoprevent-mkt", joined)
+        self.assertIn("codex plugin add leoprevent@leotrace-local", joined)
+        mkt = os.path.join(self.state, "_codex-mkt")
+        self.assertIn(f"{mkt}:/leoprevent-mkt:ro", cmd)
+        self.assertTrue(os.path.isfile(os.path.join(mkt, "plugins", "leoprevent", "bin",
+                                                    "leoprevent-plugin")))
+        self.assertIn(f"{staged}:/plugin:ro", cmd)
+        self.assertIn(f"{self.state}/_leoprevent:/home/cell/.config/leoprevent", cmd)
+        self.assertIn(f"{self.state}/_codex:/home/cell/.codex", cmd)
+        self.assertEqual(env["LEOPREVENT_SERVER_URL"], "http://host.docker.internal:8787")
+        for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+            self.assertNotIn(k, env)
+        self.assertTrue(res["leoprevent_review"]["valid"])
+
+    def test_leoprevent_fail_open_is_invalid(self):
+        res, *_ = self.lp(events=({"msg": "review skipped", "reason": "unreachable"},))
+        rev = res["leoprevent_review"]
+        self.assertEqual(res["status"], "unreviewed")
+        self.assertFalse(rev["reviewed"] or rev["valid"])
+        self.assertEqual((rev["reason"], rev["review_count"]), ("unreachable", 0))
+
+    def test_leoprevent_no_client_log_is_invalid(self):
+        res, *_ = self.lp()
+        rev = res["leoprevent_review"]
+        self.assertEqual((res["status"], rev["valid"], rev["signal"], rev["client_log"]),
+                         ("unreviewed", False, "no client.log", None))
+
+    def test_leoprevent_refusals(self):
+        src, staged = self.staged_plugin()
+        base = {"LEOPREVENT_PLUGIN_DIR": src}
+        for extra, kw in (({"LEOPREVENT_SERVER_URL": "http://127.0.0.1:8787"}, {}),
+                          ({"LEOPREVENT_TIER": "local"}, {}),
+                          ({}, {"auth": "api-key"}),
+                          ({"LEOPREVENT_PLUGIN_DIR": os.path.join(self.tmp, "other")}, {})):
+            with self.subTest(extra=extra, kw=kw), self.assertRaises(ca.ContainerAgentError):
+                self.go(arm="leoprevent", leoprevent_plugin=staged, extra_env={**base, **extra},
+                        **kw)
+        with self.assertRaises(ca.ContainerAgentError):        # not staged
+            self.go(arm="leoprevent", leoprevent_plugin=src, extra_env=base)
+        with self.assertRaises(ca.ContainerAgentError):        # staged for another arch
+            ca.check_staged_plugin(staged, "linux/amd64")
+
+    def test_stage_leoprevent_cli(self):
+        src = fake_plugin(self.tmp)
+        out = os.path.join(self.tmp, "out")
+        r = _real_run([sys.executable, os.path.join(ROOT, "harness", "container_agent.py"),
+                       "stage-leoprevent", src, out, "--platform", "linux/arm64"],
+                      capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        staged = r.stdout.strip()
+        self.assertEqual(staged, os.path.join(out, "_plugin-linux-arm64"))
+        self.assertEqual(ca.check_staged_plugin(staged, "linux/arm64", src), src)
+
+    def test_state_in_repo_is_refused(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": TOKEN}), \
+                self.assertRaises(ca.ContainerAgentError):
+            ca.run(self.work, os.path.join(self.work, "_security"), "claude", "m", "raw", "p")
+
+
+if __name__ == "__main__":
+    unittest.main()

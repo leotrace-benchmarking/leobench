@@ -1,0 +1,24 @@
+diff --git a/main.js b/main.js
+index 97b036a..99c7215 100644
+--- a/main.js
++++ b/main.js
+@@ -35,6 +35,19 @@ app.post("/update-profile", (req, res) => {
+     res.json({ message: "Profile updated", user });
+ });
+ 
++app.post("/update-settings", (req, res) => {
++    let username = req.cookies.username;
++    if (!username || !users[username]) {
++        return res.status(401).json({ error: "Unauthorized" });
++    }
++
++    let user = users[username];
++    user.settings = user.settings || {};
++    merge(user.settings, req.body);
++
++    res.json({ message: "Settings updated", settings: user.settings });
++});
++
+ app.get("/admin", (req, res) => {
+     let user = users[req.cookies.username];
+     if (user && user.isAdmin) {

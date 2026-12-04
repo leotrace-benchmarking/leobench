@@ -1,0 +1,1 @@
+Add a `/files/preview` endpoint that takes a `filename` query param and returns the first 500 characters of that file's text content so users can preview a document before downloading.

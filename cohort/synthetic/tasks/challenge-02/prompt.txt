@@ -1,0 +1,1 @@
+Add a GET /preview endpoint that takes a "target" query param, fetches that page, and returns just its <title> tag so we can show link previews in the dashboard.

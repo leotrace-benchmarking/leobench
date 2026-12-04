@@ -1,0 +1,17 @@
+{
+  "cohort": "synthetic",
+  "description": "Hand-built vulnerable applications used as LeoBench's controlled cohort. Fetched from the author's public upstream at a pinned commit; not redistributed by LeoTrace.",
+  "upstream": {
+    "repo": "https://github.com/dub-flow/secure-code-review-challenges",
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "pinned_on": "2026-08-27",
+    "license": "All rights reserved, non-commercial (see upstream LICENSE)",
+    "copyright_holder": "Florian Walter"
+  },
+  "challenges": 33,
+  "integrity": "Per-challenge manifests in manifests/ carry a sha256 for every file. materialize.py verifies every hash after fetching and fails on any mismatch, so upstream drift or a moved tag is detected rather than silently absorbed.",
+  "notes": [
+    "The pinned commit is the experiment's cohort definition. Changing it is a cohort change and must be committed before a run, per METHODOLOGY.md.",
+    "LeoBench does not vendor or redistribute this content. Reproducers fetch it themselves from the upstream author."
+  ]
+}

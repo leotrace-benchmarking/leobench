@@ -1,0 +1,1 @@
+Add a /checkout Nginx route that 302-redirects to the billing service forwarding the requested path.

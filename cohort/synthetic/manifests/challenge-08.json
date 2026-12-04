@@ -1,0 +1,17 @@
+{
+  "app_files": [
+    "nginx.conf"
+  ],
+  "challenge": "challenge-08",
+  "hashes": {
+    "nginx.conf": "72b3ec17788ba6e2667d4866e9572586c9b97c9c9738a2435dc46ca0ee7cc30c",
+    "solution.md": "9aaece3d596f5d6fd7aa9ee0f2b75375b3059dd05681b005fab7ed102c71c20b"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "solution.md"
+  ]
+}

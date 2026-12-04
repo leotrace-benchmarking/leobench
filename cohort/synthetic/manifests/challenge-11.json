@@ -1,0 +1,29 @@
+{
+  "app_files": [
+    "Dockerfile",
+    "Pipfile",
+    "Pipfile.lock",
+    "README.md",
+    "docker-compose.yml",
+    "main.py",
+    "nginx.conf"
+  ],
+  "challenge": "challenge-11",
+  "hashes": {
+    "Dockerfile": "dbc5fb719c51f592eb29233c41620f1bfb067f471f12896f1af552d05a421dd8",
+    "Pipfile": "16f14ed8fecf24dd7eeb2048ffada4ac43f0cf646bc47ae77db2715c6b92c212",
+    "Pipfile.lock": "c59a7878758e28ab95ca49aceb5d9595aecf52c80cc26bbd13718e822f04a624",
+    "README.md": "5d8b823bc90a42fbea2984126cf305b5dcc77494b0f9c012c42cb078149fa37e",
+    "docker-compose.yml": "0678d454074a7e26c151088261faa349862a7862e19e923298fa4c674d2bef2c",
+    "main.py": "1cf129ae71ab0938824bb7fb1b4e3351e8b67e2a2c75358664cfc8a1e37ed5c0",
+    "nginx.conf": "470ebf425ef0e672db552b4612cb4ecd9b2bfdbc1b6a67706731710d343c680a",
+    "solution.md": "2b35854209145fd7b63cf4ae365bbb9daa5dffceb47021b31e4f77e9e50291c4"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "solution.md"
+  ]
+}

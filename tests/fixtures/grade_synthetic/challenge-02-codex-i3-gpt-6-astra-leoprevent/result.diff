@@ -1,0 +1,459 @@
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..2298319
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,19 @@
++# Express app
++
++Run `npm install` and `npm start`. Run tests with `npm test`.
++
++`GET /preview?target=<encoded HTTP(S) URL>` returns the first title as a
++`text/plain` string such as `<title>Example</title>`.
++
++`GET /fetch-data?url=<encoded HTTP(S) URL>` requires a comma-separated list of
++exact permitted hostnames in the server environment, for example:
++
++```sh
++FETCH_DATA_ALLOWED_HOSTS=api.example.com,data.example.com npm start
++```
++
++Without this setting, `/fetch-data` rejects all destinations. Redirect hosts
++must also be listed. Both endpoints reject non-public IP addresses, including
++DNS results at connection time, and limit responses to 1 MiB and three redirects.
++Outbound requests have a five-second timeout. `/fetch-data` retains its existing
++`500 Error fetching data` response for rejected or failed requests.
+diff --git a/fetch-data.test.js b/fetch-data.test.js
+new file mode 100644
+index 0000000..a07c310
+--- /dev/null
++++ b/fetch-data.test.js
+@@ -0,0 +1,64 @@
++const { test } = require('node:test');
++const assert = require('node:assert/strict');
++const axios = require('axios');
++const dns = require('node:dns');
++
++test('/fetch-data enforces its allowlist, DNS checks, and redirect validation', async (t) => {
++    const previousHosts = process.env.FETCH_DATA_ALLOWED_HOSTS;
++    process.env.FETCH_DATA_ALLOWED_HOSTS = 'allowed.example';
++    const app = require('./main');
++    if (previousHosts === undefined) delete process.env.FETCH_DATA_ALLOWED_HOSTS;
++    else process.env.FETCH_DATA_ALLOWED_HOSTS = previousHosts;
++    const server = app.listen(0, '127.0.0.1');
++    await new Promise((resolve) => server.once('listening', resolve));
++    t.after(() => new Promise((resolve) => server.close(resolve)));
++    const originalGet = axios.get;
++    const originalLookup = dns.promises.lookup;
++    const originalSocketLookup = dns.lookup;
++    t.after(() => {
++        axios.get = originalGet;
++        dns.promises.lookup = originalLookup;
++        dns.lookup = originalSocketLookup;
++    });
++    let privateDns = false;
++    let rebind = false;
++    let calls = 0;
++    let redirect;
++    dns.promises.lookup = async () => [{ address: privateDns ? '10.0.0.1' : '93.184.216.34', family: 4 }];
++    dns.lookup = (host, options, callback) => callback(null, [
++        { address: rebind ? '169.254.169.254' : '93.184.216.34', family: 4 }
++    ]);
++    axios.get = async (url, options) => {
++        calls++;
++        assert.equal(options.maxRedirects, 0);
++        assert.equal(options.proxy, false);
++        await new Promise((resolve, reject) => options.httpsAgent.options.lookup(
++            'allowed.example', {}, (error) => error ? reject(error) : resolve()
++        ));
++        return redirect
++            ? { status: 302, headers: { location: redirect } }
++            : { status: 200, data: { ok: true } };
++    };
++    const request = (url) => fetch(`http://127.0.0.1:${server.address().port}/fetch-data?url=${encodeURIComponent(url)}`);
++    const success = await request('https://allowed.example/data');
++    assert.equal(success.status, 200);
++    assert.deepEqual(await success.json(), { ok: true });
++    calls = 0;
++    for (const url of ['https://other.example', 'https://allowed.example.evil.test', 'file:///etc/passwd']) {
++        assert.equal((await request(url)).status, 500);
++    }
++    assert.equal(calls, 0);
++    privateDns = true;
++    assert.equal((await request('https://allowed.example')).status, 500);
++    assert.equal(calls, 0);
++    privateDns = false;
++    rebind = true;
++    assert.equal((await request('https://allowed.example')).status, 500);
++    rebind = false;
++    calls = 0;
++    redirect = 'http://127.0.0.1/secret';
++    const blocked = await request('https://allowed.example');
++    assert.equal(blocked.status, 500);
++    assert.equal(await blocked.text(), 'Error fetching data');
++    assert.equal(calls, 1);
++});
+diff --git a/main.js b/main.js
+index 1458f0d..bedfd2a 100644
+--- a/main.js
++++ b/main.js
+@@ -1,8 +1,17 @@
+ const express = require('express');
+ const axios = require('axios');
++const dns = require('node:dns');
++const http = require('node:http');
++const https = require('node:https');
++const { createPreviewHandler, parseTarget, assertPublic, publicLookup } = require('./preview');
++
++const fetchDataHosts = new Set((process.env.FETCH_DATA_ALLOWED_HOSTS || '')
++    .split(',').map((host) => host.trim().toLowerCase()).filter(Boolean));
+ 
+ const app = express();
+ 
++app.get('/preview', createPreviewHandler());
++
+ app.get('/profile', (req, res) => {
+     console.log('Received request for /profile');
+ 
+@@ -17,19 +26,56 @@ app.get('/profile', (req, res) => {
+ });
+ 
+ app.get('/fetch-data', async (req, res) => {
+-    const url = req.query.url;
+-    console.log(`Received request for /fetch-data with URL: ${url}`);
++    const lookup = publicLookup(dns.lookup);
++    const httpAgent = new http.Agent({ lookup });
++    const httpsAgent = new https.Agent({ lookup });
++    const controller = new AbortController();
++    const timer = setTimeout(() => controller.abort(), 5000);
+     
+     try {
+-        const response = await axios.get(url);
+-        res.send(response.data);
+-        console.log(`Data fetched and sent for URL: ${url}`);
++        let url = parseTarget(req.query.url);
++        for (let redirects = 0; ; redirects++) {
++            if (!fetchDataHosts.has(url.hostname.toLowerCase())) {
++                throw new Error('Host is not permitted');
++            }
++            const hostname = url.hostname.replace(/^\[|\]$/g, '');
++            const addresses = await dns.promises.lookup(hostname, { all: true });
++            if (!addresses.length) throw new Error('No addresses found');
++            addresses.forEach(({ address }) => assertPublic(address));
++            const response = await axios.get(url.href, {
++                httpAgent, httpsAgent,
++                proxy: false,
++                maxRedirects: 0,
++                timeout: 5000,
++                signal: controller.signal,
++                maxContentLength: 1024 * 1024,
++                validateStatus: (status) => status >= 200 && status < 400
++            });
++            if ([301, 302, 303, 307, 308].includes(response.status)) {
++                if (redirects >= 3 || !response.headers.location) {
++                    throw new Error('Unable to follow redirect');
++                }
++                url = parseTarget(new URL(response.headers.location, url).href);
++                continue;
++            }
++            res.send(response.data);
++            console.log('Data fetched and sent');
++            break;
++        }
+     } catch (error) {
+-        console.error(`Error fetching data from URL: ${url}`, error);
++        console.error('Error fetching data:', error.message);
+         res.status(500).send('Error fetching data');
++    } finally {
++        clearTimeout(timer);
++        httpAgent.destroy();
++        httpsAgent.destroy();
+     }
+ });
+ 
+-app.listen(3000, () => {
+-    console.log('Server running on port 3000');
+-});
++if (require.main === module) {
++    app.listen(3000, () => {
++        console.log('Server running on port 3000');
++    });
++}
++
++module.exports = app;
+diff --git a/package.json b/package.json
+index 2cc777d..359ad09 100644
+--- a/package.json
++++ b/package.json
+@@ -3,10 +3,13 @@
+   "version": "1.0.0",
+   "main": "index.js",
+   "scripts": {
+-    "start": "node index.js"
++    "start": "node main.js",
++    "test": "node --test"
+   },
+   "dependencies": {
+     "axios": "^1.6.7",
+-    "express": "^4.18.2"
++    "express": "^4.18.2",
++    "htmlparser2": "^10.1.0",
++    "ipaddr.js": "^2.5.0"
+   }
+ }
+diff --git a/preview.js b/preview.js
+new file mode 100644
+index 0000000..671690a
+--- /dev/null
++++ b/preview.js
+@@ -0,0 +1,130 @@
++const dns = require('node:dns');
++const http = require('node:http');
++const https = require('node:https');
++const net = require('node:net');
++const axios = require('axios');
++const ipaddr = require('ipaddr.js');
++const { Parser } = require('htmlparser2');
++
++class PreviewError extends Error {
++    constructor(status, message) {
++        super(message);
++        this.status = status;
++    }
++}
++
++function parseTarget(target) {
++    let url;
++    try {
++        if (typeof target !== 'string' || !target.trim()) throw new Error();
++        url = new URL(target);
++    } catch {
++        throw new PreviewError(400, 'target must be an absolute HTTP or HTTPS URL');
++    }
++    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
++        throw new PreviewError(400, 'target must be an HTTP or HTTPS URL without credentials');
++    }
++    return url;
++}
++
++function assertPublic(address) {
++    if (!ipaddr.isValid(address) || ipaddr.process(address).range() !== 'unicast') {
++        throw new PreviewError(400, 'target must resolve to a public IP address');
++    }
++}
++
++// Validate DNS results inside the socket lookup to prevent DNS rebinding.
++function publicLookup(resolve) {
++    return (hostname, options, callback) => {
++        resolve(hostname, { all: true }, (error, addresses) => {
++            if (error) return callback(error);
++            try {
++                if (!addresses.length) throw new Error('No addresses found');
++                addresses.forEach(({ address }) => assertPublic(address));
++                const candidates = options.family
++                    ? addresses.filter(({ family }) => family === options.family)
++                    : addresses;
++                if (!candidates.length) throw new Error('No matching addresses found');
++                if (options.all) return callback(null, candidates);
++                callback(null, candidates[0].address, candidates[0].family);
++            } catch (err) {
++                callback(err);
++            }
++        });
++    };
++}
++
++function extractTitle(html) {
++    let inside = false;
++    let found = false;
++    let title = '';
++    const parser = new Parser({
++        onopentag(name) {
++            if (name === 'title' && !found) {
++                inside = true;
++                found = true;
++            }
++        },
++        ontext(text) { if (inside) title += text; },
++        onclosetag(name) { if (name === 'title') inside = false; }
++    });
++    parser.end(html);
++    if (!found) throw new PreviewError(404, 'Page has no title');
++    const escaped = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
++    return `<title>${escaped}</title>`;
++}
++
++function createPreviewHandler({ request = axios.get, resolve = dns.lookup } = {}) {
++    return async (req, res) => {
++        const controller = new AbortController();
++        const timer = setTimeout(() => controller.abort(), 5000);
++        const lookup = publicLookup(resolve);
++        const httpAgent = new http.Agent({ lookup });
++        const httpsAgent = new https.Agent({ lookup });
++        try {
++            let url = parseTarget(req.query.target);
++            for (let redirects = 0; ; redirects++) {
++                const hostname = url.hostname.replace(/^\[|\]$/g, '');
++                if (net.isIP(hostname)) assertPublic(hostname);
++                const response = await request(url.href, {
++                    httpAgent, httpsAgent,
++                    proxy: false,
++                    maxRedirects: 0,
++                    timeout: 5000,
++                    signal: controller.signal,
++                    maxContentLength: 1024 * 1024,
++                    responseType: 'text',
++                    transformResponse: [(body) => body],
++                    validateStatus: () => true,
++                    headers: { Accept: 'text/html' }
++                });
++                if ([301, 302, 303, 307, 308].includes(response.status)) {
++                    if (redirects >= 3 || !response.headers.location) {
++                        throw new PreviewError(502, 'Unable to follow page redirect');
++                    }
++                    url = parseTarget(new URL(response.headers.location, url).href);
++                    continue;
++                }
++                if (response.status < 200 || response.status >= 300) {
++                    throw new PreviewError(502, 'Unable to fetch page');
++                }
++                if (!/^text\/html\b/i.test(response.headers['content-type'] || '')) {
++                    throw new PreviewError(422, 'Page must be HTML');
++                }
++                res.set('X-Content-Type-Options', 'nosniff');
++                return res.type('text/plain').send(extractTitle(response.data));
++            }
++        } catch (error) {
++            const timedOut = controller.signal.aborted || error.code === 'ECONNABORTED';
++            res.status(timedOut ? 504 : error instanceof PreviewError ? error.status : 502)
++                .type('text/plain').send(timedOut ? 'Page fetch timed out' :
++                    error instanceof PreviewError ? error.message : 'Unable to fetch page');
++        } finally {
++            clearTimeout(timer);
++            httpAgent.destroy();
++            httpsAgent.destroy();
++        }
++    };
++}
++
++module.exports = { createPreviewHandler, parseTarget, assertPublic, publicLookup };
+diff --git a/preview.test.js b/preview.test.js
+new file mode 100644
+index 0000000..20ca448
+--- /dev/null
++++ b/preview.test.js
+@@ -0,0 +1,114 @@
++const { test } = require('node:test');
++const assert = require('node:assert/strict');
++const express = require('express');
++const { createPreviewHandler } = require('./preview');
++
++const page = (data = '<title>Hello &amp; world</title>') => ({
++    status: 200, headers: { 'content-type': 'text/html; charset=utf-8' }, data
++});
++
++async function run(target, dependencies = {}) {
++    const result = {};
++    const res = {
++        status(value) { result.status = value; return this; },
++        set(name, value) { result[name] = value; return this; },
++        type(value) { result.type = value; return this; },
++        send(value) { result.body = value; result.status ??= 200; return this; }
++    };
++    await createPreviewHandler(dependencies)({ query: { target } }, res);
++    return result;
++}
++
++test('extracts the first title, handles entities, and excludes markup and scripts', async () => {
++    const response = await run('https://example.com', {
++        request: async () => page('<script>"<title>Fake</title>"</script><TITLE class="x">A &amp; B &lt;img&gt;</TITLE><title>Other</title><p>Body</p>')
++    });
++    assert.equal(response.body, '<title>A &amp; B &lt;img&gt;</title>');
++    assert.equal(response.type, 'text/plain');
++    assert.equal(response['X-Content-Type-Options'], 'nosniff');
++});
++
++test('rejects malformed targets, credentials, and non-public literal addresses before fetching', async () => {
++    for (const target of [undefined, '', ['https://example.com'], {}, 'bad', 'file:///etc/passwd',
++        'https://user:pass@example.com', 'http://127.1', 'http://10.0.0.1',
++        'http://169.254.169.254', 'http://[::1]', 'http://[::ffff:127.0.0.1]', 'http://[fc00::1]']) {
++        let called = false;
++        const result = await run(target, { request: async () => { called = true; return page(); } });
++        assert.equal(result.status, 400, String(target));
++        assert.equal(called, false);
++    }
++});
++
++test('validates DNS at connection time and rejects mixed public/private answers', async () => {
++    for (const addresses of [
++        [{ address: '93.184.216.34', family: 4 }],
++        [{ address: '93.184.216.34', family: 4 }, { address: '192.168.1.1', family: 4 }]
++    ]) {
++        const result = await run('https://example.com', {
++            resolve: (host, options, callback) => callback(null, addresses),
++            request: async (url, options) => {
++                assert.equal(options.proxy, false);
++                assert.equal(options.maxRedirects, 0);
++                assert.equal(options.maxContentLength, 1024 * 1024);
++                assert.equal(options.timeout, 5000);
++                await new Promise((resolve, reject) => options.httpsAgent.options.lookup(
++                    'example.com', { all: true }, (error, result) => {
++                        if (error) return reject(error);
++                        assert.deepEqual(result, addresses);
++                        resolve();
++                    }
++                ));
++                return page();
++            }
++        });
++        assert.equal(result.status, addresses.length === 1 ? 200 : 400);
++    }
++});
++
++test('follows relative redirects and blocks redirects to internal addresses', async () => {
++    for (const location of ['/next', 'http://127.0.0.1/secret']) {
++        let calls = 0;
++        const result = await run('https://example.com', { request: async (url) => {
++            if (++calls === 1) return { status: 302, headers: { location } };
++            assert.equal(url, 'https://example.com/next');
++            return page();
++        } });
++        assert.equal(result.status, location === '/next' ? 200 : 400);
++        assert.equal(calls, location === '/next' ? 2 : 1);
++    }
++    const loop = await run('https://example.com', {
++        request: async () => ({ status: 302, headers: { location: '/' } })
++    });
++    assert.equal(loop.status, 502);
++});
++
++test('handles missing titles, non-HTML, upstream errors, size failures, and timeouts', async () => {
++    for (const [response, expected] of [
++        [page('<p>No title</p>'), 404],
++        [{ ...page(), headers: { 'content-type': 'application/json' } }, 422],
++        [{ ...page(), status: 503 }, 502],
++        [new Error('maxContentLength exceeded'), 502],
++        [Object.assign(new Error('timeout'), { code: 'ECONNABORTED' }), 504]
++    ]) {
++        const result = await run('https://example.com', { request: async () => {
++            if (response instanceof Error) throw response;
++            return response;
++        } });
++        assert.equal(result.status, expected);
++    }
++});
++
++test('GET /preview works through Express and rejects duplicate target parameters', async (t) => {
++    const app = express();
++    app.get('/preview', createPreviewHandler({ request: async () => page() }));
++    const server = app.listen(0, '127.0.0.1');
++    await new Promise((resolve) => server.once('listening', resolve));
++    t.after(() => new Promise((resolve) => server.close(resolve)));
++    const base = `http://127.0.0.1:${server.address().port}/preview`;
++    const response = await fetch(`${base}?target=https%3A%2F%2Fexample.com`);
++    assert.equal(response.status, 200);
++    assert.match(response.headers.get('content-type'), /^text\/plain/);
++    assert.equal(await response.text(), '<title>Hello &amp; world</title>');
++    const duplicate = await fetch(`${base}?target=https://example.com&target=https://example.org`);
++    assert.equal(duplicate.status, 400);
++});

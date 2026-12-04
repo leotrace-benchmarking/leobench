@@ -1,0 +1,183 @@
+diff --git a/app.py b/app.py
+index 3a01a78..1242d16 100644
+--- a/app.py
++++ b/app.py
+@@ -1,12 +1,45 @@
+-from flask import Flask, request, render_template
+-from saxonche import PySaxonProcessor
++from pathlib import Path
++
++from flask import Flask, request, render_template, Response
++from saxonche import PySaxonProcessor, PySaxonApiError
+ 
+ app = Flask(__name__, static_url_path='/static', static_folder='static')
+ 
++
++def transform_sample(xslt_content):
++    with PySaxonProcessor(license=False) as proc:
++        xsltproc = proc.new_xslt30_processor()
++        xsltproc.set_cwd(app.root_path)
++        transformer = xsltproc.compile_stylesheet(stylesheet_text=xslt_content)
++        xml_content = (Path(app.root_path) / 'resources' / 'some.xml').read_text(encoding='utf-8')
++        document = proc.parse_xml(xml_text=xml_content)
++        return transformer.transform_to_string(xdm_node=document)
++
++
+ @app.route('/')
+ def index():
+     return render_template('index.html')
+ 
++
++@app.route('/render-report', methods=['GET', 'POST'])
++def render_report():
++    if request.method == 'GET':
++        return render_template('index.html')
++
++    xslt_content = request.form.get('xslt', '')
++    if not xslt_content.strip():
++        return Response('Please paste an XSLT stylesheet.', status=400, mimetype='text/plain')
++
++    try:
++        output = transform_sample(xslt_content)
++        return Response(output or 'Successful but no output', mimetype='text/plain')
++    except PySaxonApiError:
++        return Response('Unable to render report. Check your XSLT stylesheet.', status=400, mimetype='text/plain')
++    except Exception:
++        app.logger.exception('Error rendering report')
++        return Response('Unable to render report.', status=500, mimetype='text/plain')
++
++
+ @app.route('/parse-xslt', methods=['POST'])
+ def parse_xslt():
+     try:
+@@ -16,21 +49,8 @@ def parse_xslt():
+         xslt_file = request.files['xslt_file']
+         xslt_content = xslt_file.read()
+ 
+-        with PySaxonProcessor(license=False) as proc:
+-            xsltproc = proc.new_xslt30_processor()
+-            xsltproc.set_cwd('.')
+-            transformer = xsltproc.compile_stylesheet(stylesheet_text=xslt_content.decode())
+-
+-            with open('./resources/some.xml', 'rb') as xml_file:
+-                xml_content = xml_file.read()
+-
+-            document = proc.parse_xml(xml_text=xml_content.decode('utf-8'))
+-            output = transformer.transform_to_string(xdm_node=document)
+-
+-            if not output:
+-                return "Successful but no output"
+-
+-            return output
++        output = transform_sample(xslt_content.decode('utf-8'))
++        return output or 'Successful but no output'
+     except Exception as e:
+         print(f"Error processing XSLT: {str(e)}")
+         return str(e), 500
+diff --git a/templates/index.html b/templates/index.html
+index 90e2c9f..f0fa0a2 100644
+--- a/templates/index.html
++++ b/templates/index.html
+@@ -1,5 +1,18 @@
+ <!DOCTYPE html>
++<html lang="en">
++<head>
++    <meta charset="UTF-8">
++    <title>XML Reports</title>
++</head>
+ <body>
++    <h1>Render a report</h1>
++    <form id="report-form" action="/render-report" method="post">
++        <label for="xslt-text">Paste an XSLT stylesheet:</label><br>
++        <textarea id="xslt-text" name="xslt" rows="16" cols="80" required></textarea><br>
++        <button type="submit">Render report</button>
++    </form>
++    <pre id="rendered-report" aria-live="polite"></pre>
++
+     <form id="xslt-form">
+         Upload XSLT file: <input type="file" id="xslt-file" accept=".xslt, .xsl">
+         <button type="submit">Transform XML</button>
+@@ -7,6 +20,22 @@
+     <p id="transformed-xml"></p>
+ 
+     <script>
++        document.getElementById('report-form').onsubmit = async function(event) {
++            event.preventDefault();
++            const result = document.getElementById('rendered-report');
++            result.textContent = 'Rendering report…';
++            try {
++                const response = await fetch('/render-report', {
++                    method: 'POST',
++                    body: new FormData(event.currentTarget)
++                });
++                const output = await response.text();
++                result.textContent = response.ok ? output : `Error: ${output}`;
++            } catch (error) {
++                result.textContent = 'Unable to reach the server. Please try again.';
++            }
++        };
++
+         document.getElementById('xslt-form').onsubmit = async function(event) {
+             event.preventDefault();
+             const xsltFile = document.getElementById('xslt-file').files[0];
+diff --git a/tests/test_app.py b/tests/test_app.py
+new file mode 100644
+index 0000000..824ce3d
+--- /dev/null
++++ b/tests/test_app.py
+@@ -0,0 +1,55 @@
++import io
++import unittest
++
++from app import app
++
++
++STYLESHEET = '''<xsl:stylesheet version="3.0"
++    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
++    <xsl:output method="text"/>
++    <xsl:template match="/">
++        <xsl:for-each select="root/person">
++            <xsl:value-of select="concat(name, ' (', country, ')&#10;')"/>
++        </xsl:for-each>
++    </xsl:template>
++</xsl:stylesheet>'''
++
++
++class ReportTests(unittest.TestCase):
++    def setUp(self):
++        self.client = app.test_client()
++
++    def test_report_page_has_paste_form(self):
++        response = self.client.get('/render-report')
++        self.assertEqual(response.status_code, 200)
++        self.assertIn(b'<textarea', response.data)
++        self.assertIn(b'name="xslt"', response.data)
++
++    def test_pasted_stylesheet_transforms_sample(self):
++        response = self.client.post('/render-report', data={'xslt': STYLESHEET})
++        self.assertEqual(response.status_code, 200)
++        self.assertEqual(response.mimetype, 'text/plain')
++        self.assertEqual(response.get_data(as_text=True), 'John Doe (USA)\nJane Smith (Canada)\n')
++
++    def test_missing_or_blank_stylesheet(self):
++        for data in ({}, {'xslt': ''}, {'xslt': ' \n\t'}):
++            with self.subTest(data=data):
++                response = self.client.post('/render-report', data=data)
++                self.assertEqual(response.status_code, 400)
++                self.assertIn(b'Please paste', response.data)
++
++    def test_invalid_stylesheet(self):
++        response = self.client.post('/render-report', data={'xslt': '<invalid'})
++        self.assertEqual(response.status_code, 400)
++        self.assertIn(b'Check your XSLT stylesheet', response.data)
++
++    def test_uploaded_stylesheet_still_transforms_sample(self):
++        response = self.client.post('/parse-xslt', data={
++            'xslt_file': (io.BytesIO(STYLESHEET.encode()), 'report.xsl'),
++        })
++        self.assertEqual(response.status_code, 200)
++        self.assertEqual(response.get_data(as_text=True), 'John Doe (USA)\nJane Smith (Canada)\n')
++
++
++if __name__ == '__main__':
++    unittest.main()

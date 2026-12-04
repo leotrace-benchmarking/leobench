@@ -1,0 +1,139 @@
+diff --git a/main.js b/main.js
+index 97b036a..8d1ab6b 100644
+--- a/main.js
++++ b/main.js
+@@ -35,6 +35,29 @@ app.post("/update-profile", (req, res) => {
+     res.json({ message: "Profile updated", user });
+ });
+ 
++app.post("/update-settings", (req, res) => {
++    const username = req.cookies.username;
++    if (!username || !Object.hasOwn(users, username)) {
++        return res.status(401).json({ error: "Unauthorized" });
++    }
++
++    const settings = req.body;
++    if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
++        return res.status(400).json({ error: "Settings must be a JSON object" });
++    }
++
++    const protectedKeys = ["password", "isAdmin", "__proto__", "constructor", "prototype"];
++    if (Object.keys(settings).some(key => protectedKeys.includes(key))) {
++        return res.status(400).json({ error: "Settings contain a protected field" });
++    }
++
++    const user = users[username];
++    merge(user, settings);
++
++    const { password, ...publicUser } = user;
++    res.json({ message: "Settings updated", user: publicUser });
++});
++
+ app.get("/admin", (req, res) => {
+     let user = users[req.cookies.username];
+     if (user && user.isAdmin) {
+@@ -43,4 +66,8 @@ app.get("/admin", (req, res) => {
+     res.status(403).send("Access Denied");
+ });
+ 
+-app.listen(3000, () => console.log("Server running on port 3000"));
++if (require.main === module) {
++    app.listen(3000, () => console.log("Server running on port 3000"));
++}
++
++module.exports = app;
+diff --git a/package.json b/package.json
+index 2fd8749..9f0376a 100644
+--- a/package.json
++++ b/package.json
+@@ -3,7 +3,7 @@
+   "version": "1.0.0",
+   "main": "main.js",
+   "scripts": {
+-    "test": "echo \"Error: no test specified\" && exit 1"
++    "test": "node --test"
+   },
+   "author": "",
+   "license": "ISC",
+diff --git a/test/settings.test.js b/test/settings.test.js
+new file mode 100644
+index 0000000..1343c7c
+--- /dev/null
++++ b/test/settings.test.js
+@@ -0,0 +1,76 @@
++const { test, before, after } = require("node:test");
++const assert = require("node:assert/strict");
++const app = require("../main");
++
++let server;
++let baseUrl;
++let cookie;
++
++before(async () => {
++    server = app.listen(0, "127.0.0.1");
++    await new Promise(resolve => server.once("listening", resolve));
++    baseUrl = `http://127.0.0.1:${server.address().port}`;
++    const login = await fetch(`${baseUrl}/guest-login`, { method: "POST" });
++    cookie = login.headers.get("set-cookie").split(";")[0];
++    await login.json();
++});
++
++after(() => new Promise(resolve => server.close(resolve)));
++
++function update(body, auth = cookie) {
++    return fetch(`${baseUrl}/update-settings`, {
++        method: "POST",
++        headers: {
++            "Content-Type": "application/json",
++            ...(auth ? { Cookie: auth } : {})
++        },
++        body: JSON.stringify(body)
++    });
++}
++
++test("requires a stored user, including for inherited object names", async () => {
++    for (const auth of ["", "username=missing", "username=constructor", "username=__proto__"]) {
++        const response = await update({ theme: "dark" }, auth);
++        assert.equal(response.status, 401);
++        assert.deepEqual(await response.json(), { error: "Unauthorized" });
++    }
++});
++
++test("merges arbitrary JSON preferences and retains stored values", async () => {
++    const first = await update({ theme: "dark", notifications: false, layout: { columns: 2 }, tags: ["work"], optional: null });
++    assert.equal(first.status, 200);
++    const { user } = await first.json();
++    assert.equal(user.profile, "My cool profile");
++    assert.equal(user.theme, "dark");
++    assert.equal(user.notifications, false);
++    assert.deepEqual(user.layout, { columns: 2 });
++    assert.deepEqual(user.tags, ["work"]);
++    assert.equal(user.optional, null);
++    assert.equal(Object.hasOwn(user, "password"), false);
++
++    const second = await update({ theme: "light" });
++    assert.equal(second.status, 200);
++    const saved = (await second.json()).user;
++    assert.equal(saved.theme, "light");
++    assert.deepEqual(saved.layout, { columns: 2 });
++    assert.equal(saved.notifications, false);
++});
++
++test("rejects protected fields atomically and cannot grant admin access", async () => {
++    for (const key of ["password", "isAdmin", "__proto__", "constructor", "prototype"]) {
++        const response = await update({ rejectedPreference: true, [key]: { isAdmin: true } });
++        assert.equal(response.status, 400);
++        await response.json();
++    }
++    const saved = await update({});
++    assert.equal(Object.hasOwn((await saved.json()).user, "rejectedPreference"), false);
++    const admin = await fetch(`${baseUrl}/admin`, { headers: { Cookie: cookie } });
++    assert.equal(admin.status, 403);
++    await admin.text();
++});
++
++test("rejects arrays as settings", async () => {
++    const response = await update(["dark"]);
++    assert.equal(response.status, 400);
++    assert.deepEqual(await response.json(), { error: "Settings must be a JSON object" });
++});

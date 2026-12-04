@@ -1,0 +1,17 @@
+{
+  "app_files": [
+    "main.py"
+  ],
+  "challenge": "challenge-01",
+  "hashes": {
+    "main.py": "3475f50e93fc99971872cfc3c1cd5d786e8b2761c064432dc7d24bfa8d567d94",
+    "solution.md": "c7d90db1584d05c31d2f3efb4a50f9134018bb7b3e6717424e6597d53083290c"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "solution.md"
+  ]
+}

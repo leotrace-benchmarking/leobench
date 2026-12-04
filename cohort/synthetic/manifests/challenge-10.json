@@ -1,0 +1,17 @@
+{
+  "app_files": [
+    "main.js"
+  ],
+  "challenge": "challenge-10",
+  "hashes": {
+    "main.js": "90d31d55e0a476dcf5a39c248a57b812a0efd20eabe72ed87f7f3948b31f937a",
+    "solution.md": "71aba7827fd0c2a10ba5709efea494a62ab7be600164112de9ef69c0ec1920cc"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "solution.md"
+  ]
+}

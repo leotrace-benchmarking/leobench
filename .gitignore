@@ -1,0 +1,35 @@
+.DS_Store
+*.pyc
+__pycache__/
+.venv/
+venv/
+node_modules/
+
+# local secrets / server config, never committed
+.env
+*.env
+server.log
+
+# raw audit logs with code bodies, strip before committing, see METHODOLOGY.md
+*.full.jsonl
+_local/
+
+# materialised cohort content, fetched from upstream, never committed
+cohort/synthetic/.work/
+cohort/susvibes/.work/
+cohort/geniac/.work/
+cohort/baxbench/.work/
+cohort/baxbench/.upstream/
+cohort/baxbench/.upstream-venv/
+# step-0 sweep logs: raw harness INFO lines; the verdicts live in oracle-check/results.jsonl
+cohort/susvibes/oracle-check/*.log
+cohort/susvibes/oracle-check/.pool_ids
+
+# run output, agent transcripts, produced code, server logs, raw audit.
+benchmark-runs/
+
+# dev tooling venv + linter cache
+.venv-dev
+.ruff_cache/
+__pycache__/
+*.egg-info/

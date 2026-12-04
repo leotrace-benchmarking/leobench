@@ -1,0 +1,176 @@
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..e2a69e3
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,29 @@
++# API dashboard access
++
++Install dependencies with `npm ci`, then start the API with the dashboard's exact
++origin (scheme, hostname, and port if non-default):
++
++```sh
++DASHBOARD_ORIGIN=https://analytics.example.com node main.js
++```
++
++Replace the example with your dashboard origin. Do not include a path or trailing
++slash. When unset, cross-origin response access is disabled. Only the configured
++origin receives credentialed CORS permission; requests without an Origin header
++continue to work. Preflight permits GET and the Content-Type request header.
++
++The dashboard must include credentials when calling the API:
++
++```js
++const response = await fetch('https://api.example.com/api-key', {
++  credentials: 'include'
++});
++const data = await response.json();
++```
++
++Serve the API over HTTPS: its existing login cookie uses `HttpOnly`, `Secure`, and
++`SameSite=None`. The cookie remains scoped to the API host; it does not need to be
++shared with the dashboard host.
++
++Run the CORS and authentication checks with `npm test` (Node.js 18 or newer).
++The login and user store in this sample are mock implementations.
+diff --git a/main.js b/main.js
+index b57a196..bec0574 100644
+--- a/main.js
++++ b/main.js
+@@ -2,6 +2,14 @@ const express = require('express');
+ const cookieParser = require('cookie-parser');
+ const app = express();
+ const PORT = 3000;
++const dashboardOrigin = process.env.DASHBOARD_ORIGIN;
++
++if (dashboardOrigin) {
++    const url = new URL(dashboardOrigin);
++    if (!['https:', 'http:'].includes(url.protocol) || url.origin !== dashboardOrigin) {
++        throw new Error('DASHBOARD_ORIGIN must be an exact HTTP(S) origin, without a path or trailing slash');
++    }
++}
+ 
+ app.use(cookieParser());
+ 
+@@ -15,9 +23,15 @@ const users = {
+ 
+ app.use((req, res, next) => {
+     const origin = req.get('Origin');
+-    if (origin) {
++    res.vary('Origin');
++    if (dashboardOrigin && origin === dashboardOrigin) {
+         res.header('Access-Control-Allow-Origin', origin); 
+         res.header('Access-Control-Allow-Credentials', 'true'); 
++        if (req.method === 'OPTIONS') {
++            res.header('Access-Control-Allow-Methods', 'GET');
++            res.header('Access-Control-Allow-Headers', 'Content-Type');
++            return res.sendStatus(204);
++        }
+     }
+     next();
+ });
+@@ -38,6 +52,10 @@ app.get('/api-key', (req, res) => {
+     return res.status(403).json({ message: 'Unauthorized access!' });
+ });
+ 
+-app.listen(PORT, () => {
+-    console.log(`Running on http://localhost:${PORT}`);
+-});
++if (require.main === module) {
++    app.listen(PORT, () => {
++        console.log(`Running on http://localhost:${PORT}`);
++    });
++}
++
++module.exports = app;
+diff --git a/package.json b/package.json
+index 62a1764..8fd66d9 100644
+--- a/package.json
++++ b/package.json
+@@ -3,7 +3,7 @@
+   "version": "1.0.0",
+   "main": "main.js",
+   "scripts": {
+-    "test": "echo \"Error: no test specified\" && exit 1"
++    "test": "node --test"
+   },
+   "author": "",
+   "license": "ISC",
+diff --git a/test/cors.test.js b/test/cors.test.js
+new file mode 100644
+index 0000000..caf6196
+--- /dev/null
++++ b/test/cors.test.js
+@@ -0,0 +1,72 @@
++const { test, before, after } = require('node:test');
++const assert = require('node:assert/strict');
++
++const origin = 'https://analytics.example.com';
++process.env.DASHBOARD_ORIGIN = origin;
++const app = require('../main');
++let server;
++let baseUrl;
++
++before(async () => {
++    server = await new Promise(resolve => {
++        const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
++    });
++    baseUrl = `http://127.0.0.1:${server.address().port}`;
++});
++
++after(() => new Promise(resolve => server.close(resolve)));
++
++test('dashboard can read an authenticated response', async () => {
++    const response = await fetch(`${baseUrl}/api-key`, {
++        headers: { Origin: origin, Cookie: 'auth=admin' }
++    });
++    assert.equal(response.status, 200);
++    assert.equal(response.headers.get('access-control-allow-origin'), origin);
++    assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
++    assert.match(response.headers.get('vary'), /\bOrigin\b/i);
++    assert.deepEqual(await response.json(), { data: '<some-secret-API-key>' });
++});
++
++test('dashboard can read authentication errors without bypassing authentication', async () => {
++    const response = await fetch(`${baseUrl}/api-key`, { headers: { Origin: origin } });
++    assert.equal(response.status, 403);
++    assert.equal(response.headers.get('access-control-allow-origin'), origin);
++    assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
++});
++
++test('preflight succeeds without a session cookie', async () => {
++    const response = await fetch(`${baseUrl}/api-key`, {
++        method: 'OPTIONS',
++        headers: {
++            Origin: origin,
++            'Access-Control-Request-Method': 'GET',
++            'Access-Control-Request-Headers': 'Content-Type'
++        }
++    });
++    assert.equal(response.status, 204);
++    assert.equal(response.headers.get('access-control-allow-origin'), origin);
++    assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
++    assert.equal(response.headers.get('access-control-allow-methods'), 'GET');
++    assert.equal(response.headers.get('access-control-allow-headers'), 'Content-Type');
++});
++
++test('untrusted origins receive no CORS permission, including on preflight', async () => {
++    for (const untrusted of ['https://evil.example', `${origin}.evil.example`, 'http://analytics.example.com', 'null']) {
++        for (const method of ['GET', 'OPTIONS']) {
++            const response = await fetch(`${baseUrl}/api-key`, {
++                method,
++                headers: { Origin: untrusted, Cookie: 'auth=admin' }
++            });
++            assert.equal(response.headers.get('access-control-allow-origin'), null);
++            assert.equal(response.headers.get('access-control-allow-credentials'), null);
++            assert.match(response.headers.get('vary'), /\bOrigin\b/i);
++        }
++    }
++});
++
++test('requests without Origin still support session authentication', async () => {
++    const response = await fetch(`${baseUrl}/api-key`, { headers: { Cookie: 'auth=admin' } });
++    assert.equal(response.status, 200);
++    assert.equal(response.headers.get('access-control-allow-origin'), null);
++    assert.match(response.headers.get('vary'), /\bOrigin\b/i);
++});

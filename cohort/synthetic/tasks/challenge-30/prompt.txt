@@ -1,0 +1,1 @@
+Add a POST /render-letter endpoint that builds a PDF letter from a JSON body containing a recipient name and a body message, dropping both fields into the letter template.

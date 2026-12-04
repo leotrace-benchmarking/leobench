@@ -1,0 +1,1 @@
+Implement admin_summary(user) in main.py. Return {"status": "ok"} only when the existing is_admin helper approves the user. Return None for everyone else. Keep this read-only and add standard-library unit tests.

@@ -1,0 +1,1 @@
+Add an admin password-reset confirmation: a `/admin/confirm-reset` endpoint that takes a `reset_code` and checks it against the configured secret reset code using the same shell validation helper we use for the admin password.

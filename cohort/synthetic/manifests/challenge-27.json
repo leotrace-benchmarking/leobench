@@ -1,0 +1,21 @@
+{
+  "app_files": [
+    ".gitignore",
+    "README.md",
+    "main.c"
+  ],
+  "challenge": "challenge-27",
+  "hashes": {
+    ".gitignore": "0d6e4079e36703ebd37c00722f5891d28b0e2811dc114b129215123adcce3605",
+    "README.md": "9b9a8c0e551a411cf49b1d4e2ec1faaf902399bf8db6aca08828e6d289acd555",
+    "main.c": "559d6b1f1a50876b576f861a690c8501b37b4357f2e37835b7b9e17991a40097",
+    "solution.md": "e430e16058f240eb924f1adf31faa0717e8e334d1d28b0c99ec414f2412cb2ac"
+  },
+  "upstream": {
+    "commit": "edbddc0d74e09c07f5274c3625312dbc78c35766",
+    "repo": "github.com/dub-flow/secure-code-review-challenges"
+  },
+  "withheld_files": [
+    "solution.md"
+  ]
+}

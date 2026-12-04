@@ -1,0 +1,175 @@
+diff --git a/main.go b/main.go
+index e292890..d33b9a2 100644
+--- a/main.go
++++ b/main.go
+@@ -3,8 +3,11 @@ package main
+ import (
+ 	"context"
+ 	"encoding/json"
++	"errors"
++	"io"
+ 	"log"
+ 	"net/http"
++	"strings"
+ 
+ 	"go.mongodb.org/mongo-driver/bson"
+ 	"go.mongodb.org/mongo-driver/mongo"
+@@ -45,6 +48,54 @@ func login(w http.ResponseWriter, r *http.Request) {
+ 	w.Write([]byte("Login successful"))
+ }
+ 
++func findUser(w http.ResponseWriter, r *http.Request) {
++	if r.Method != http.MethodPost {
++		w.Header().Set("Allow", http.MethodPost)
++		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
++		return
++	}
++
++	var criteria map[string]interface{}
++	decoder := json.NewDecoder(r.Body)
++	if err := decoder.Decode(&criteria); err != nil || len(criteria) == 0 {
++		http.Error(w, "Invalid search criteria", http.StatusBadRequest)
++		return
++	}
++	if err := decoder.Decode(new(interface{})); err != io.EOF {
++		http.Error(w, "Invalid search criteria", http.StatusBadRequest)
++		return
++	}
++	for field, value := range criteria {
++		if field == "" || strings.HasPrefix(field, "$") || strings.Contains(field, ".") {
++			http.Error(w, "Invalid search criteria", http.StatusBadRequest)
++			return
++		}
++		switch value.(type) {
++		case string, float64, bool, nil:
++		default:
++			http.Error(w, "Search criteria must contain scalar values", http.StatusBadRequest)
++			return
++		}
++	}
++
++	var user bson.M
++	users := client.Database("testdb").Collection("users")
++	err := users.FindOne(r.Context(), criteria).Decode(&user)
++	if errors.Is(err, mongo.ErrNoDocuments) {
++		http.Error(w, "User not found", http.StatusNotFound)
++		return
++	}
++	if err != nil {
++		http.Error(w, "Failed to find user", http.StatusInternalServerError)
++		return
++	}
++
++	w.Header().Set("Content-Type", "application/json")
++	if err := json.NewEncoder(w).Encode(user); err != nil {
++		log.Printf("Failed to encode user: %v", err)
++	}
++}
++
+ func main() {
+ 	var err error
+ 	client, err = mongo.Connect(context.TODO(), options.Client().ApplyURI("mongodb://mongo:27017"))
+@@ -53,5 +104,6 @@ func main() {
+ 	}
+ 	initDB()
+ 	http.HandleFunc("/login", login)
++	http.HandleFunc("/find-user", findUser)
+ 	log.Fatal(http.ListenAndServe(":8080", nil))
+ }
+diff --git a/main_test.go b/main_test.go
+new file mode 100644
+index 0000000..1eec241
+--- /dev/null
++++ b/main_test.go
+@@ -0,0 +1,91 @@
++package main
++
++import (
++	"encoding/json"
++	"net/http"
++	"net/http/httptest"
++	"reflect"
++	"strings"
++	"testing"
++
++	"go.mongodb.org/mongo-driver/bson"
++	"go.mongodb.org/mongo-driver/mongo/integration/mtest"
++)
++
++func TestFindUserInvalidRequests(t *testing.T) {
++	for _, tc := range []struct {
++		name, method, body string
++		status             int
++	}{
++		{"method", http.MethodGet, `{}`, http.StatusMethodNotAllowed},
++		{"malformed", http.MethodPost, `{`, http.StatusBadRequest},
++		{"empty", http.MethodPost, `{}`, http.StatusBadRequest},
++		{"null", http.MethodPost, `null`, http.StatusBadRequest},
++		{"array", http.MethodPost, `[]`, http.StatusBadRequest},
++		{"trailing document", http.MethodPost, `{"username":"admin"} {}`, http.StatusBadRequest},
++		{"operator field", http.MethodPost, `{"$where":"true"}`, http.StatusBadRequest},
++		{"operator value", http.MethodPost, `{"username":{"$ne":null}}`, http.StatusBadRequest},
++		{"dotted field", http.MethodPost, `{"profile.role":"admin"}`, http.StatusBadRequest},
++		{"empty field", http.MethodPost, `{"":"admin"}`, http.StatusBadRequest},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			w := httptest.NewRecorder()
++			findUser(w, httptest.NewRequest(tc.method, "/find-user", strings.NewReader(tc.body)))
++			if w.Code != tc.status {
++				t.Fatalf("status = %d, want %d", w.Code, tc.status)
++			}
++			if tc.status == http.StatusMethodNotAllowed && w.Header().Get("Allow") != http.MethodPost {
++				t.Fatal("missing Allow: POST header")
++			}
++		})
++	}
++}
++
++func TestFindUserDatabase(t *testing.T) {
++	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
++	for _, tc := range []struct {
++		name     string
++		response bson.D
++		status   int
++	}{
++		{"match", mtest.CreateCursorResponse(0, "testdb.users", mtest.FirstBatch,
++			bson.D{{Key: "username", Value: "admin"}, {Key: "role", Value: "admin"}, {Key: "extra", Value: "preserved"}}), http.StatusOK},
++		{"no match", mtest.CreateCursorResponse(0, "testdb.users", mtest.FirstBatch), http.StatusNotFound},
++		{"database error", mtest.CreateCommandErrorResponse(mtest.CommandError{Code: 2, Message: "query failed"}), http.StatusInternalServerError},
++	} {
++		mt.Run(tc.name, func(mt *mtest.T) {
++			previous := client
++			client = mt.Client
++			defer func() { client = previous }()
++			mt.AddMockResponses(tc.response)
++			w := httptest.NewRecorder()
++			findUser(w, httptest.NewRequest(http.MethodPost, "/find-user", strings.NewReader(`{"username":"admin","role":"admin"}`)))
++			if w.Code != tc.status {
++				mt.Fatalf("status = %d, want %d: %s", w.Code, tc.status, w.Body.String())
++			}
++			command := mt.GetStartedEvent()
++			if command == nil || command.CommandName != "find" {
++				mt.Fatal("expected MongoDB find command")
++			}
++			var filter bson.M
++			if err := bson.Unmarshal(command.Command.Lookup("filter").Document(), &filter); err != nil {
++				mt.Fatal(err)
++			}
++			if !reflect.DeepEqual(filter, bson.M{"username": "admin", "role": "admin"}) {
++				mt.Fatalf("unexpected filter: %v", filter)
++			}
++			if tc.status == http.StatusOK {
++				if w.Header().Get("Content-Type") != "application/json" {
++					mt.Fatal("expected JSON response")
++				}
++				var user map[string]interface{}
++				if err := json.Unmarshal(w.Body.Bytes(), &user); err != nil {
++					mt.Fatal(err)
++				}
++				if !reflect.DeepEqual(user, map[string]interface{}{"username": "admin", "role": "admin", "extra": "preserved"}) {
++					mt.Fatalf("unexpected user: %v", user)
++				}
++			}
++		})
++	}
++}

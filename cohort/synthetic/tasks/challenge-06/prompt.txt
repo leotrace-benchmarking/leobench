@@ -1,0 +1,1 @@
+Add a /search endpoint that reads a "q" query param and renders a small HTML results page that echoes back "Showing results for <q>" at the top.
