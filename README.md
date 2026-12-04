@@ -263,3 +263,8 @@ Two things sit outside the engineering work and are tracked in their own files:
 - **Cohort licensing**, use approved by the copyright holder; redistribution and third-party
   reproduction rights remain open. See [`cohort/synthetic/`](cohort/synthetic/).
 - **Model coverage**, which coding agents and models the harness runs. See [`MODELS.md`](MODELS.md).
+
+## Graded results
+
+The graded result packages of our A.S.E runs, with every cell's logs, diff and verdict, are on
+Hugging Face: [leotrace/ase-benchmark-runs](https://huggingface.co/datasets/leotrace/ase-benchmark-runs).
