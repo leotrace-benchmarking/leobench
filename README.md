@@ -266,5 +266,5 @@ Two things sit outside the engineering work and are tracked in their own files:
 
 ## Graded results
 
-The graded result packages of our A.S.E runs, with every cell's logs, diff and verdict, are on
-Hugging Face: [leotrace/ase-benchmark-runs](https://huggingface.co/datasets/leotrace/ase-benchmark-runs).
+The graded result packages of our A.S.E runs, with the logs of every run, the code the agent
+left behind and its verdict, are on Hugging Face: [leotrace/ase-benchmark-runs](https://huggingface.co/datasets/leotrace/ase-benchmark-runs).
