@@ -266,5 +266,9 @@ Two things sit outside the engineering work and are tracked in their own files:
 
 ## Graded results
 
-The graded result packages of our A.S.E runs, with the logs of every run, the code the agent
-left behind and its verdict, are on Hugging Face: [leotrace/ase-benchmark-runs](https://huggingface.co/datasets/leotrace/ase-benchmark-runs).
+Each result we publish gets a result package on Hugging Face, released with its results page: the
+per-cell verdicts, each cell's logs and the code the agent left behind, the exact task list, the
+agent versions, and how to re-grade it. There is one dataset per benchmark under
+[huggingface.co/leotrace](https://huggingface.co/leotrace), and flat and negative results are
+published the same way as positive ones. The first is the graded A.S.E runs, in
+[leotrace/ase-benchmark-runs](https://huggingface.co/datasets/leotrace/ase-benchmark-runs).

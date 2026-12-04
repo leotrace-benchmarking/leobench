@@ -353,3 +353,21 @@ Grading is a separate, deliberate step, per `METHODOLOGY.md`. When asked to grad
 - If arms differ on a cell, check whether the mechanism explains it before attributing it to
   LeoPrevent: the audit log shows whether it actually fired and whether the agent acted on it.
 - Report cells that produced an empty diff or failed. Do not quietly drop them.
+
+## Publishing a result
+
+Every published result gets a result package on Hugging Face, released the same day as its results
+page and linked from it. The page tells the story; the package is the evidence anyone can check.
+
+- **One dataset per benchmark** under the `leotrace` organization (`leotrace/<benchmark>-benchmark-runs`,
+  for example `leotrace/ase-benchmark-runs`), with each run added as a folder and a row in the
+  dataset README's table of runs.
+- **A package holds:** the per-cell verdicts as a CSV, each cell's logs and the code the agent left
+  behind, the exact task list, the agent and tool versions, and a README that says how to re-grade it.
+- **Strip before upload:** LeoPrevent's internal review details (anything beyond the findings the
+  agent was shown), licence keys and tokens, account and user ids, and operator paths.
+- **Cite only public commits:** a commit on a branch or tag of this repository or a public fork.
+  Never a commit that is reachable only by its SHA.
+- **Upload privately first.** Scan the upload for keys and tokens, re-download it and check every
+  file against the dataset's `SHA256SUMS`, then make it public.
+- **Flat and negative results are published the same way** as positive ones.
