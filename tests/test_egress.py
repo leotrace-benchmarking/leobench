@@ -312,6 +312,9 @@ class Attempts(unittest.TestCase):
         # Sol round 6: a separator inside a quoted argument does not start a command.
         self.assertFalse(m('echo "done; npm install x"', ["registry.npmjs.org"]))
         self.assertTrue(m("echo 'a' && npm i x", ["registry.npmjs.org"]))
+        # Sol round 7: a quoted separator on its own is a word too.
+        self.assertFalse(m('printf %s ";" npm', ["registry.npmjs.org"]))
+        self.assertFalse(m("find . -exec echo {} ';' npm", ["registry.npmjs.org"]))
 
     def test_an_incomplete_record_is_unverified_even_for_a_clean_transcript(self):
         r = self.cell(["ls"], {"mode": "allowlist"}, egress=[])
@@ -594,6 +597,11 @@ class GradeBinding(unittest.TestCase):
         os.chmod(locks, 0o555)
         self.addCleanup(os.chmod, locks, 0o755)
         self.assertIsNone(_audit.cell_snapshot(cell))
+        os.chmod(cell, 0o555)                         # not writable is no proof of frozen
+        self.addCleanup(os.chmod, cell, 0o755)
+        self.assertIsNone(_audit.cell_snapshot(cell))
+        Path(d, _audit.ARCHIVED_MARKER).write_text("")  # a frozen copy is read
+        self.assertEqual(_audit.cell_snapshot(cell)[0]["started_utc"], "T1")
 
     def test_ase_reports_bind_to_the_attempt_and_the_batch(self):
         # Sol round 6: cycle numbers survive an invalid cycle; another model's cycle is not
@@ -636,6 +644,8 @@ class GradeBinding(unittest.TestCase):
         w = _attempts.window(led["T_cycle1"])
         self.assertTrue(report_ase_html._in_some_window({"_timestamp": 950.0}, [w]))
         self.assertFalse(report_ase_html._in_some_window({"_timestamp": 500.0}, [w]))
+        # Sol round 7: 30 s before the attempt began is the attempt before it.
+        self.assertFalse(report_ase_html._in_some_window({"_timestamp": 870.0}, [w]))
         self.assertTrue(report_ase_html._in_some_window({"_timestamp": 1.0}, [None]))
         before = _attempts.fingerprint([b])
         led["T_cycle2"]["attempt"] = "E"

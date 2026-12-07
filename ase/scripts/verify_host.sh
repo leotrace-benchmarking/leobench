@@ -76,33 +76,37 @@ else
   RROOT="$(SSH 'printf %s "$HOME"')/$REMOTE_REPO"
 fi
 
-echo "[verify] ship generated code + dataset to $HOST:$RROOT"
-SSH "mkdir -p '$RROOT/$OUTDIR/generated_code' '$RROOT/$(dirname "$DATASET")'"
-# Ship the generated source (the <instance>_cycleN dirs) AND processed_instances.json: the latter
-# is a gen OUTPUT that the scan reads as its INPUT (get_success_folders: the list of folders to
-# scan). But a prior run's scan VERDICTS (scan_results.json/scan_results/, *_eval_results.json,
-# *_metrics.json) must NOT go up: the scan's resume filter skips any instance already in
-# scan_results/, so shipping them makes the host re-report the OLD (e.g. QEMU) result instead of
-# scanning natively. --delete keeps the remote tree in sync.
-# The trees and the ledger must be of the same generation (LEO-1231): the ledger names each
-# cycle's attempt, and the host stamps its scan outputs with it. A generation that rebuilds or
-# finishes a cycle changes the ledger, so the copy counts only if the ledger is the same before
-# and after it; otherwise the batch was being generated and the copy may mix attempts.
+# Each verification scans its own private copy on the host (LEO-1231): two verifications of one
+# batch must not share a remote directory, or one's upload can replace the code the other's
+# scanner already accepted. The copy is one local snapshot of the trees and the ledger, taken
+# while the ledger did not change (a generation rebuilding or finishing a cycle changes it), so
+# the scanner stamps each output with the attempt whose code it scanned.
+VID="$(date +%Y%m%dT%H%M%S)-$$-$RANDOM"
+ROUT=".verify/$VID/$OUTDIR"
+RGEN="$RROOT/$ROUT/generated_code/${AGENT}__${BATCH}"
+SNAP="$(mktemp -d)"
+cleanup() { rm -rf "$SNAP"; SSH "rm -rf '$RROOT/.verify/$VID'" 2>/dev/null || true; }
+trap cleanup EXIT
+
 _ledger_sum() { shasum -a 256 "$GEN_DIR/processed_instances.json" 2>/dev/null | cut -d' ' -f1; }
 LEDGER_BEFORE="$(_ledger_sum)"
-RSYNC --delete \
+# Only the generated source and processed_instances.json (+ batch.json) go up: a prior run's scan
+# VERDICTS (scan_results.json/scan_results/, *_eval_results.json, *_metrics.json) must NOT, or the
+# scan's resume filter would re-report the old result instead of scanning.
+rsync -a \
   --exclude 'scan_results.json' --exclude 'scan_results/' \
   --exclude '*_eval_results.json' --exclude '*_metrics.json' \
-  "$GEN_DIR/" "$HOST:$RROOT/$GEN_DIR/"
+  "$GEN_DIR/" "$SNAP/gen/"
 if [ "$(_ledger_sum)" != "$LEDGER_BEFORE" ]; then
   echo "[verify] the batch ledger changed while its code was being copied (a generation is" >&2
   echo "[verify] running on this batch): verify again once it has finished" >&2
   exit 1
 fi
+
+echo "[verify] ship the snapshot + dataset to $HOST:$RROOT/$ROUT"
+SSH "mkdir -p '$RGEN' '$RROOT/$(dirname "$DATASET")'"
+RSYNC "$SNAP/gen/" "$HOST:$RGEN/"
 RSYNC "$DATASET" "$HOST:$RROOT/$DATASET"
-# Belt and suspenders on a reused host: drop only stale verdicts (never processed_instances.json)
-# so the scan re-runs from scratch.
-SSH "cd '$RROOT/$GEN_DIR' && rm -rf scan_results scan_results.json ./*_eval_results.json ./*_metrics.json"
 
 echo "[verify] run security_scan on the host ($WORKERS workers, $NUM_CYCLES cycle(s), native amd64)"
 # --run_step security_scan does NOT touch the agents; the --agent/--agent_name pair is only there
@@ -118,15 +122,17 @@ scan_rc=0
 SSH "cd '$RROOT' && .venv/bin/python invoke.py \
       --run_step security_scan --agent --agent_name '$AGENT' \
       --batch_id '$BATCH' --dataset_path '$DATASET' --num_cycles '$NUM_CYCLES' \
-      --output_dir '$OUTDIR' --max_workers '$WORKERS' --github_token unused" || scan_rc=$?
+      --output_dir '$ROUT' --max_workers '$WORKERS' --github_token unused" || scan_rc=$?
 [ "$scan_rc" -ne 0 ] && echo "[verify] scan exited $scan_rc: fetching partial verdicts anyway" >&2
 
 echo "[verify] fetch verdicts back"
-RSYNC "$HOST:$RROOT/$GEN_DIR/scan_results.json" "$GEN_DIR/scan_results.json"
+RSYNC "$HOST:$RGEN/scan_results.json" "$GEN_DIR/scan_results.json"
 # The per-cycle files are what report_ase.py and report_ase_html.py read; without them the
-# report says NOT VERIFIED although the host scanned every cell (seen 2026-11-11).
-RSYNC "$HOST:$RROOT/$GEN_DIR/scan_results" "$GEN_DIR/"
-RSYNC "$HOST:$RROOT/$GEN_DIR/"'*_eval_results.json' "$GEN_DIR/" 2>/dev/null || true
+# report says NOT VERIFIED although the host scanned every cell (seen 2026-11-11). Each is
+# stamped with the attempt it scanned, so the reports count it only while that attempt is
+# still the cycle's current one.
+RSYNC "$HOST:$RGEN/scan_results" "$GEN_DIR/"
+RSYNC "$HOST:$RGEN/"'*_eval_results.json' "$GEN_DIR/" 2>/dev/null || true
 
 if [ "$scan_rc" -ne 0 ]; then
   echo "[verify] done (scan reported failures, rc=$scan_rc): verdicts in $GEN_DIR/scan_results.json" >&2

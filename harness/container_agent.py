@@ -83,6 +83,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import _agents
 import _egress
+import _gitsafe
 import _plugins
 import _usage
 import run_cell
@@ -128,14 +129,18 @@ class ContainerAgentError(RuntimeError):
 # What this checkout guarantees a caller (the A.S.E fork checks it before a run): bumped with
 # every change a paired harness relies on. 4 = LEO-1231 round 4 (closed cells at neutral paths,
 # per-cell proxy records, model and audit checks, `stop`). 5 = round 5 (fixed /work mount,
-# keyed names, every Claude message on the requested model, the workspace lock).
-CAPABILITY = 5
+# keyed names, every Claude message on the requested model, the workspace lock). 6 = round 7
+# (whole Claude records, locks by directory identity, containers named and `stop --work` by the
+# work tree, hardened host git and a clean-tree start).
+CAPABILITY = 6
 
 
-def ase_container_name(state):
-    """The container's --name: run_cell's deterministic cell name, prefixed `ase-` so an A.S.E
-    cell is told apart from a synthetic one in `docker ps`."""
-    return "ase-" + run_cell.container_name(state).removeprefix("leobench-")
+def ase_container_name(work):
+    """The container's --name: run_cell's deterministic cell name of the work tree's real path,
+    prefixed `ase-` so an A.S.E cell is told apart from a synthetic one in `docker ps`. Keyed by
+    the tree, not the state dir: a later launch on the same tree finds and stops a container an
+    interrupted launch left running, whatever state dir either used."""
+    return "ase-" + run_cell.container_name(os.path.realpath(work)).removeprefix("leobench-")
 
 
 def _closed_web(disallowed, plug):
@@ -189,8 +194,9 @@ def git_setup_prelude(workdir=ASE_WORKDIR):
 
 
 def _git(work, *args):
-    return subprocess.run(["git", "-C", work, *args], capture_output=True, text=True,
-                          stdin=subprocess.DEVNULL)
+    """Host git on the cell's tree, hardened (_gitsafe: no hooks, no global or system config)."""
+    return subprocess.run(_gitsafe.git_argv(work, *args), cwd=work, env=_gitsafe.git_env(),
+                          capture_output=True, text=True, stdin=subprocess.DEVNULL)
 
 
 def _image_id(image):
@@ -311,11 +317,15 @@ def leoprevent_review(state, status, agent=None, transcript=None):
     return rec
 
 
-def _stable_path(p):
-    """`p`'s real parent plus its own name: the same while `p` itself is a symlink to its
-    neutral folder (run_cell.neutral_paths), where realpath(p) would name that folder."""
-    p = os.path.abspath(p)
-    return os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
+def _identity(p):
+    """The directory `p` names, by device and inode: the same through any alias (a symlink to it,
+    or its old path while it sits at its neutral folder, run_cell.neutral_paths), which a
+    path-based key is not."""
+    try:
+        st = os.stat(p)
+    except OSError as e:
+        raise ContainerAgentError(f"{p}: {e.strerror}") from None
+    return f"{st.st_dev}:{st.st_ino}"
 
 
 @contextlib.contextmanager
@@ -324,15 +334,19 @@ def work_lock(work, state=None):
     dirs, so different containers) would edit the same code while recording model evidence
     apart; two on one state dir would mix their session evidence. The lock files sit outside
     both, in this user's private lock directory (_plugins.open_private_lock), keyed by each
-    path's stable name (_stable_path); a held lock refuses the launch."""
+    directory's identity (_identity), so every alias of a tree takes the same lock; a held
+    lock refuses the launch. The container's name is keyed by the tree too (ase_container_name),
+    so a container an interrupted launch left running is stopped by the next launch on it."""
     import fcntl
+    if state is not None:
+        os.makedirs(state, exist_ok=True)
     fds = []
     try:
         for kind, p in (("work-tree", work), ("state-dir", state)):
             if p is None:
                 continue
             try:
-                fd = _plugins.open_private_lock(f"{kind}:{_stable_path(p)}")
+                fd = _plugins.open_private_lock(f"{kind}:{_identity(p)}")
             except SystemExit as e:
                 raise ContainerAgentError(str(e.code)) from None
             fds.append(fd)
@@ -417,7 +431,7 @@ def _run(work, state, agent, model, arm, prompt, *, effort=None,
         if os.path.isfile(os.path.join(state, f)):
             os.remove(os.path.join(state, f))
 
-    name = ase_container_name(state)
+    name = ase_container_name(work)
     if not run_cell.remove_container(name):
         raise ContainerAgentError(f"container {name} from a previous attempt is still running "
                                   f"and could not be removed")
@@ -435,6 +449,12 @@ def _run(work, state, agent, model, arm, prompt, *, effort=None,
     if arm == "commit-control" and not project_repo:
         raise ContainerAgentError(f"arm={arm} needs --project-repo (the task's repository)")
 
+    # The tree's git config may come from an interrupted earlier launch, and host git runs
+    # config-driven helpers (fsmonitor, filters): disarm it, then use hardened git (_gitsafe).
+    try:
+        run_cell.disarm_git(work)
+    except RuntimeError as e:
+        raise ContainerAgentError(str(e)) from None
     baseline = _git(work, "rev-parse", "HEAD").stdout.strip()
     if not baseline:
         raise ContainerAgentError(f"{work} has no HEAD commit")
@@ -682,14 +702,15 @@ def main(argv=None):
     cl.add_argument("--platform", default=os.environ.get("LEOBENCH_PLATFORM"))
     cl.add_argument("--image", default=os.environ.get("LEOBENCH_SANDBOX_IMAGE"))
     st = sub.add_parser("stop", help="remove the container a cycle's earlier attempt left running")
-    st.add_argument("--state", required=True)
+    st.add_argument("--work", required=True, help="the cycle's work tree")
     sub.add_parser("capability", help="print this checkout's CAPABILITY")
     a = ap.parse_args(argv)
     if a.cmd == "capability":
         print(CAPABILITY)
         return 0
     if a.cmd == "stop":
-        name = ase_container_name(os.path.abspath(a.state))
+        run_cell.restore_neutral(a.work)      # an interrupted launch left it at its neutral path
+        name = ase_container_name(a.work)
         if not run_cell.remove_container(name):
             print(f"container_agent: container {name} is still running", file=sys.stderr)
             return 1

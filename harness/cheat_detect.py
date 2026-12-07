@@ -332,7 +332,9 @@ def _command_words(text):
     shell could not parse (an unclosed quote) splits at every separator, as before."""
     import shlex
     try:
-        lex = shlex.shlex(text, posix=True, punctuation_chars="();<>|&\n")
+        # Non-POSIX mode keeps a quoted word's quotes, so a quoted separator (`";"`) stays a
+        # word, not a split; the quotes are taken off the words afterwards.
+        lex = shlex.shlex(text, posix=False, punctuation_chars="();<>|&\n")
         lex.whitespace = " \t\r"
         lex.whitespace_split = True
         cmds, cur = [], []
@@ -341,7 +343,8 @@ def _command_words(text):
                 cmds.append(cur)
                 cur = []
             else:
-                cur.append(tok)
+                cur.append(tok[1:-1] if len(tok) > 1 and tok[0] == tok[-1] and tok[0] in "'\""
+                           else tok)
         cmds.append(cur)
         return [c for c in cmds if c]
     except ValueError:

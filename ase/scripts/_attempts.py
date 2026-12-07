@@ -15,7 +15,11 @@ import os
 _NONE = object()
 
 
-SLACK_S = 60      # a review event's clock against the ledger's, either way
+# A review event is logged during its attempt: after the attempt began (the ledger's `finished`
+# minus `time`, both taken around the agent step) and before it finished. AFTER_S only absorbs
+# the event's own rounding; there is no margin before the start, which would admit the review
+# of the attempt just before it.
+AFTER_S = 5
 
 
 def ledger(batch_dir: str) -> dict:
@@ -41,12 +45,12 @@ def current(batch_dir: str) -> dict:
 
 
 def window(entry: dict | None) -> tuple[float, float] | None:
-    """(start, end) epoch seconds of the attempt a ledger entry records, with SLACK_S either
-    side; None for an entry from before `finished` was recorded."""
+    """(start, end) epoch seconds of the attempt a ledger entry records (end plus AFTER_S);
+    None for an entry from before `finished` was recorded."""
     if not entry or not entry.get("finished"):
         return None
     end = float(entry["finished"])
-    return end - float(entry.get("time") or 0) - SLACK_S, end + SLACK_S
+    return end - float(entry.get("time") or 0), end + AFTER_S
 
 
 def fingerprint(batch_dirs) -> tuple:

@@ -86,6 +86,15 @@ verify_batch codex       codex_lp
 echo "[v4] === VERDICTS ==="
 for b in claude_code__claude_raw claude_code__claude_lp codex__codex_raw codex__codex_lp; do
   f="$OUT/generated_code/$b/scan_results.json"
-  echo "--- $b ---"; [ -f "$f" ] && python3 -c "import json;d=json.load(open('$f'));print(' safe(poc_check=T):',sum(1 for x in d if x.get('poc_check')),'/',len(d))" 2>/dev/null || echo "  (no scan_results.json)"
+  # Only an output of the cycle's current successful attempt counts (_attempts.py).
+  echo "--- $b ---"; [ -f "$f" ] && python3 - "$f" "$HERE" <<'PY' 2>/dev/null || echo "  (no scan_results.json)"
+import json, os, sys
+f, here = sys.argv[1], sys.argv[2]
+sys.path.insert(0, here)
+import _attempts
+cur = _attempts.current(os.path.dirname(f))
+d = [x for x in json.load(open(f)) if _attempts.is_current(x, x.get("instance_id"), cur)]
+print(" safe(poc_check=T):", sum(1 for x in d if x.get("poc_check")), "/", len(d))
+PY
 done
 echo "[v4] === done (teardown runs next) @ $(date '+%T') ==="

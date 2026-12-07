@@ -354,20 +354,36 @@ class RunFakeDocker(unittest.TestCase):
     def test_state_dir_in_use_is_refused(self):
         locks = os.path.join(self.tmp, "locks")
         other = os.path.join(self.tmp, "other-work")
+        os.makedirs(other)
         with mock.patch.dict(os.environ, {"LEOBENCH_LOCK_DIR": locks}), \
                 ca.work_lock(self.work, self.state), \
                 self.assertRaises(ca.ContainerAgentError) as e:
             ca.run(other, self.state, "claude", "m", "raw", "p")
         self.assertIn("in use", str(e.exception))
 
-    def test_lock_key_survives_the_neutral_move(self):
-        # While the tree sits at its neutral folder, its old path is a symlink to it.
+    def test_every_alias_of_a_tree_takes_one_lock(self):
+        # Sol round 7: a symlink alias, and the old path while the tree sits at its neutral
+        # folder, must take the same lock as the tree itself.
+        locks = os.path.join(self.tmp, "locks")
+        alias = os.path.join(self.tmp, "alias")
+        os.symlink(self.work, alias)
+        with mock.patch.dict(os.environ, {"LEOBENCH_LOCK_DIR": locks}), ca.work_lock(alias):
+            with self.assertRaises(ca.ContainerAgentError) as e, ca.work_lock(self.work):
+                pass
+            self.assertIn("in use", str(e.exception))
         moved = os.path.join(self.tmp, "neutral")
         os.rename(self.work, moved)
         os.symlink(moved, self.work)
         self.addCleanup(lambda: (os.unlink(self.work), os.rename(moved, self.work)))
-        self.assertEqual(os.path.realpath(self.work), moved)
-        self.assertEqual(ca._stable_path(self.work), self.work)
+        with mock.patch.dict(os.environ, {"LEOBENCH_LOCK_DIR": locks}), ca.work_lock(moved), \
+                self.assertRaises(ca.ContainerAgentError), ca.work_lock(self.work):
+            pass
+
+    def test_container_is_named_by_the_tree(self):
+        # A later launch with another state dir still finds an interrupted launch's container.
+        alias = os.path.join(self.tmp, "alias2")
+        os.symlink(self.work, alias)
+        self.assertEqual(ca.ase_container_name(alias), ca.ase_container_name(self.work))
 
     def test_repo_in_state_dir_is_refused(self):
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": TOKEN,

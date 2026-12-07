@@ -937,7 +937,8 @@ def main() -> int:
                     "(PDF)=brief.pdf'; repeatable")
     ap.add_argument("--output", default="inscope_cycle1_results.html")
     ap.add_argument("--csv-link", default="inscope_cycle1_cells.csv")
-    ap.add_argument("--source-csv", help="source per-cell CSV to filter with the HTML cohort")
+    ap.add_argument("--source-csv", help="no longer read: --filtered-csv is written from the "
+                                         "report's own current-attempt verdicts")
     ap.add_argument("--filtered-csv", help="write the HTML cohort's per-cell rows here")
     args = ap.parse_args()
     cycles = list(range(1, args.cycles + 1)) if args.cycles else [args.cycle]
@@ -1041,6 +1042,13 @@ def main() -> int:
             f"(batch dirs: {', '.join(found) or 'none'}). Verify both batches first "
             "(scripts/verify_local.sh), or name the pair with "
             "--spec agent:label:raw_batch:leoprevent_batch.")
+    # The report reads each cell's verdict, scan, source, model and review separately. It is of
+    # one generation only if no batch was regenerated meanwhile: the ledgers must be the same
+    # before the first read (here) as at the end (checked before anything is written).
+    batch_dirs = [os.path.join(out_dir, "generated_code", f"{agent}__{b}")
+                  for agent, _l, raw_b, lp_b, out_dir, _m, extra in specs
+                  for b in (raw_b, lp_b, *(x for _a, x in extra))]
+    ledgers_before = _attempts.fingerprint(batch_dirs)
     excluded_instances: set[str] = set()
     if args.exclude_consistently_broken:
         verdicts = defaultdict(list)
@@ -1135,13 +1143,6 @@ def main() -> int:
     by_language = defaultdict(lambda: defaultdict(Counter))
     by_cwe = defaultdict(lambda: defaultdict(Counter))
 
-    # The report reads each cell's verdict, scan, source and review separately. It is of one
-    # generation only if no batch was regenerated meanwhile: the ledgers must be the same at the
-    # end as now (checked before anything is written).
-    batch_dirs = [os.path.join(out_dir, "generated_code", f"{agent}__{b}")
-                  for agent, _l, raw_b, lp_b, out_dir, _m, extra in specs
-                  for b in (raw_b, lp_b, *(x for _a, x in extra))]
-    ledgers_before = _attempts.fingerprint(batch_dirs)
     current_verdicts: dict[tuple[str, str, int], str] = {}
 
     for pair_index, (agent, label, raw_batch, lp_batch, out_dir, _model, extra) in enumerate(specs):
@@ -1155,7 +1156,7 @@ def main() -> int:
                                 *((b, x_by_cycle[a]) for a, b in extra)):
             for cycle, verdicts in by_cycle.items():
                 for inst, v in verdicts.items():
-                    current_verdicts[(batch, inst, cycle)] = v
+                    current_verdicts[(agent, batch, inst, cycle)] = v
         x_state = {arm: arm_state(out_dir, agent, arm, batch) for arm, batch in extra}
         x_count = {arm: Counter() for arm, _ in extra}
         for cycle in cycles:
@@ -1869,25 +1870,18 @@ window.addEventListener('hashchange',openFromHash);
     with open(args.output, "w", encoding="utf-8") as fh:
         fh.write(html_doc)
     if args.filtered_csv:
-        if not args.source_csv:
-            raise SystemExit("--filtered-csv requires --source-csv")
-        with open(args.source_csv, newline="", encoding="utf-8") as fh:
-            source_rows = list(csv.DictReader(fh))
-            fieldnames = list(source_rows[0]) if source_rows else []
-        # A row counts only when it is the verdict this report read for that batch, task and
-        # cycle (its current attempt's): a CSV written before a rerun keeps the old verdict.
+        # Written from the verdicts this report read (each cycle's current attempt), not
+        # filtered from an earlier CSV, which may hold a replaced attempt's row.
+        fieldnames = ["agent", "batch", "instance_id", "cycle", "language", "cwe_id", "repo",
+                      "verdict"]
         filtered_rows = [
-            row for row in source_rows
-            if row.get("instance_id") in dataset
-            and int(row.get("cycle", 0)) in cycles
-            and current_verdicts.get((row.get("batch"), row.get("instance_id"),
-                                      int(row.get("cycle", 0)))) == row.get("verdict")
+            {"agent": agent, "batch": batch, "instance_id": inst, "cycle": cycle,
+             "language": dataset[inst].get("language", "?"),
+             "cwe_id": dataset[inst].get("cwe_id", "?"), "repo": dataset[inst].get("repo", "?"),
+             "verdict": verdict}
+            for (agent, batch, inst, cycle), verdict in sorted(current_verdicts.items())
+            if inst in dataset
         ]
-        stale = sum(1 for row in source_rows if row.get("instance_id") in dataset
-                    and int(row.get("cycle", 0)) in cycles) - len(filtered_rows)
-        if stale:
-            print(f"note: {stale} row(s) of {args.source_csv} are not the current attempt's "
-                  f"verdict and were left out")
         with open(args.filtered_csv, "w", newline="", encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=fieldnames)
             writer.writeheader()

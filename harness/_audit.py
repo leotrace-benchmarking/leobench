@@ -116,21 +116,26 @@ def grading(cell_dir, meta):
         f.close()
 
 
+# A run directory frozen for reading (a copy no attempt runs in) says so with this file at its
+# root; only then may a reader that cannot take a cell's lock read it (cell_snapshot).
+ARCHIVED_MARKER = "ARCHIVED"
+
 TRANSCRIPT_KEEP = 32_000   # characters of a transcript's end load_cell_runs keeps
 
 
 def cell_snapshot(cell_dir):
     """(meta, result.diff, conversation.txt) of one cell-run, read under its lock so all three
     are one attempt's, or None while an attempt runs or when meta.json is missing or torn.
-    Without the lock it reads only an immutable archive: a cell with no lock file that this
-    reader cannot write (so nothing can be re-running it under this reader's eyes either). A
-    writable cell whose lock cannot be taken is not read."""
+    Without the lock it reads only a run marked as a frozen copy (ARCHIVED_MARKER at the run's
+    root, which whoever froze it writes): no write permission alone proves nothing, since a
+    writer may run under another account."""
     try:
         lock = cell_lock(cell_dir, shared=True)
         if lock is None:
             return None
     except OSError:
-        if os.access(cell_dir, os.W_OK):
+        run_root = os.sep.join(os.path.abspath(cell_dir).split(os.sep)[:-4])
+        if not os.path.isfile(os.path.join(run_root, ARCHIVED_MARKER)):
             return None
         lock = None
     try:
