@@ -244,6 +244,8 @@ cloud provider's endpoint, say). Each names the agents it serves and puts its cr
 the cell the way an agent's own route does; `--auth` then takes its name, refuses it for any
 other agent, and records it in `meta.json` as `auth`. Every route but `subscription` is priced
 as billed, and `record(env)` may add what the cell should state about the route (`auth_record`).
+`hosts(agent, env)` names the model API hosts the route reaches, which a closed cell's egress
+allowlist then admits.
 A route replaces the agent's own credential step for that cell, so it also does any per-cell
 setup the agent's route does, and its record must hold no secret. Plug-in routes work for
 `run_cell.py`/`run_cycle.py` cells and the A.S.E raw and commit-control batches; the A.S.E LeoPrevent batches keep

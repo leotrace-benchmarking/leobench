@@ -483,8 +483,10 @@ def main():
         registries = not susvibes
         if egress:
             ensure_sandbox_image(a.platform)      # the proxy runs in the cell image
+        route_hosts = auth_route_hosts(a.auth, a.agent, env)
         network = (_egress.policy(a.agent, env, review=a.arm == "leoprevent",
-                                  registries=registries) if egress else _egress.OPEN)
+                                  registries=registries, route_hosts=route_hosts)
+                   if egress else _egress.OPEN)
         prime_index(image, work, workdir, a.platform, name)
         transcript, elapsed, rc = run_agent(
             a.agent, a.model, a.arm, prompt, work, env, a.platform, cred,
@@ -492,6 +494,7 @@ def main():
             # A closed cell's web tools are off too: WebSearch runs on the model provider's
             # side, past the proxy.
             deny_web=susvibes or baxbench or egress, egress=egress, registries=registries,
+            route_hosts=route_hosts,
             timeout=(_susvibes.TIMEOUT_S if susvibes else
                      _baxbench.TIMEOUT_S if baxbench else
                      GENIAC_TIMEOUT_S if a.cohort == "geniac" else 1800),
@@ -581,7 +584,7 @@ def main():
             f.write(body)
     usage = _usage.safe_cell_usage(out, a.agent, a.model)
     status, substitutes = final_status(a.agent, a.model, rc, transcript, diff, review_state, usage)
-    status = audit_status(status, egress, _egress.summary(out))
+    status = audit_status(status, egress, _egress.summary(out, route_hosts))
     meta = {
         "challenge": a.challenge,
         "iteration": a.iteration,
@@ -606,7 +609,7 @@ def main():
         # "open", or the allowlist the cell was confined to (_egress.policy).
         "network": network,
         # Behind the proxy: requests made, blocked, and the blocked hosts (_egress.summary).
-        "egress": _egress.summary(out),
+        "egress": _egress.summary(out, route_hosts),
         **({"agent_returncode": rc, "prompt_transport": "stdin-v1"} if baxbench else {}),
         # True when a stale .git/index.lock was cleared after the agent exited. Inside the
         # container every index write (the agent's own `git add`/`commit` included) failed
@@ -883,6 +886,17 @@ def resolve_auth(env, env_file, mode, agent, stage_dir, stage=True):
     except _agents.CredentialError as e:
         sys.exit(str(e))
     return route, {"env_names": env_names, "mounts": mounts}
+
+
+def auth_route_hosts(mode, agent, env):
+    """The model hosts a plug-in auth route adds to a closed cell's allowlist (Auth.hosts)."""
+    plugin = None if mode in _plugins.BUILTIN_AUTHS else _plugins.auths().get(mode)
+    hosts = tuple(plugin.hosts(agent, env)) if plugin is not None else ()
+    bad = [h for h in hosts if not isinstance(h, str) or not re.fullmatch(r"[a-z0-9.-]+", h)
+           or h.startswith(".") or h.endswith(".") or "." not in h]
+    if bad:
+        sys.exit(f"auth plug-in {mode!r}: hosts must be host names, got {bad}")
+    return hosts
 
 
 def auth_route_record(mode, env):
@@ -1258,7 +1272,8 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
               image=SANDBOX_IMAGE, workdir="/work", deny_web=False, timeout=1800,
               keep_session=False, name=None, sg_plugin=None, effort=None,
               cell_dir=None, argv=None, pre_prelude=(), extra_mounts=(), leoprevent_plugin=None,
-              prompt_stdin=False, arm_spec=None, egress=False, registries=False):
+              prompt_stdin=False, arm_spec=None, egress=False, registries=False,
+              route_hosts=()):
     """Invoke the coding agent on the cell's working tree.
 
     The last five are for harness/container_agent.py (the A.S.E runtime) and are never set by
@@ -1360,7 +1375,7 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
     tag = None
     if egress:
         proxy = _egress.ensure(agent, env, SANDBOX_IMAGE, review=arm == "leoprevent",
-                               registries=registries)
+                               registries=registries, route_hosts=route_hosts)
         tag = _egress.new_tag()
         extra += _egress.docker_args(proxy, tag)
     name = name or container_name(cell_dir)

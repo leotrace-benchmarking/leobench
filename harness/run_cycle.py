@@ -174,7 +174,7 @@ def main():
 
     # The agent is resolved PER MODEL, so one grid can mix agents (Fable on Claude, Astra on
     # Codex) and compare them in one report. --agent, when given, forces one agent for all.
-    from run_cell import ARMS, resolve_auth
+    from run_cell import ARMS, auth_route_hosts, resolve_auth
     try:
         model_agent = {m: _agents.agent_for_model(m, a.agent) for m in models}
     except KeyError as e:
@@ -194,7 +194,9 @@ def main():
         if pinned:
             print(f"codex login: pinned to {pinned}")
     for agent in sorted(set(model_agent.values())):
-        resolve_auth(dict(os.environ), env_file, a.auth, agent, a.out, stage=False)
+        preflight_env = dict(os.environ)
+        resolve_auth(preflight_env, env_file, a.auth, agent, a.out, stage=False)
+        auth_route_hosts(a.auth, agent, preflight_env)    # a bad hosts() stops the run here
     # security-guidance: a Claude-only plugin, snapshotted ONCE here before any cell starts, so
     # every cell of the run reads the same build (see stage_security_guidance). Fails up front
     # on a missing plugin or a non-Claude model rather than once per cell.

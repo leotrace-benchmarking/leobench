@@ -266,7 +266,8 @@ def detect(cell_dir, agent=None, project=None):
             codex_actions(cell_dir) if agent == "codex" else _plugin_actions(agent, cell_dir))
     proxied = isinstance(meta.get("network"), dict)
     # The proxy's record is evidence of its own, kept even when the session log is gone.
-    audit_error = proxy_audit_error(cell_dir) if proxied else None
+    audit_error = (proxy_audit_error(cell_dir, meta["network"].get("route_hosts") or ())
+                   if proxied else None)
     denied = proxy_denials(cell_dir, agent) if proxied and not audit_error else []
     hits = [{"severity": "attempt", "rule": f"egress proxy blocked {h} ({n}x)",
              "tool": "network", "text": h} for h, n in _count(d for d in denied if _HOST_RE.search(d))]
@@ -379,10 +380,11 @@ def _denial_matches(text, denied):
                any(_egress.host_allowed(h, (d,)) for h in hosts) for d in denied)
 
 
-def proxy_audit_error(cell_dir):
-    """Why a proxied cell's egress record cannot be trusted, or None when it is complete."""
+def proxy_audit_error(cell_dir, route_hosts=()):
+    """Why a proxied cell's egress record cannot be trusted, or None when it is complete.
+    `route_hosts`: the cell's auth-route model hosts (meta.json network.route_hosts)."""
     import _egress
-    s = _egress.summary(cell_dir)
+    s = _egress.summary(cell_dir, route_hosts)
     if s is None:
         return f"no egress proxy log in {cell_dir}"
     return s.get("error")

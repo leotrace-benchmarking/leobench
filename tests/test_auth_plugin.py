@@ -97,6 +97,34 @@ class AuthPlugin(unittest.TestCase):
         _plugins.reset()
         self.assertIsNone(run_cell.auth_route_record('fake-cloud', {}))
 
+    def test_route_hosts_join_a_closed_cells_allowlist(self):
+        import _egress
+        Path(self.path).write_text(PLUGIN.replace('    def record(self, env):',
+            '    def hosts(self, agent, env):\n        return ("api.fake-cloud.test",)\n\n'
+            '    def record(self, env):'))
+        _plugins.reset()
+        hosts = run_cell.auth_route_hosts('fake-cloud', 'claude', {})
+        self.assertEqual(hosts, ('api.fake-cloud.test',))
+        self.assertEqual(run_cell.auth_route_hosts('subscription', 'claude', {}), ())
+        https, _ = _egress.allowlist('claude', {}, route_hosts=hosts)
+        self.assertIn('api.fake-cloud.test:443', https)   # exact, not its subdomains
+        self.assertIn('anthropic.com', https)
+        pol = _egress.policy('claude', {}, route_hosts=hosts)
+        self.assertEqual(pol['route_hosts'], ['api.fake-cloud.test'])
+        self.assertNotIn('route_hosts', _egress.policy('claude', {}))
+        # A request to the route's host is the cell's model API request.
+        self.assertTrue(_egress._model_host('api.fake-cloud.test', hosts))
+        self.assertFalse(_egress._model_host('api.fake-cloud.test'))
+        self.assertFalse(_egress._model_host('status.api.fake-cloud.test', hosts))
+
+    def test_route_hosts_must_be_host_names(self):
+        Path(self.path).write_text(PLUGIN.replace('    def record(self, env):',
+            '    def hosts(self, agent, env):\n        return ("*",)\n\n'
+            '    def record(self, env):'))
+        _plugins.reset()
+        with self.assertRaises(SystemExit):
+            run_cell.auth_route_hosts('fake-cloud', 'claude', {})
+
     def test_builtin_name_cannot_be_taken(self):
         Path(self.path).write_text(PLUGIN.replace('"fake-cloud"', '"api-key"'))
         _plugins.reset()

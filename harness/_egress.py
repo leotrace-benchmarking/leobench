@@ -236,12 +236,15 @@ REGISTRY_HOSTS = ("pypi.org", "files.pythonhosted.org", "registry.npmjs.org",
                   "repo.maven.apache.org", "repo1.maven.org")
 
 
-def allowlist(agent, env, review=False, registries=False):
+def allowlist(agent, env, review=False, registries=False, route_hosts=()):
     """(https entries, ["host:port" for plain HTTP]) a closed `agent` cell may reach. An https
     entry is a host suffix (port 443) or an exact host:port. The LeoPrevent server is on the list
     only for a cell it reviews (`review`): a raw cell has no business with it. `registries`
-    adds REGISTRY_HOSTS."""
-    https = list(MODEL_HOSTS[agent]) + (list(REGISTRY_HOSTS) if registries else [])
+    adds REGISTRY_HOSTS. `route_hosts` are the model hosts an auth plug-in's route adds
+    (_plugins.Auth.hosts): a model API the agent reaches on that route besides its own, each
+    exactly (host:443), never its subdomains."""
+    https = (list(MODEL_HOSTS[agent]) + [f"{h}:443" for h in route_hosts]
+             + (list(REGISTRY_HOSTS) if registries else []))
     http = []
     url = env.get("LEOPREVENT_SERVER_URL") if review else None
     if url:
@@ -255,10 +258,13 @@ def allowlist(agent, env, review=False, registries=False):
     return sorted(set(https)), sorted(set(http))
 
 
-def policy(agent, env, review=False, registries=False):
+def policy(agent, env, review=False, registries=False, route_hosts=()):
     """What meta.json records as the cell's network."""
-    https, http = allowlist(agent, env, review, registries)
-    return {"mode": "allowlist", "https": https, "http": http}
+    https, http = allowlist(agent, env, review, registries, route_hosts)
+    out = {"mode": "allowlist", "https": https, "http": http}
+    if route_hosts:   # absent for the built-in routes, whose records stay as they were
+        out["route_hosts"] = sorted(set(route_hosts))
+    return out
 
 
 def proxy_args(https, http):
@@ -267,12 +273,12 @@ def proxy_args(https, http):
             *[x for h in http for x in ("--allow-http", h)]]
 
 
-def ensure(agent, env, image, review=False, registries=False):
+def ensure(agent, env, image, review=False, registries=False, route_hosts=()):
     """Create the internal network and start a proxy for this allowlist if they are not up yet.
     Returns the proxy's container name. One proxy per allowlist and per version of this file
     (its name carries a hash of both): concurrent cells with different servers never restart
     each other's proxy, and a proxy started by older code is never reused."""
-    https, http = allowlist(agent, env, review, registries)
+    https, http = allowlist(agent, env, review, registries, route_hosts)
     args = proxy_args(https, http)
     with open(__file__, "rb") as f:
         code = f.read()
@@ -409,13 +415,15 @@ def read_log(cell_dir):
     return out
 
 
-def _model_host(host):
+def _model_host(host, route_hosts=()):
     host = str(host or "").lower().rstrip(".")
-    return any(host == h or host.endswith("." + h) for hs in MODEL_HOSTS.values() for h in hs)
+    return host in route_hosts or any(host == h or host.endswith("." + h)
+                                      for hs in MODEL_HOSTS.values() for h in hs)
 
 
-def summary(cell_dir):
-    """meta.json's `egress` block: what the cell's agent tried to reach. None without a log."""
+def summary(cell_dir, route_hosts=()):
+    """meta.json's `egress` block: what the cell's agent tried to reach. None without a log.
+    `route_hosts` are the cell's auth-route model hosts (policy's route_hosts)."""
     lines = read_log(cell_dir)
     if lines is None:
         return None
@@ -423,7 +431,7 @@ def summary(cell_dir):
     if errors:
         return {"error": f"proxy log not collected: {errors[0]}"}
     lines = [x for x in lines if not x.get("challenged")]   # the 407 before a tagged retry
-    if not any(x.get("allowed") is True and not x.get("error") and _model_host(x.get("host"))
+    if not any(x.get("allowed") is True and not x.get("error") and _model_host(x.get("host"), route_hosts)
                for x in lines):
         # Every agent reaches its model API through the proxy: a record without one completed
         # connection to a model host (MODEL_HOSTS) is not this cell's whole record. A registry

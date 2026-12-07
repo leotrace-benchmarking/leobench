@@ -22,6 +22,8 @@ agents it serves, and its credential() puts the credential into the cell's envir
 an agent's own does. Its name becomes a valid --auth value and is recorded as meta.json "auth",
 priced as billed like every route but `subscription`. record(env) may return what the cell's
 record should state about the route (meta.json auth_record); it must hold no secret.
+hosts(agent, env) names the model API hosts the route reaches besides the agent's own: a closed
+cell's egress allowlist adds them (meta.json network.route_hosts).
 credential() must return its own name as the route, and it REPLACES the agent's own credential()
 for that cell, so it also does any per-cell setup the agent's route does (Gemini's staged
 settings, Codex's per-cell home). Like every plug-in it is trusted code: what it forwards and
@@ -132,6 +134,13 @@ class Auth:
     def record(self, env):
         """What the cell's record states about how this route ran (JSON), or None."""
         return None
+
+    def hosts(self, agent, env):
+        """The model API hosts (exact, HTTPS port 443) the agent reaches on this route besides its
+        own: a closed cell's egress allowlist adds them, and counts a request to one as the
+        cell's model API request. `env` is the cell's, after credential(). Each is matched
+        exactly: its subdomains stay closed."""
+        return ()
 
 
 class Cohort:
