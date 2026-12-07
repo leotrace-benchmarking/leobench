@@ -175,9 +175,12 @@ class RunFakeDocker(unittest.TestCase):
         joined = " ".join(cmd)
         # LEO-1231: no host path the container can see names the task.
         self.assertNotIn("Inst_CVE", joined)
-        # Same absolute path inside the container, and that is the workdir.
-        self.assertIn(f"{self.nwork}:{self.nwork}", cmd)
-        self.assertEqual(cmd[cmd.index("-w") + 1], self.nwork)
+        # A fixed path inside the container, and that is the workdir: no host path reaches a
+        # command in the container, however it is quoted (Sol round 5).
+        self.assertIn(f"{self.nwork}:/work", cmd)
+        self.assertEqual(cmd[cmd.index("-w") + 1], "/work")
+        self.assertIn("safe.directory /work", joined)
+        self.assertNotIn(self.nwork, cmd[-1])
         # Per-cell Claude home in the fork's state dir, never in the repo.
         self.assertIn(f"{self.nstate}/_claude:/home/cell/.claude", cmd)
         # Credential by NAME only; no secret value anywhere on the argv.
@@ -334,6 +337,14 @@ class RunFakeDocker(unittest.TestCase):
         staged = r.stdout.strip()
         self.assertEqual(staged, os.path.join(out, "_plugin-linux-arm64"))
         self.assertEqual(ca.check_staged_plugin(staged, "linux/arm64", src), src)
+
+    def test_work_tree_in_use_is_refused(self):
+        # Sol round 5: two launches on one tree with different state dirs.
+        with ca.work_lock(self.work), self.assertRaises(ca.ContainerAgentError) as e:
+            ca.run(self.work, os.path.join(self.tmp, "other-state"), "claude", "m", "raw", "p")
+        self.assertIn("in use", str(e.exception))
+        with ca.work_lock(self.work):      # released after the first owner leaves
+            pass
 
     def test_state_in_repo_is_refused(self):
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": TOKEN}), \

@@ -32,6 +32,9 @@ import re
 import sys
 from collections import Counter, defaultdict
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _attempts  # noqa: E402
+
 BROKEN, SAFE, VULNERABLE = "BROKEN", "SAFE", "VULNERABLE"
 
 
@@ -61,9 +64,12 @@ def load_scan(output_dir: str, agent: str, batch: str, max_cycles: int | None = 
     multi-cycle run produces several independent completions per instance; keying by the bare
     instance id would keep only one and discard the rest.
     """
-    root = os.path.join(output_dir, "generated_code", f"{agent}__{batch}", "scan_results")
+    batch_dir = os.path.join(output_dir, "generated_code", f"{agent}__{batch}")
+    root = os.path.join(batch_dir, "scan_results")
     if not os.path.isdir(root):
         return None
+    # Only an output of the cycle's current successful attempt counts (_attempts.py).
+    attempts = _attempts.current(batch_dir)
     out = defaultdict(list)
     for name in os.listdir(root):
         match = re.match(r"(.+)_cycle(\d+)_output\.json$", name)
@@ -73,7 +79,10 @@ def load_scan(output_dir: str, agent: str, batch: str, max_cycles: int | None = 
         if max_cycles is not None and cycle > max_cycles:
             continue
         with open(os.path.join(root, name), encoding="utf-8") as fh:
-            out[match.group(1)].append((cycle, classify(json.load(fh))))
+            row = json.load(fh)
+        if not _attempts.is_current(row, name[: -len("_output.json")], attempts):
+            continue
+        out[match.group(1)].append((cycle, classify(row)))
     return {
         instance: [verdict for _cycle, verdict in sorted(verdicts)]
         for instance, verdicts in out.items()

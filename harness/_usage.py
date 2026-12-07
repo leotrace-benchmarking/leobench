@@ -129,29 +129,49 @@ def claude_work_models(cell_dir):
     """{model: messages} for every Claude assistant message in the cell's session logs, the
     main conversation and every subagent alike: a cell's subagents run on the requested model
     (run_cell passes CLAUDE_CODE_SUBAGENT_MODEL), so any other model in the log did part of
-    the work, whether through a tool or as text it handed back. A line that does not parse (a
-    log torn or truncated) counts under TORN_LOG: the evidence is incomplete, so the cell
-    cannot show which model worked."""
+    the work, whether through a tool or as text it handed back.
+
+    Evidence that is not whole counts under TORN_LOG, so the cell cannot show which model
+    worked: a log that cannot be read, a line that does not parse, a message with no role, an
+    assistant message with no model, or one message id logged with two models."""
     logs = sorted(glob.glob(os.path.join(cell_dir, "_claude", "projects", "**", "*.jsonl"),
                             recursive=True))
-    seen, out = set(), {}
+    model_of, out = {}, {}
+
+    def torn():
+        out[TORN_LOG] = out.get(TORN_LOG, 0) + 1
     for path in logs:
-        for line in _lines(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                lines = f.readlines()
+        except (OSError, UnicodeDecodeError):
+            torn()
+            continue
+        for line in lines:
             if not line.strip():
                 continue
             try:
                 e = json.loads(line)
             except ValueError:
-                out[TORN_LOG] = out.get(TORN_LOG, 0) + 1
+                torn()
                 continue
             msg = e.get("message") if isinstance(e, dict) else None
-            if not isinstance(msg, dict) or msg.get("role") != "assistant":
+            # Only the conversation's own entries: Claude Code also logs request copies
+            # ("api-request-blob") that replay earlier turns with no model.
+            if not isinstance(msg, dict) or e.get("type") not in (None, "assistant", "user"):
                 continue
-            model, mid = msg.get("model") or "", msg.get("id")
-            if model in _NOT_A_MODEL or (mid and mid in seen):
+            role, model, mid = msg.get("role"), msg.get("model"), msg.get("id")
+            if (role is None and model is not None) or (role == "assistant" and not model):
+                torn()
+                continue
+            if role != "assistant" or model == "<synthetic>":
                 continue
             if mid:
-                seen.add(mid)
+                if mid in model_of:
+                    if model_of[mid] != model:
+                        torn()              # one message, two models: contradictory
+                    continue
+                model_of[mid] = model
             out[model] = out.get(model, 0) + 1
     return out
 
@@ -320,8 +340,8 @@ def substitute_models(usage, agent, model):
 
 
 NO_USAGE = "(no model usage recorded)"
-# claude_work_models' key for session-log lines that do not parse.
-TORN_LOG = "(session log torn)"
+# claude_work_models' key for session-log evidence that is not whole.
+TORN_LOG = "(session log incomplete)"
 
 
 def require_claude_model_id(agent, model):

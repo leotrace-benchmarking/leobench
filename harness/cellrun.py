@@ -314,19 +314,19 @@ def transcript_block(c):
     the path is kept as text for anyone working in the checkout.
     """
     path = os.path.join(c["dir"], "conversation.txt")
-    if not os.path.isfile(path):
+    # Read with the cell's meta and diff (_audit.cell_snapshot), so all are one attempt's.
+    tx = c.get("conversation")
+    if tx is None:
         return '<p class="rm-none">No transcript recorded.</p>'
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        body = fh.read().strip()
+    body, lines = tx["tail"], tx["lines"]
     if not body:
         return '<p class="rm-none">Transcript is empty.</p>'
     rel = os.path.relpath(path)
-    lines = len(body.splitlines())
     # A Codex transcript carries every command's full output (up to 8 MB per instance page on
     # SusVibes, 2026-10-23), so only its end is embedded: the part that shows how the agent
     # finished. The whole file stays in the run directory and its archive.
     note = ""
-    if len(body) > TRANSCRIPT_TAIL:
+    if len(body) > TRANSCRIPT_TAIL or len(body.splitlines()) < lines:
         body = body[-TRANSCRIPT_TAIL:].split("\n", 1)[-1]
         note = (f'<p class="cr-txpath">Trimmed to the last {len(body.splitlines())} of {lines} '
                 f'lines; the full transcript is in the run directory.</p>')

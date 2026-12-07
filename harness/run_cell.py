@@ -403,10 +403,10 @@ def main():
     arm_lock = contextlib.ExitStack()
     try:
         if susvibes:
-            # The task image's own single-commit repository is the baseline (see
-            # _susvibes.stage); only the git identity is added, the audit-log join key.
+            # The task image's single-commit tree is the baseline, re-committed under the
+            # keyed identity (see _susvibes.stage); the git identity is the audit-log join key.
             manifest = None
-            baseline = _susvibes.stage(image, work)
+            baseline = _susvibes.stage(image, work, git_ident)
             # Opaque (LEO-1231): the cell-run id carries the instance id, which names the
             # project, and the agent reads git config. meta.audit_join_key records it.
             for key, val in (("user.email", join_key),
@@ -589,6 +589,9 @@ def main():
         "auth": auth,
         "account": _agents.account(),
         "audit_join_key": join_key,
+        # Graders stamp each grade with the attempt they graded (_audit.bind_grades); a report
+        # takes no unstamped grade for a cell that carries this (_audit.grade_for).
+        "grade_binding": 1,
         "status": status,
         # Models other than the requested one that did the agent's work (see final_status).
         "substitute_models": substitutes,

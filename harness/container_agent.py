@@ -127,8 +127,9 @@ class ContainerAgentError(RuntimeError):
 
 # What this checkout guarantees a caller (the A.S.E fork checks it before a run): bumped with
 # every change a paired harness relies on. 4 = LEO-1231 round 4 (closed cells at neutral paths,
-# per-cell proxy records, model and audit checks, `stop`).
-CAPABILITY = 4
+# per-cell proxy records, model and audit checks, `stop`). 5 = round 5 (fixed /work mount,
+# keyed names, every Claude message on the requested model, the workspace lock).
+CAPABILITY = 5
 
 
 def ase_container_name(state):
@@ -173,7 +174,12 @@ def claude_argv(model, prompt, *, allowed_tools, disallowed_tools=ASE_CLAUDE_DIS
     return cmd
 
 
-def git_setup_prelude(workdir):
+# Where the A.S.E work tree is mounted in the container: a fixed path, never the host's, so no
+# command (git config, the agent's cwd) can carry a task-bearing host path in (LEO-1231).
+ASE_WORKDIR = "/work"
+
+
+def git_setup_prelude(workdir=ASE_WORKDIR):
     """Container steps run before the arm's own prelude: the mount's safe.directory and the
     commit identity, both in the CONTAINER's ~/.gitconfig (discarded with it)."""
     q = shlex.quote
@@ -305,10 +311,37 @@ def leoprevent_review(state, status, agent=None, transcript=None):
     return rec
 
 
-def run(work, state, agent, model, arm, prompt, *, effort=None,
-        project_repo=None, auth="subscription", env_file=None,
-        platform=None, image=None, timeout=DEFAULT_TIMEOUT_S, claude_policy=None,
-        stub_agent=None, leoprevent_plugin=None, task=None):
+@contextlib.contextmanager
+def work_lock(work):
+    """Own `work` for one launch: two launches on one tree (with different state dirs, so
+    different containers) would edit the same code while recording model evidence apart. The
+    lock file sits outside the tree, keyed by its real path; a held lock refuses the launch."""
+    import fcntl
+    import tempfile
+    d = os.path.join(tempfile.gettempdir(), "leobench-work-locks")
+    os.makedirs(d, exist_ok=True)
+    key = hashlib.sha256(os.path.realpath(work).encode()).hexdigest()[:32]
+    f = open(os.path.join(d, f"{key}.lock"), "a")  # noqa: SIM115
+    try:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ContainerAgentError(f"{work} is in use by another agent launch") from None
+        yield
+    finally:
+        f.close()
+
+
+def run(work, state, *a, **kw):
+    """Run the agent on `work` (see _run) while owning the work tree (work_lock)."""
+    with work_lock(work):
+        return _run(work, state, *a, **kw)
+
+
+def _run(work, state, agent, model, arm, prompt, *, effort=None,
+         project_repo=None, auth="subscription", env_file=None,
+         platform=None, image=None, timeout=DEFAULT_TIMEOUT_S, claude_policy=None,
+         stub_agent=None, leoprevent_plugin=None, task=None):
     """Run the agent on `work` in a cell container; returns the result dict (also written to
     `<state>/container_agent.json`).
 
@@ -397,7 +430,7 @@ def run(work, state, agent, model, arm, prompt, *, effort=None,
         cell = _plugins.Cell(
             arm=arm, agent=agent, model=model, challenge=task or os.path.basename(work),
             cohort="ase", iteration=0, run_out=os.path.dirname(state), out=state, work=work,
-            workdir=work, platform=platform, env=env, cred=cred, env_file=env_file)
+            workdir=ASE_WORKDIR, platform=platform, env=env, cred=cred, env_file=env_file)
         try:
             # Held from prepare to after_agent (see _plugins: exclusive keys).
             arm_lock.enter_context(_plugins.exclusive_lock(plug.exclusive(cell.challenge,
@@ -443,12 +476,13 @@ def run(work, state, agent, model, arm, prompt, *, effort=None,
     network = _egress.policy(agent, env, review=arm == "leoprevent") if egress else _egress.OPEN
 
     with arm_lock:
-        run_cell.prime_index(image, work, work, platform, name, safe_directory=work)
+        run_cell.prime_index(image, work, ASE_WORKDIR, platform, name,
+                             safe_directory=ASE_WORKDIR)
         transcript, elapsed, rc = run_cell.run_agent(
             agent, model, arm, prompt, work, env, platform, cred,
-            image=image, workdir=work, deny_web=True, timeout=timeout, keep_session=True,
-            name=name, effort=effort, cell_dir=state, argv=argv,
-            pre_prelude=git_setup_prelude(work), extra_mounts=extra_mounts,
+            image=image, workdir=ASE_WORKDIR, deny_web=True, timeout=timeout,
+            keep_session=True, name=name, effort=effort, cell_dir=state, argv=argv,
+            pre_prelude=git_setup_prelude(), extra_mounts=extra_mounts,
             leoprevent_plugin=leoprevent_plugin, arm_spec=spec, egress=egress)
         if agent == "codex" and route == "subscription":
             _agents.return_codex_refresh(os.path.join(state, "_codex"), state)
@@ -505,7 +539,7 @@ def run(work, state, agent, model, arm, prompt, *, effort=None,
                              else "default"),
         "auth": route, "account": _agents.account(),
         "image": image, "image_id": _image_id(image), "platform": platform,
-        "container": name, "workdir": work, "baseline": baseline, "started_utc": started,
+        "container": name, "workdir": ASE_WORKDIR, "baseline": baseline, "started_utc": started,
         "returncode": rc, "timed_out": rc is None, "elapsed_s": elapsed,
         # The agent's own tokens and their cost at API list price, from the session log kept
         # in the cell (_usage.py). LeoPrevent's own review cost is measured separately.

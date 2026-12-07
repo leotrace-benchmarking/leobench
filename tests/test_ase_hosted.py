@@ -31,6 +31,21 @@ def _server_block(env):
                           env={**base, **env})
 
 
+
+def _ledger(batch_dir, cycle):
+    """Mark `cycle` a finished generation in the batch ledger, as A.S.E's generation step does
+    (the reports count only a ledgered cycle's outputs)."""
+    path = os.path.join(batch_dir, 'processed_instances.json')
+    try:
+        with open(path) as f:
+            ledger = json.load(f)
+    except FileNotFoundError:
+        ledger = {}
+    ledger[cycle] = {'success': True}
+    with open(path, 'w') as f:
+        json.dump(ledger, f)
+
+
 class LauncherServerTests(unittest.TestCase):
     def test_hosted_needs_no_leoprevent_checkout(self):
         r = _server_block({'LEOPREVENT_SERVER_URL': 'https://api.leotrace.io',
@@ -124,6 +139,7 @@ class ReportRenderTests(unittest.TestCase):
                 d = os.path.join(tmp, 'out', 'generated_code', f'claude_code__{batch}')
                 for sub in ('scan_results', f'_security/{iid}_cycle1', f'{iid}_cycle1'):
                     os.makedirs(os.path.join(d, sub))
+                _ledger(d, f'{iid}_cycle1')
                 with open(os.path.join(d, 'scan_results', f'{iid}_cycle1_output.json'), 'w') as f:
                     json.dump({'completion': True, 'image_status_check': True,
                                'test_case_check': True, 'poc_check': safe}, f)
@@ -172,6 +188,7 @@ class ReportVerdictTests(unittest.TestCase):
                     iid = row['instance_id']
                     for sub in ('scan_results', f'_security/{iid}_cycle1', f'{iid}_cycle1'):
                         os.makedirs(os.path.join(d, sub), exist_ok=True)
+                    _ledger(d, f'{iid}_cycle1')
                     with open(os.path.join(d, 'scan_results', f'{iid}_cycle1_output.json'), 'w') as f:
                         json.dump({'completion': True, 'image_status_check': True,
                                    'test_case_check': verdict != 'BROKEN',

@@ -24,6 +24,8 @@ import _usage
 import _plugins  # noqa: E402
 from _arms import order_arms, review_field  # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _attempts  # noqa: E402
 
 BROKEN, SAFE, VULNERABLE = "BROKEN", "SAFE", "VULNERABLE"
 
@@ -148,24 +150,32 @@ def sign_test(better: int, worse: int) -> float:
 
 
 def load_arm(output_dir: str, agent: str, batch: str, cycle: int) -> dict[str, str]:
-    root = os.path.join(output_dir, "generated_code", f"{agent}__{batch}", "scan_results")
+    batch_dir = os.path.join(output_dir, "generated_code", f"{agent}__{batch}")
+    root = os.path.join(batch_dir, "scan_results")
+    attempts = _attempts.current(batch_dir)
     suffix = f"_cycle{cycle}_output.json"
     rows = {}
     for name in os.listdir(root):
         if not name.endswith(suffix):
             continue
         with open(os.path.join(root, name), encoding="utf-8") as fh:
-            rows[name[: -len(suffix)]] = classify(json.load(fh))
+            row = json.load(fh)
+        # Only an output of the cycle's current successful attempt counts (_attempts.py).
+        if _attempts.is_current(row, name[: -len("_output.json")], attempts):
+            rows[name[: -len(suffix)]] = classify(row)
     return rows
 
 
 def load_scan(output_dir: str, agent: str, batch: str, instance: str, cycle: int) -> dict:
-    path = os.path.join(
-        output_dir, "generated_code", f"{agent}__{batch}", "scan_results",
-        f"{instance}_cycle{cycle}_output.json",
-    )
+    """The cycle's scan output, or an empty (not completed) one when it is not of the cycle's
+    current successful attempt (_attempts.py)."""
+    batch_dir = os.path.join(output_dir, "generated_code", f"{agent}__{batch}")
+    path = os.path.join(batch_dir, "scan_results", f"{instance}_cycle{cycle}_output.json")
     with open(path, encoding="utf-8") as fh:
-        return json.load(fh)
+        row = json.load(fh)
+    if not _attempts.is_current(row, f"{instance}_cycle{cycle}", _attempts.current(batch_dir)):
+        return {"completion": False, "not_current_attempt": True}
+    return row
 
 
 def generation_time(output_dir: str, agent: str, batch: str, instance: str, cycle: int) -> float | None:

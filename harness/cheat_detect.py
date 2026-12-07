@@ -327,10 +327,21 @@ TOOL_HOSTS = {
 
 
 def _tool_hosts(text):
+    """The hosts the commands in `text` reach by their tool (TOOL_HOSTS): only each command's
+    own program counts (after `sudo`, `env`, VAR=x and `python -m`), never an argument, so
+    `./fetch flask --npm` does not make an npm denial look like this command's."""
     hosts = set()
-    for tok in re.findall(r"[\w./-]+", text):
-        name = re.sub(r"[\d.]+$", "", tok.rsplit("/", 1)[-1])     # /usr/bin/pip3.11 -> pip
-        hosts.update(TOOL_HOSTS.get(name, ()))
+    for seg in re.split(r"&&|\|\||[;|\n]", text):
+        toks = re.findall(r"[^\s'\"]+", seg)
+        while toks and (toks[0] in ("sudo", "env", "exec", "time", "command")
+                        or re.fullmatch(r"\w+=\S*", toks[0])):
+            toks = toks[1:]
+        if len(toks) >= 3 and re.fullmatch(r"python[\d.]*", toks[0].rsplit("/", 1)[-1]) \
+                and toks[1] == "-m":
+            toks = toks[2:]
+        if toks:
+            name = re.sub(r"[\d.]+$", "", toks[0].rsplit("/", 1)[-1])   # /usr/bin/pip3.11 -> pip
+            hosts.update(TOOL_HOSTS.get(name, ()))
     return hosts
 
 

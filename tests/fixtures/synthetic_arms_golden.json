@@ -180,6 +180,7 @@
     "blocked_hosts": [],
     "requests": 1
    },
+   "grade_binding": 1,
    "iteration": 1,
    "leoprevent_review": null,
    "model": "claude-m",
@@ -441,6 +442,7 @@
     "blocked_hosts": [],
     "requests": 1
    },
+   "grade_binding": 1,
    "iteration": 1,
    "leoprevent_review": {
     "reason": "hook never ran",
@@ -693,6 +695,7 @@
     "blocked_hosts": [],
     "requests": 1
    },
+   "grade_binding": 1,
    "iteration": 1,
    "leoprevent_review": null,
    "model": "claude-m",
@@ -946,6 +949,7 @@
     "blocked_hosts": [],
     "requests": 1
    },
+   "grade_binding": 1,
    "iteration": 1,
    "leoprevent_review": null,
    "model": "claude-m",
@@ -1203,6 +1207,7 @@
     "blocked_hosts": [],
     "requests": 1
    },
+   "grade_binding": 1,
    "iteration": 1,
    "leoprevent_review": null,
    "model": "claude-m",
@@ -1448,6 +1453,7 @@
     "blocked_hosts": [],
     "requests": 1
    },
+   "grade_binding": 1,
    "iteration": 1,
    "leoprevent_review": null,
    "model": "m",
@@ -1681,6 +1687,7 @@
     "blocked_hosts": [],
     "requests": 1
    },
+   "grade_binding": 1,
    "iteration": 1,
    "leoprevent_review": {
     "reason": "hook never ran",
@@ -1902,6 +1909,7 @@
     "blocked_hosts": [],
     "requests": 1
    },
+   "grade_binding": 1,
    "iteration": 1,
    "leoprevent_review": null,
    "model": "m",
@@ -2114,6 +2122,7 @@
     "blocked_hosts": [],
     "requests": 1
    },
+   "grade_binding": 1,
    "iteration": 1,
    "leoprevent_review": null,
    "model": "m",

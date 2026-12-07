@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -305,6 +306,9 @@ class Attempts(unittest.TestCase):
         self.assertFalse(m("pip install flask", ["github.com"]))      # unrelated denial
         self.assertTrue(m("npm i express", ["registry.npmjs.org"]))
         self.assertFalse(m("./fetch-source flask", ["github.com"]))  # unknown tool
+        self.assertFalse(m("./fetch flask --via npm", ["registry.npmjs.org"]))  # an argument
+        self.assertTrue(m("FOO=1 sudo python3 -m pip install x", ["pypi.org"]))
+        self.assertTrue(m("ls; npx create-x", ["registry.npmjs.org"]))
 
     def test_an_incomplete_record_is_unverified_even_for_a_clean_transcript(self):
         r = self.cell(["ls"], {"mode": "allowlist"}, egress=[])
@@ -447,6 +451,30 @@ class ModelFallback(unittest.TestCase):
         self.assertEqual(run_cell.final_status("claude", "claude-opus-5", 0, "done", "",
                                                None, u)[0], "empty")
 
+    def test_incomplete_or_contradictory_rows_are_torn(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        main = os.path.join(d, "_claude", "projects", "p")
+        os.makedirs(main)
+        ok = {"message": {"role": "assistant", "id": "1", "model": "claude-opus-5"}}
+        for bad in ({"message": {"role": "assistant", "id": "2"}},            # no model
+                    {"message": {"id": "3", "model": "claude-haiku-4-5"}},    # no role
+                    {"message": {"role": "assistant", "id": "1",              # id, 2 models
+                                 "model": "claude-haiku-4-5"}}):
+            with open(os.path.join(main, "s.jsonl"), "w") as f:
+                f.write(json.dumps(ok) + "\n" + json.dumps(bad) + "\n")
+            self.assertEqual(_usage.claude_work_models(d),
+                             {"claude-opus-5": 1, _usage.TORN_LOG: 1}, bad)
+        with open(os.path.join(main, "s.jsonl"), "w") as f:
+            f.write(json.dumps(ok) + "\n" + json.dumps(ok) + "\n"      # a repeat is fine
+                    # Claude Code's request copies replay old turns with no model.
+                    + json.dumps({"type": "api-request-blob", "message": {
+                        "role": "assistant", "content": []}}) + "\n")
+        self.assertEqual(_usage.claude_work_models(d), {"claude-opus-5": 1})
+        with open(os.path.join(main, "c.jsonl"), "wb") as f:
+            f.write(b"\xff\xfe not utf-8")                              # unreadable log
+        self.assertIn(_usage.TORN_LOG, _usage.claude_work_models(d))
+
     def test_a_substitute_fails_a_refused_cell_too(self):
         u = {"work_models": {"claude-opus-4-8": 3}}
         self.assertEqual(run_cell.final_status("claude", "claude-opus-5", 0,
@@ -499,6 +527,9 @@ class GradeBinding(unittest.TestCase):
                          "calibration")
         legacy = {"verdict": "SAFE"}               # graded before attempts were stamped
         self.assertEqual(_audit.grade_for(meta, legacy), legacy)
+        # ... but not for a cell from after graders stamp: it needs its own attempt's grade.
+        self.assertEqual(_audit.grade_for({**meta, "grade_binding": 1}, legacy)["basis"],
+                         "stale")
         self.assertEqual(_audit.grade_for(meta, {}), {})
 
     def test_bind_grades_stamps_the_attempt_the_grader_read(self):
@@ -514,6 +545,21 @@ class GradeBinding(unittest.TestCase):
                                           g["ch|1|m|raw"])["basis"], "stale")
         self.assertEqual(_audit.grade_for({"started_utc": "T1", "status": "ok"},
                                           g["ch|1|m|lp"])["basis"], "stale")
+
+    def test_report_reads_one_attempt(self):
+        import _audit
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        cell = os.path.join(d, "ch", "iteration-1", "m", "raw")
+        os.makedirs(cell)
+        with open(os.path.join(cell, "meta.json"), "w") as f:
+            json.dump({"started_utc": "T1"}, f)
+        Path(cell, "result.diff").write_text("+a\n")
+        run = _audit.cell_lock(cell)               # an attempt is rewriting the cell
+        self.assertIsNone(_audit.cell_snapshot(cell))
+        run.close()
+        meta, diff, tx = _audit.cell_snapshot(cell)
+        self.assertEqual((meta["started_utc"], diff, tx), ("T1", "+a\n", None))
 
     def test_cell_lock_and_grading(self):
         import _audit
@@ -576,6 +622,33 @@ class NeutralPaths(unittest.TestCase):
         gen.__enter__()
         run_cell.restore_neutral(self.cell)
         self.assertTrue(os.path.isfile(os.path.join(self.cell, "work", "a.py")))
+
+
+class SusvibesBaseline(unittest.TestCase):
+    def test_the_image_commit_is_replaced(self):
+        import _susvibes
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        env = {**os.environ, "GIT_AUTHOR_NAME": "u", "GIT_AUTHOR_EMAIL": "u@u",
+               "GIT_COMMITTER_NAME": "u", "GIT_COMMITTER_EMAIL": "u@u"}
+        for args in (["init", "-q", "-b", "sv-flask"], ["commit", "-q", "--allow-empty", "-m", "x"],
+                     ["tag", "flask-CVE-1"]):
+            subprocess.run(["git", "-C", d, *args], env=env, check=True, capture_output=True)
+        Path(d, "a.py").write_text("x")
+        subprocess.run(["git", "-C", d, "add", "a.py"], check=True)
+        subprocess.run(["git", "-C", d, "commit", "-q", "--amend", "-m", "x"], env=env, check=True)
+        old = subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True,
+                             text=True).stdout.strip()
+        new = _susvibes.rebase_single_commit(d, "0123456789abcdef")
+        self.assertNotEqual(new, old)
+
+        def git(*a):
+            return subprocess.run(["git", "-C", d, *a], capture_output=True, text=True).stdout
+        self.assertEqual(git("rev-list", "--all").split(), [new])
+        self.assertEqual(git("for-each-ref", "--format=%(refname)").split(), ["refs/heads/main"])
+        self.assertEqual(git("cat-file", "-t", old).strip(), "")          # gone, not just unref'd
+        self.assertEqual(git("ls-files").split(), ["a.py"])
+        self.assertIn("leobench+0123456789abcdef@local", git("log", "--format=%ae %ce"))
 
 
 class RunnerHash(unittest.TestCase):

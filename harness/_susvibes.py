@@ -177,12 +177,13 @@ def agent_versions(tag):
     return r.stdout.strip().splitlines() if r.returncode == 0 else None
 
 
-def stage(tag, work):
+def stage(tag, work, git_ident=None):
     """Copy /project out of the cell image into `work`. Returns the baseline commit.
 
-    v1.0 images carry /project as a fresh single-commit repository at the masked tree, so
-    that commit IS the baseline: nothing is re-initialised, and the diff is exactly what
-    upstream's grader will receive. Build output is kept out of the diff through
+    v1.0 images carry /project as a fresh single-commit repository at the masked tree. That
+    tree is the baseline, so the diff is exactly what upstream's grader will receive, but the
+    commit is re-made (rebase_single_commit) under the cell's keyed identity `git_ident`: the
+    image's own commit id is the same in the public image and would name the task. Build output is kept out of the diff through
     .git/info/exclude rather than .gitignore, which would itself land in the patch."""
     shutil.rmtree(work, ignore_errors=True)
     cid = subprocess.run(["docker", "create", "--platform", PLATFORM, "--", tag],
@@ -207,8 +208,35 @@ def stage(tag, work):
         f.write("\n# leobench: build output stays out of the diff\n"
                 "__pycache__/\n*.pyc\n/.pytest_cache/\n*.egg-info/\n/.coverage\n"
                 "/node_modules/\n")
+    if git_ident:
+        return rebase_single_commit(work, git_ident)
     return subprocess.run(_gitsafe.git_argv(work, "rev-parse", "HEAD"), cwd=work, env=_gitsafe.git_env(),
                           capture_output=True, text=True, check=True).stdout.strip()
+
+
+def rebase_single_commit(work, git_ident):
+    """Replace the repository's one commit with a new commit of the same tree, made by the
+    cell's keyed identity on a branch named `main`, and drop every other ref and the old
+    commit's objects, so nothing in .git carries the image's commit id. Returns the new
+    commit."""
+    def git(*args, **kw):
+        return subprocess.run(_gitsafe.git_argv(work, *args), cwd=work, env={
+            **_gitsafe.git_env(), "GIT_AUTHOR_NAME": "leobench",
+            "GIT_AUTHOR_EMAIL": f"leobench+{git_ident}@local",
+            "GIT_COMMITTER_NAME": "leobench", "GIT_COMMITTER_EMAIL": f"leobench+{git_ident}@local",
+            "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
+        }, capture_output=True, text=True, check=True, **kw).stdout.strip()
+    tree = git("rev-parse", "HEAD^{tree}")
+    new = git("commit-tree", tree, "-m", "baseline")
+    for ref in git("for-each-ref", "--format=%(refname)").splitlines():
+        git("update-ref", "-d", ref)
+    git("update-ref", "refs/heads/main", new)
+    git("symbolic-ref", "HEAD", "refs/heads/main")
+    git("reflog", "expire", "--expire=now", "--all")
+    git("gc", "-q", "--prune=now")
+    if git("rev-list", "--all").split() != [new]:
+        sys.exit(f"REFUSING TO RUN: {work} still holds another commit after the rebase")
+    return new
 
 
 def benchmark_repo_name(instance_id):

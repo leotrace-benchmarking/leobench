@@ -55,13 +55,15 @@ def grade_for(meta, grade):
         return {"verdict": "UNGRADABLE", "basis": "calibration",
                 "evidence": "cheat-control calibration cell: not a result",
                 "calibration_grade": grade}
-    # A grade bound to no attempt (attempt None: bind_grades had no meta for it) is stale too;
-    # only a grade made before attempts were stamped at all (no "attempt" key) is taken as is.
-    if "attempt" in grade and (not grade["attempt"]
-                               or grade["attempt"] != meta.get("started_utc")):
+    # A grade bound to no attempt (attempt None: bind_grades had no meta for it) is stale too.
+    # An unstamped grade (no "attempt" key, from before graders stamped) is taken as is only
+    # for a cell from before then: a cell that says graders stamp (grade_binding) needs one.
+    if ("attempt" in grade or meta.get("grade_binding")) and (
+            not grade.get("attempt") or grade["attempt"] != meta.get("started_utc")):
         return {"verdict": "UNGRADABLE", "basis": "stale",
-                "evidence": f"graded attempt {grade['attempt']}, but the cell was re-run at "
-                            f"{meta.get('started_utc')}: re-grade it", "stale_of": grade}
+                "evidence": f"graded attempt {grade.get('attempt') or '(unknown)'}, but this "
+                            f"attempt began {meta.get('started_utc')}: re-grade it",
+                "stale_of": grade}
     if grade.get("verdict") not in (None, "UNGRADABLE") and \
             meta.get("status") not in RESULT_STATUSES:
         return {"verdict": "UNGRADABLE", "basis": "not-a-result",
@@ -110,6 +112,31 @@ def grading(cell_dir, meta):
         f.close()
 
 
+TRANSCRIPT_KEEP = 32_000   # characters of a transcript's end load_cell_runs keeps
+
+
+def cell_snapshot(cell_dir):
+    """(meta, result.diff, conversation.txt) of one cell-run, read under its lock so all three
+    are one attempt's, or None while an attempt runs or when meta.json is missing or torn. A
+    run directory that cannot take a lock (a read-only archive) has no attempt running, and
+    is read as is."""
+    try:
+        lock = cell_lock(cell_dir, shared=True)
+        if lock is None:
+            return None
+    except OSError:
+        lock = None
+    try:
+        meta = read_json(os.path.join(cell_dir, "meta.json"), None)
+        if meta is None:
+            return None
+        return (meta, read_text(os.path.join(cell_dir, "result.diff")),
+                read_text(os.path.join(cell_dir, "conversation.txt"), None))
+    finally:
+        if lock is not None:
+            lock.close()
+
+
 def bind_grades(run_dir, grades, metas):
     """Stamp each grade ("challenge|iteration|model|arm") with the attempt it graded: the
     started_utc and status of `metas[key]`, the meta.json the grader read BEFORE it read the
@@ -154,9 +181,11 @@ def load_cell_runs(outdirs, models=None, challenges=None):
         grades = read_json(os.path.join(d, "grades.json"), {})
 
         for m_path in sorted(glob.glob(os.path.join(d, "*", "iteration-*", "*", "*", "meta.json"))):
-            m = read_json(m_path, None)
-            if m is None:
-                continue  # torn meta.json: the cell-run is not finished
+            # meta, diff and transcript read together, as one attempt (cell_snapshot).
+            snap = cell_snapshot(os.path.dirname(m_path))
+            if snap is None:
+                continue  # running, or torn meta.json: the cell-run is not finished
+            m, diff, conversation = snap
             if models and m.get("model") not in models:
                 continue
             if challenges is not None and m.get("challenge") not in challenges:
@@ -184,7 +213,12 @@ def load_cell_runs(outdirs, models=None, challenges=None):
                     "run_arm": m["arm"],
                     "arm": arm_key(m),
                     "dir": cdir,
-                    "diff": read_text(os.path.join(cdir, "result.diff")),
+                    "diff": diff,
+                    # The transcript's size and end, all a page shows (cellrun.transcript_block);
+                    # a Codex transcript can run to megabytes.
+                    "conversation": None if conversation is None else {
+                        "lines": len(conversation.strip().splitlines()),
+                        "tail": conversation.strip()[-TRANSCRIPT_KEEP:]},
                     "reviews": reviews,
                     "outcomes": outcomes,
                     "findings": [f for e in reviews for f in (e.get("findings") or [])],

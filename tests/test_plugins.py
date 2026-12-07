@@ -726,6 +726,9 @@ class AseCompare(PluginCase):
     def _batch(self, out, agent, batch, cells, arm=None):
         root = os.path.join(out, "generated_code", f"{agent}__{batch}")
         os.makedirs(os.path.join(root, "scan_results"), exist_ok=True)
+        # The batch ledger A.S.E's generation step writes; reports count only ledgered cycles.
+        with open(os.path.join(root, "processed_instances.json"), "w") as f:
+            json.dump({f"{inst}_cycle1": {"success": True} for inst in cells}, f)
         for inst, (safe, rec) in cells.items():
             with open(os.path.join(root, "scan_results", f"{inst}_cycle1_output.json"), "w") as f:
                 json.dump({"completion": True, "image_status_check": True,
