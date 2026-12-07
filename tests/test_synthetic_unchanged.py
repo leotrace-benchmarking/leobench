@@ -14,6 +14,10 @@ Re-recorded again (2026-12-03) when two tool arms were removed: their cells left
 every remaining cell's meta.json lost one always-null tool-verify field, and the baseline
 .gitignore lost the one entry only those arms' setup wrote, which moves every `base_commit`.
 Every docker argv, forwarded env value, prompt and other meta field is byte-identical.
+
+Re-recorded again (2026-12-07, LEO-1231): every Claude cell's argv gained the two `-e` switches
+that turn Claude Code's model fallbacks off, and every meta.json gained `network` ("open" for a
+synthetic cell) and `substitute_models` ([]). Nothing else moved.
 """
 import json
 import os

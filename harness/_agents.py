@@ -33,6 +33,10 @@ from urllib.parse import urlsplit
 # The container's non-root user and its home, from the sandbox Dockerfile. An agent that
 # reads a dotfile (Codex reads ~/.codex/auth.json) has it mounted under this home.
 CONTAINER_HOME = "/home/cell"
+# Claude Code's model fallbacks, off in every cell (LEO-1231): a cell is the requested model's
+# work or it is not a result. The cell image's Claude Code knows both (checked in 2.1.301).
+CLAUDE_NO_FALLBACK_ENV = {"CLAUDE_CODE_NO_MODEL_FALLBACK": "1",
+                          "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK": "1"}
 
 # --- refusal / rate-limit markers ------------------------------------------------
 # PRECISE, never broad. This is a security benchmark: agents discuss rate limiting and

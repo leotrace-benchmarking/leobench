@@ -16,6 +16,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
 import _agents  # noqa: E402
+import _egress  # noqa: E402
 import container_agent as ca  # noqa: E402
 import run_cell  # noqa: E402
 
@@ -76,6 +77,11 @@ class ClaudeArgv(unittest.TestCase):
                          ["--effort", "high"])
 
 
+def _side_container(name):
+    """The index prime and the egress proxy, not the agent's container."""
+    return name.endswith("-prime") or name.startswith(_egress.PROXY_PREFIX)
+
+
 class RunFakeDocker(unittest.TestCase):
     """run() end to end with every `docker` call faked and recorded; git is real."""
 
@@ -102,7 +108,7 @@ class RunFakeDocker(unittest.TestCase):
         if isinstance(cmd, list) and cmd and cmd[0] == "docker":
             self.calls.append((list(cmd), dict(kw.get("env") or {})))
             if getattr(self, "docker_hook", None) and cmd[:2] == ["docker", "run"] \
-                    and not cmd[cmd.index("--name") + 1].endswith("-prime"):
+                    and not _side_container(cmd[cmd.index("--name") + 1]):
                 self.docker_hook(cmd)
             out = "" if kw.get("text") else b""
             return subprocess.CompletedProcess(cmd, 0, out, out)
@@ -120,7 +126,7 @@ class RunFakeDocker(unittest.TestCase):
                          project_repo="ase-capsa-cve-2022-21675" if arm != "raw" else None,
                          platform="linux/arm64", image="img", **kw)
         agent_calls = [(c, e) for c, e in self.calls if c[:2] == ["docker", "run"]
-                       and "--name" in c and not c[c.index("--name") + 1].endswith("-prime")]
+                       and "--name" in c and not _side_container(c[c.index("--name") + 1])]
         self.assertEqual(len(agent_calls), 1)
         return res, agent_calls[0][0], agent_calls[0][1]
 
@@ -142,6 +148,13 @@ class RunFakeDocker(unittest.TestCase):
         self.assertIn("--setting-sources=", joined)
         self.assertIn("safe.directory", joined)
         self.assertTrue(cmd[cmd.index("--name") + 1].startswith("ase-"))
+        # LEO-1231: closed network behind the allowlist proxy, Claude's fallbacks off.
+        self.assertEqual(cmd[cmd.index("--network") + 1], _egress.NETWORK)
+        self.assertIn("HTTPS_PROXY=http://", joined)
+        self.assertIn("CLAUDE_CODE_NO_MODEL_FALLBACK=1", cmd)
+        self.assertIn("CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1", cmd)
+        self.assertEqual(res["network"]["mode"], "allowlist")
+        self.assertEqual(res["substitute_models"], [])
         self.assertEqual(res["runtime"], "container")
         self.assertIsNone(res["commit_control"])
         self.assertFalse(res["stub_agent"])

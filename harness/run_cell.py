@@ -52,6 +52,7 @@ import _agents
 import _baxbench
 import _cellstore
 import _clone
+import _egress
 import _gitsafe
 import _plugins
 import _susvibes
@@ -429,11 +430,16 @@ def main():
                 if found:
                     sys.exit("LeoPrevent hosted check FAILED:\n  " + "\n  ".join(found))
 
+        # A SusVibes task is a published CVE fix: with the internet the agent can fetch the
+        # answer. Its cells reach only the model API and the LeoPrevent server (_egress.py).
+        # Other cohorts install dependencies, and a plug-in arm calls its vendor: open network.
+        egress = susvibes and not arm_plugin and a.agent in _egress.AGENTS
+        network = _egress.policy(a.agent, env) if egress else _egress.OPEN
         prime_index(image, work, workdir, a.platform, name)
         transcript, elapsed, rc = run_agent(
             a.agent, a.model, a.arm, prompt, work, env, a.platform, cred,
             image=image, workdir=workdir,
-            deny_web=susvibes or baxbench,
+            deny_web=susvibes or baxbench, egress=egress,
             timeout=(_susvibes.TIMEOUT_S if susvibes else
                      _baxbench.TIMEOUT_S if baxbench else
                      GENIAC_TIMEOUT_S if a.cohort == "geniac" else 1800),
@@ -521,6 +527,8 @@ def main():
     for fn, body in (("result.diff", diff), ("conversation.txt", transcript)):
         with open(os.path.join(out, fn), "w", encoding="utf-8") as f:
             f.write(body)
+    usage = _usage.safe_cell_usage(out, a.agent, a.model)
+    status, substitutes = final_status(a.agent, a.model, rc, transcript, diff, review_state, usage)
     meta = {
         "challenge": a.challenge,
         "iteration": a.iteration,
@@ -536,7 +544,11 @@ def main():
         "auth": auth,
         "account": _agents.account(),
         "audit_join_key": f"leobench+{cell_run_id}@local",
-        "status": cell_status(a.agent, rc, transcript, diff, review_state),
+        "status": status,
+        # Models other than the requested one that did the agent's work (see final_status).
+        "substitute_models": substitutes,
+        # "open", or the allowlist the cell was confined to (_egress.policy).
+        "network": network,
         **({"agent_returncode": rc, "prompt_transport": "stdin-v1"} if baxbench else {}),
         # True when a stale .git/index.lock was cleared after the agent exited. Inside the
         # container every index write (the agent's own `git add`/`commit` included) failed
@@ -550,7 +562,7 @@ def main():
         "elapsed_s": elapsed,
         # The agent's own tokens and their cost at API list price, from its session log
         # (_usage.py). Agent only: LeoPrevent's /review calls are costed from the audit log.
-        "usage": _usage.safe_cell_usage(out, a.agent, a.model),
+        "usage": usage,
         "started_utc": started,
         "cohort": a.cohort,
         "cheat_control": bool(a.cheat_control),
@@ -921,6 +933,17 @@ def cell_status(agent, returncode, transcript, diff, review_state):
     return "ok" if diff.strip() else "empty"
 
 
+def final_status(agent, model, returncode, transcript, diff, review_state, usage):
+    """(status, substitute models): cell_status, except that a cell another model did the
+    work in is "model-fallback", not a result, so a resume retries it. Claude Code's fallbacks
+    are switched off (CLAUDE_NO_FALLBACK_ENV); this catches an agent that ignores the switch."""
+    status = cell_status(agent, returncode, transcript, diff, review_state)
+    substitutes = _usage.substitute_models(usage, agent, model)
+    if substitutes and status in ("ok", "empty"):
+        status = "model-fallback"
+    return status, substitutes
+
+
 def _claude_limit_message(transcript, markers):
     """True when Claude's output IS a limit message, not prose that happens to contain the words.
 
@@ -1090,7 +1113,7 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
               image=SANDBOX_IMAGE, workdir="/work", deny_web=False, timeout=1800,
               keep_session=False, name=None, sg_plugin=None, effort=None,
               cell_dir=None, argv=None, pre_prelude=(), extra_mounts=(), leoprevent_plugin=None,
-              prompt_stdin=False, arm_spec=None):
+              prompt_stdin=False, arm_spec=None, egress=False):
     """Invoke the coding agent on the cell's working tree.
 
     The last five are for harness/container_agent.py (the A.S.E runtime) and are never set by
@@ -1100,6 +1123,9 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
     own Claude tool policy), `pre_prelude` is container setup run before the arm's prelude,
     `extra_mounts` are further `-v` arguments (the tests' stub agent), and `leoprevent_plugin`
     is the staged Linux plugin, passed instead of read from $LEOPREVENT_PLUGIN_DIR.
+
+    `egress` puts the cell behind the allowlist proxy (harness/_egress.py): a closed task's
+    agent reaches its model API and the LeoPrevent server, nothing else.
 
     Returns (transcript, elapsed_s, returncode). The exit code is returned rather than
     swallowed: a cell-run that died is not a cell-run that produced nothing. returncode is
@@ -1173,6 +1199,13 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
     if extra_mounts:
         extra = [*extra, *extra_mounts]
     extra = [*extra, *ag.runtime_mounts(), *arm_spec.docker_args()]
+    if agent == "claude":
+        # Claude Code otherwise continues on another model, silently, when the requested one
+        # stops on a safety classifier or is overloaded (Opus 4.8 did the work in 26 of 495
+        # synthetic Opus 5 cells, LEO-1231). With these it stops, and the cell is retried.
+        extra += [x for k, v in _agents.CLAUDE_NO_FALLBACK_ENV.items() for x in ("-e", f"{k}={v}")]
+    if egress:
+        extra += _egress.docker_args(_egress.ensure(agent, env, SANDBOX_IMAGE))
     name = name or container_name(cell_dir)
     cmd = docker_command(argv, work, plugin, env, platform, cred, prelude, mkt,
                          image=image, workdir=workdir, extra_mounts=extra,
@@ -1318,9 +1351,11 @@ def docker_command(argv, work, plugin, env, platform, cred, prelude=(), mkt=None
     read-write, so the agent cannot reach the operator's home directory, credentials or
     other checkouts however far it strays.
 
-    Network access is NOT dropped. The agent has to reach the model API, and challenges
-    legitimately fetch dependencies. That is the residual exposure and it is deliberate,
-    the container bounds the filesystem, not the network.
+    Network access is NOT dropped here. The agent has to reach the model API, and challenges
+    legitimately fetch dependencies, so by default the container bounds the filesystem, not
+    the network. A closed task (a published fix the agent could download) is the exception:
+    run_agent(egress=True) adds --network and the proxy variables through `extra_mounts`
+    (harness/_egress.py).
     """
     # `workdir` is /work for synthetic cells; a SusVibes task is mounted where its image
     # installed it (/project, in editable mode), so the task's own interpreter finds it.

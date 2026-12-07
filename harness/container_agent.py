@@ -80,6 +80,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import _agents
+import _egress
 import _plugins
 import _usage
 import run_cell
@@ -414,6 +415,11 @@ def run(work, state, agent, model, arm, prompt, *, effort=None,
     else:
         argv = None                     # run_cell's Codex or Cursor argv, web denied
     started = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    # Every A.S.E task is a published CVE: with the internet the agent can fetch the fix. Its
+    # cells reach only the model API and the LeoPrevent server (_egress.py). A plug-in arm
+    # calls its vendor, so it keeps the open network, as does the tests' stub agent.
+    egress = not plug and not stub_agent and agent in _egress.AGENTS
+    network = _egress.policy(agent, env) if egress else _egress.OPEN
 
     with arm_lock:
         run_cell.prime_index(image, work, work, platform, name, safe_directory=work)
@@ -422,7 +428,7 @@ def run(work, state, agent, model, arm, prompt, *, effort=None,
             image=image, workdir=work, deny_web=True, timeout=timeout, keep_session=True,
             name=name, effort=effort, cell_dir=state, argv=argv,
             pre_prelude=git_setup_prelude(work), extra_mounts=extra_mounts,
-            leoprevent_plugin=leoprevent_plugin, arm_spec=spec)
+            leoprevent_plugin=leoprevent_plugin, arm_spec=spec, egress=egress)
         if agent == "codex" and route == "subscription":
             _agents.return_codex_refresh(os.path.join(state, "_codex"), state)
         stale = run_cell.clear_stale_index_lock(work, name)
@@ -453,7 +459,9 @@ def run(work, state, agent, model, arm, prompt, *, effort=None,
     for fn, body in (("conversation.txt", transcript), ("result.diff", diff)):
         with open(os.path.join(state, fn), "w", encoding="utf-8") as f:
             f.write(body)
-    status = run_cell.cell_status(agent, rc, transcript, diff, review_state)
+    usage = _usage.safe_cell_usage(state, agent, model)
+    status, substitutes = run_cell.final_status(agent, model, rc, transcript, diff, review_state,
+                                                usage)
     if arm == "leoprevent":
         lp_review = leoprevent_review(state, status, agent, transcript)
         write_json(os.path.join(state, "leoprevent_review.json"), lp_review, atomic=True)
@@ -479,8 +487,8 @@ def run(work, state, agent, model, arm, prompt, *, effort=None,
         "returncode": rc, "timed_out": rc is None, "elapsed_s": elapsed,
         # The agent's own tokens and their cost at API list price, from the session log kept
         # in the cell (_usage.py). LeoPrevent's own review cost is measured separately.
-        "usage": _usage.safe_cell_usage(state, agent, model),
-        "status": status,
+        "usage": usage,
+        "status": status, "substitute_models": substitutes, "network": network,
         "diff_lines": len(diff.splitlines()), "stale_index_lock_removed": stale,
         "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
         "claude_tool_policy": ({k: v for k, v in policy.items() if k != "system_prompt"}

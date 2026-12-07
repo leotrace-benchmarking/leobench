@@ -254,6 +254,22 @@ def safe_cell_usage(cell_dir, agent, model=None):
                 "cost_usd_list": None}
 
 
+def _base_model(name):
+    """claude-opus-4-5-20251101 and claude-opus-4-5[1m] are claude-opus-4-5."""
+    return re.sub(r"(-\d{8})?(\[[^\]]*\])?$", "", name or "")
+
+
+def substitute_models(usage, agent, model):
+    """Models other than the requested Claude `model` that did agent work in the cell, from its
+    usage block. Claude Code's own small Haiku calls (titles, summaries) are not agent work.
+    Empty for other agents, for a model alias, and when usage could not be read."""
+    if agent != "claude" or not (model or "").startswith("claude-"):
+        return []
+    want = _base_model(model)
+    return sorted(m for m, v in ((usage or {}).get("models") or {}).items()
+                  if _base_model(m) != want and "haiku" not in m and (v or {}).get("messages"))
+
+
 # --- reading recorded cells back --------------------------------------------------------
 
 def iter_cells(root):
