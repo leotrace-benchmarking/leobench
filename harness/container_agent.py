@@ -473,7 +473,7 @@ def run(work, state, agent, model, arm, prompt, *, effort=None,
             f.write(body)
     usage = _usage.safe_cell_usage(state, agent, model)
     status, substitutes = run_cell.final_status(agent, model, rc, transcript, diff, review_state,
-                                                usage)
+                                                usage, check_model=not stub_agent)
     if arm == "leoprevent":
         lp_review = leoprevent_review(state, status, agent, transcript)
         write_json(os.path.join(state, "leoprevent_review.json"), lp_review, atomic=True)

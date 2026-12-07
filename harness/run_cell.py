@@ -947,12 +947,14 @@ def cell_status(agent, returncode, transcript, diff, review_state):
     return "ok" if diff.strip() else "empty"
 
 
-def final_status(agent, model, returncode, transcript, diff, review_state, usage):
+def final_status(agent, model, returncode, transcript, diff, review_state, usage,
+                 check_model=True):
     """(status, substitute models): cell_status, except that a cell another model did the
     work in is "model-fallback", not a result, so a resume retries it. Claude Code's fallbacks
     are switched off (CLAUDE_NO_FALLBACK_ENV); this catches an agent that ignores the switch."""
     status = cell_status(agent, returncode, transcript, diff, review_state)
-    substitutes = _usage.substitute_models(usage, agent, model)
+    # check_model=False: the tests' stub agent, which is no model.
+    substitutes = _usage.substitute_models(usage, agent, model) if check_model else []
     # Also over "unreviewed": a fallback cell whose review was skipped is still another model's
     # work, and an unreviewed A.S.E cycle is filed (marked invalid) where a fallback is retried.
     # No usage at all on an empty cell is a cell that did nothing, not proof of another model.
