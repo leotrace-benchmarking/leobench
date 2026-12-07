@@ -317,6 +317,14 @@ def leoprevent_review(state, status, agent=None, transcript=None):
     return rec
 
 
+def _stable_path(p):
+    """`p`'s real parent plus its own name: the same while `p` itself is a symlink to its
+    neutral folder (run_cell.neutral_paths), even when that move copied it to another drive
+    and so changed its identity."""
+    p = os.path.abspath(p)
+    return os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
+
+
 def _identity(p):
     """The directory `p` names, by device and inode: the same through any alias (a symlink to it,
     or its old path while it sits at its neutral folder, run_cell.neutral_paths), which a
@@ -334,19 +342,23 @@ def work_lock(work, state=None):
     dirs, so different containers) would edit the same code while recording model evidence
     apart; two on one state dir would mix their session evidence. The lock files sit outside
     both, in this user's private lock directory (_plugins.open_private_lock), keyed by each
-    directory's identity (_identity), so every alias of a tree takes the same lock; a held
-    lock refuses the launch. The container's name is keyed by the tree too (ase_container_name),
+    directory's identity (_identity, so every alias of a tree takes the same lock) and by its
+    stable path (_stable_path, the same across a cross-drive neutral move); a held lock
+    refuses the launch. The container's name is keyed by the tree too (ase_container_name),
     so a container an interrupted launch left running is stopped by the next launch on it."""
     import fcntl
     if state is not None:
         os.makedirs(state, exist_ok=True)
     fds = []
     try:
-        for kind, p in (("work-tree", work), ("state-dir", state)):
-            if p is None:
-                continue
+        # Two locks per directory: by identity (every alias of it) and by stable path (the same
+        # through a neutral move that copied it to another drive and gave it a new identity).
+        keys = [(p, f"{kind}:{how}:{key(p)}")
+                for kind, p in (("work-tree", work), ("state-dir", state)) if p is not None
+                for how, key in (("id", _identity), ("path", _stable_path))]
+        for p, k in keys:
             try:
-                fd = _plugins.open_private_lock(f"{kind}:{_identity(p)}")
+                fd = _plugins.open_private_lock(k)
             except SystemExit as e:
                 raise ContainerAgentError(str(e.code)) from None
             fds.append(fd)

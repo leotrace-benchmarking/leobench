@@ -379,6 +379,20 @@ class RunFakeDocker(unittest.TestCase):
                 self.assertRaises(ca.ContainerAgentError), ca.work_lock(self.work):
             pass
 
+    def test_a_copied_tree_keeps_its_path_lock(self):
+        # Sol round 8: a neutral move across drives copies the tree (new identity); its old
+        # path still takes the lock the first launch holds.
+        locks = os.path.join(self.tmp, "locks")
+        with mock.patch.dict(os.environ, {"LEOBENCH_LOCK_DIR": locks}), \
+                ca.work_lock(self.work):
+            copy = os.path.join(self.tmp, "copied")
+            shutil.copytree(self.work, copy)
+            shutil.rmtree(self.work)
+            os.symlink(copy, self.work)
+            self.addCleanup(lambda: (os.unlink(self.work), os.rename(copy, self.work)))
+            with self.assertRaises(ca.ContainerAgentError), ca.work_lock(self.work):
+                pass
+
     def test_container_is_named_by_the_tree(self):
         # A later launch with another state dir still finds an interrupted launch's container.
         alias = os.path.join(self.tmp, "alias2")

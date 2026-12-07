@@ -82,7 +82,9 @@ fi
 # while the ledger did not change (a generation rebuilding or finishing a cycle changes it), so
 # the scanner stamps each output with the attempt whose code it scanned.
 VID="$(date +%Y%m%dT%H%M%S)-$$-$RANDOM"
-ROUT=".verify/$VID/$OUTDIR"
+# A fixed name inside the private root: --output-dir may point upward (../results), which would
+# make two verifications' remote paths meet again.
+ROUT=".verify/$VID/out"
 RGEN="$RROOT/$ROUT/generated_code/${AGENT}__${BATCH}"
 SNAP="$(mktemp -d)"
 cleanup() { rm -rf "$SNAP"; SSH "rm -rf '$RROOT/.verify/$VID'" 2>/dev/null || true; }
