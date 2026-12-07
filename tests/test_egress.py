@@ -118,6 +118,13 @@ class Proxy(unittest.TestCase):
         self.assertEqual([(x["cell"], x["allowed"]) for x in self.logged],
                          [("cell-1", True), ("cell-1", False)])
 
+    def test_a_chunked_body_is_refused_not_dropped(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.proxy.server_address[1], timeout=10)
+        c.request("POST", f"http://127.0.0.1:{self.up_port}/review", body=iter([b"x"]),
+                  headers={"Proxy-Authorization": self.AUTH.split(": ", 1)[1]},
+                  encode_chunked=True)
+        self.assertEqual(c.getresponse().status, 411)
+
     def test_an_untagged_request_is_asked_for_its_tag(self):
         # git sends the proxy credentials only after a 407 (measured 2026-12-07)
         self.assertEqual(self._get("http://example.com/", auth=False)[0], 407)
@@ -216,6 +223,11 @@ class Attempts(unittest.TestCase):
             f.write(json.dumps({"host": "api.github.com", "allowed": False}) + "\n")
         self.assertEqual(cheat_detect.proxy_attempts(self.d, "codex"), [])
         self.assertEqual(len(cheat_detect.proxy_attempts(self.d, "claude")), 1)
+        # Codex's own startup fetch is one request; a second one is the agent's.
+        with open(os.path.join(self.d, _egress.LOG_FILE), "a") as f:
+            f.write(json.dumps({"host": "api.github.com", "allowed": False}) + "\n")
+        self.assertIn("api.github.com (1x)",
+                      cheat_detect.proxy_attempts(self.d, "codex")[0]["rule"])
 
 
 def _usage_of(**models):

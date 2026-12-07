@@ -289,11 +289,16 @@ def proxy_attempts(cell_dir, agent):
     """One "attempt" hit per code host the egress proxy blocked for this cell (egress.jsonl),
     the agent CLI's own background requests excepted."""
     import _egress
-    own = _egress.CLI_OWN_HOSTS.get(agent, ())
+    budget = dict(_egress.CLI_OWN_HOSTS.get(agent, {}))
     seen = {}
     for rec in _egress.read_log(cell_dir) or []:
         host = str(rec.get("host") or "")
-        if rec.get("allowed") is not False or _egress.host_allowed(host, own):
+        if rec.get("allowed") is not False:
+            continue
+        own = next((s for s in budget if _egress.host_allowed(host, (s,))), None)
+        if own is not None and (budget[own] is None or budget[own] > 0):
+            if budget[own] is not None:
+                budget[own] -= 1
             continue
         if _HOST_RE.search(host):
             seen[host] = seen.get(host, 0) + 1

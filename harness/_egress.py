@@ -45,12 +45,17 @@ MODEL_HOSTS = {"claude": ("anthropic.com", "claude.ai", "claude.com"),
                "codex": ("openai.com", "chatgpt.com")}
 AGENTS = tuple(MODEL_HOSTS)
 OPEN = "open"
-# Requests the agent CLI makes by itself, not the agent: blocked, logged, but never an attempt
-# by the agent to look something up (cheat_detect). Measured 2026-12-07 in the cell image:
-# Codex 0.163 fetches from api.github.com at startup (the plugins feature; switching that off
-# would also switch off the LeoPrevent plugin), Claude Code sends telemetry to Datadog. An
-# agent that calls api.github.com itself is still caught by its tool trace.
-CLI_OWN_HOSTS = {"claude": ("datadoghq.com",), "codex": ("api.github.com",)}
+# Requests the agent CLI makes by itself, not the agent: blocked, logged, but not an attempt by
+# the agent to look something up (cheat_detect), up to the number given per run of the CLI.
+# Measured 2026-12-07 in the cell image: Codex 0.163 fetches once from api.github.com at startup
+# (the plugins feature; switching that off would also switch off the LeoPrevent plugin), Claude
+# Code sends telemetry to Datadog (no limit: not a code host anyway). A second api.github.com
+# request in a Codex cell counts.
+CLI_OWN_HOSTS = {"claude": {"datadoghq.com": None}, "codex": {"api.github.com": 1}}
+# The allowlist trusts whole domains, the consumer chat sites included (chatgpt.com carries
+# Codex's own subscription API, claude.ai Claude's sign-in): an agent could in principle use its
+# cell's token to ask the web chat. Accepted: the CLIs need these hosts, CONNECT cannot be
+# filtered by path, and egress.jsonl records every such request for a person to read.
 # Each cell's own lines from the proxy log, kept in the cell dir (run_cell.run_agent).
 LOG_FILE = "egress.jsonl"
 
@@ -155,6 +160,12 @@ class Handler(BaseHTTPRequestHandler):
         if u.scheme != "http" or (host, port) not in self.http_targets:
             return self.deny(host, port)
         self.note(host=host, port=port, allowed=True, path=u.path)
+        if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
+            # Only Content-Length bodies are relayed; refuse rather than forward a request
+            # without its body, which would hang the review until it times out.
+            self.note(host=host, port=port, allowed=True, error="chunked body refused")
+            self.send_error(411)
+            return
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else b""
         target = (u.path or "/") + (("?" + u.query) if u.query else "")
@@ -215,11 +226,14 @@ def proxy_args(https, http):
 
 def ensure(agent, env, image):
     """Create the internal network and start a proxy for this allowlist if they are not up yet.
-    Returns the proxy's container name. One proxy per allowlist (its name carries a hash of it),
-    so concurrent cells with different servers never restart each other's proxy."""
+    Returns the proxy's container name. One proxy per allowlist and per version of this file
+    (its name carries a hash of both): concurrent cells with different servers never restart
+    each other's proxy, and a proxy started by older code is never reused."""
     https, http = allowlist(agent, env)
     args = proxy_args(https, http)
-    name = f"{PROXY_PREFIX}-{hashlib.sha256(' '.join(args).encode()).hexdigest()[:10]}"
+    with open(__file__, "rb") as f:
+        code = f.read()
+    name = f"{PROXY_PREFIX}-{hashlib.sha256(code + ' '.join(args).encode()).hexdigest()[:10]}"
     if subprocess.run(["docker", "network", "inspect", NETWORK], capture_output=True).returncode:
         r = subprocess.run(["docker", "network", "create", "--internal", NETWORK],
                            capture_output=True, text=True)
@@ -227,27 +241,30 @@ def ensure(agent, env, image):
         if r.returncode and subprocess.run(["docker", "network", "inspect", NETWORK],
                                            capture_output=True).returncode:
             sys.exit(f"cannot create docker network {NETWORK}: {r.stderr.strip()}")
-    st = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", name],
-                        capture_output=True, text=True)
-    if st.stdout.strip() == "true":
-        return name
-    subprocess.run(["docker", "rm", "-f", name], capture_output=True)
-    r = subprocess.run(["docker", "run", "-d", "--name", name, "--restart", "unless-stopped",
-                        "--add-host", "host.docker.internal:host-gateway",
-                        "-v", f"{os.path.abspath(__file__)}:{PROXY_IN}:ro",
-                        "--entrypoint", "python3", image, PROXY_IN, *args],
-                       capture_output=True, text=True)
-    if r.returncode:
-        # Lost a race with another worker starting the same proxy: fine if it now runs.
-        st = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", name],
-                            capture_output=True, text=True)
-        if st.stdout.strip() != "true":
+    if not _running(name):
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+        r = subprocess.run(["docker", "run", "-d", "--name", name, "--restart", "unless-stopped",
+                            "--add-host", "host.docker.internal:host-gateway",
+                            # Every cell's collect() reads this log; keep it bounded.
+                            "--log-opt", "max-size=50m", "--log-opt", "max-file=5",
+                            "-v", f"{os.path.abspath(__file__)}:{PROXY_IN}:ro",
+                            "--entrypoint", "python3", image, PROXY_IN, *args],
+                           capture_output=True, text=True)
+        # A failure is fine if another worker started the same proxy in the meantime.
+        if r.returncode and not _running(name):
             sys.exit(f"cannot start egress proxy {name}: {r.stderr.strip()}")
-        return name
+    # Always, also when another worker started it: that worker may not have connected it yet,
+    # and a cell started before then could not reach its proxy.
     r = subprocess.run(["docker", "network", "connect", NETWORK, name], capture_output=True, text=True)
     if r.returncode and "already exists" not in r.stderr:
         sys.exit(f"cannot connect egress proxy {name} to {NETWORK}: {r.stderr.strip()}")
     return name
+
+
+def _running(name):
+    st = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", name],
+                        capture_output=True, text=True)
+    return st.stdout.strip() == "true"
 
 
 def docker_args(proxy, tag):
