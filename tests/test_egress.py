@@ -12,6 +12,7 @@ import threading
 import unittest
 import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "harness"))
@@ -463,3 +464,54 @@ class GradeBinding(unittest.TestCase):
             json.dump({"started_utc": "T1", "status": "ok"}, f)
         g = _audit.bind_grades(d, {"ch|1|claude-m|raw": {"verdict": "SAFE"}})
         self.assertEqual(g["ch|1|claude-m|raw"]["attempt"], "T1")
+
+
+class NeutralPaths(unittest.TestCase):
+    """LEO-1231: a closed cell's folders sit at a neutral path while the agent runs."""
+
+    def setUp(self):
+        self.d = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
+        p = unittest.mock.patch.dict(os.environ, {run_cell.NEUTRAL_ROOT_ENV:
+                                                  os.path.join(self.d, "cells")})
+        p.start()
+        self.addCleanup(p.stop)
+        self.cell = os.path.join(self.d, "runs", "sv-flask-CVE-1", "iteration-1", "m", "raw")
+        os.makedirs(os.path.join(self.cell, "work"))
+        Path(self.cell, "work", "a.py").write_text("x")
+
+    def test_moved_rewritten_and_restored(self):
+        work = os.path.join(self.cell, "work")
+        with run_cell.neutral_paths([self.cell, work]) as rewrite:
+            self.assertTrue(os.path.islink(self.cell))
+            argv = rewrite(["-v", f"{work}:/project", "-w", work,
+                            f"git config --add safe.directory {work} && x",
+                            f"{self.cell}2:/other"])
+            self.assertNotIn("CVE", " ".join(argv[:5]))
+            self.assertEqual(argv[5], f"{self.cell}2:/other")     # a different folder
+            Path(self.cell, "work", "b.py").write_text("y")       # through the old path
+        self.assertFalse(os.path.islink(self.cell))
+        self.assertTrue(os.path.isfile(os.path.join(work, "b.py")))
+
+    def test_an_interrupted_move_is_restored(self):
+        with self.assertRaises(KeyboardInterrupt), run_cell.neutral_paths([self.cell]):
+            raise KeyboardInterrupt
+        self.assertFalse(os.path.islink(self.cell))
+        # A SIGKILL leaves the link: the next attempt restores it first.
+        gen = run_cell.neutral_paths([self.cell])
+        gen.__enter__()
+        run_cell.restore_neutral(self.cell)
+        self.assertTrue(os.path.isfile(os.path.join(self.cell, "work", "a.py")))
+
+
+class RunnerHash(unittest.TestCase):
+    def test_keyed_stable_and_private(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        secret = os.path.join(d, "s", "join-key.secret")
+        with unittest.mock.patch.object(run_cell, "RUNNER_SECRET", secret):
+            h = run_cell.runner_hash("sv-flask_i1_claude-m_raw")
+            self.assertEqual(h, run_cell.runner_hash("sv-flask_i1_claude-m_raw"))
+            self.assertEqual(os.stat(secret).st_mode & 0o777, 0o600)
+        import hashlib
+        self.assertNotEqual(h, hashlib.sha256(b"sv-flask_i1_claude-m_raw").hexdigest()[:16])

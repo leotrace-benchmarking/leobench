@@ -3,6 +3,7 @@
 The real-Docker end-to-end smoke (stub agent) lives in the AICGSecEval fork,
 tests/test_container_runtime.py, because it exercises the fork's cycle prep and records too.
 """
+import hashlib
 import json
 import os
 import shutil
@@ -111,6 +112,11 @@ class RunFakeDocker(unittest.TestCase):
         batch = os.path.join(self.tmp, "generated_code", "claude_code__b")
         self.work = os.path.join(batch, "Inst_CVE-1_cycle1")
         self.state = os.path.join(batch, "_security", "Inst_CVE-1_cycle1")
+        # Where a closed cell's folders are while the agent runs (run_cell.neutral_paths).
+        cells = os.path.join(self.tmp, "home", ".cache", "leobench", "cells")
+        self.nwork, self.nstate = (
+            os.path.join(cells, "n" + hashlib.sha256(os.path.abspath(p).encode()).hexdigest()[:16])
+            for p in (self.work, self.state))
         os.makedirs(self.work)
         with open(os.path.join(self.work, "a.py"), "w") as f:
             f.write("def f():\n    <MASKED>\n")
@@ -163,11 +169,13 @@ class RunFakeDocker(unittest.TestCase):
     def test_raw_claude_container_argv(self):
         res, cmd, env = self.go()
         joined = " ".join(cmd)
+        # LEO-1231: no host path the container can see names the task.
+        self.assertNotIn("Inst_CVE", joined)
         # Same absolute path inside the container, and that is the workdir.
-        self.assertIn(f"{self.work}:{self.work}", cmd)
-        self.assertEqual(cmd[cmd.index("-w") + 1], self.work)
+        self.assertIn(f"{self.nwork}:{self.nwork}", cmd)
+        self.assertEqual(cmd[cmd.index("-w") + 1], self.nwork)
         # Per-cell Claude home in the fork's state dir, never in the repo.
-        self.assertIn(f"{self.state}/_claude:/home/cell/.claude", cmd)
+        self.assertIn(f"{self.nstate}/_claude:/home/cell/.claude", cmd)
         # Credential by NAME only; no secret value anywhere on the argv.
         self.assertIn("CLAUDE_CODE_OAUTH_TOKEN", cmd)
         self.assertEqual(env["CLAUDE_CODE_OAUTH_TOKEN"], TOKEN)
@@ -233,7 +241,7 @@ class RunFakeDocker(unittest.TestCase):
                       joined)
         self.assertNotIn("--dangerously-skip-permissions", joined)
         self.assertIn(f"{staged}:/plugin:ro", cmd)
-        self.assertIn(f"{self.state}/_leoprevent:/home/cell/.config/leoprevent", cmd)
+        self.assertIn(f"{self.nstate}/_leoprevent:/home/cell/.config/leoprevent", cmd)
         self.assertNotIn("/leoprevent-mkt", joined)
         self.assertEqual(cmd[cmd.index("--add-host") + 1], "host.docker.internal:host-gateway")
         for var in ("LEOPREVENT_SERVER_URL", "LEOPREVENT_TIER", "CLAUDE_CODE_OAUTH_TOKEN"):
@@ -272,12 +280,12 @@ class RunFakeDocker(unittest.TestCase):
         self.assertIn("codex plugin marketplace add /leoprevent-mkt", joined)
         self.assertIn("codex plugin add leoprevent@leotrace-local", joined)
         mkt = os.path.join(self.state, "_codex-mkt")
-        self.assertIn(f"{mkt}:/leoprevent-mkt:ro", cmd)
+        self.assertIn(f"{self.nstate}/_codex-mkt:/leoprevent-mkt:ro", cmd)
         self.assertTrue(os.path.isfile(os.path.join(mkt, "plugins", "leoprevent", "bin",
                                                     "leoprevent-plugin")))
         self.assertIn(f"{staged}:/plugin:ro", cmd)
-        self.assertIn(f"{self.state}/_leoprevent:/home/cell/.config/leoprevent", cmd)
-        self.assertIn(f"{self.state}/_codex:/home/cell/.codex", cmd)
+        self.assertIn(f"{self.nstate}/_leoprevent:/home/cell/.config/leoprevent", cmd)
+        self.assertIn(f"{self.nstate}/_codex:/home/cell/.codex", cmd)
         self.assertEqual(env["LEOPREVENT_SERVER_URL"], "http://host.docker.internal:8787")
         for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
             self.assertNotIn(k, env)

@@ -280,6 +280,8 @@ def main():
     if not remove_container(name):
         sys.exit(f"REFUSING TO RUN: container {name} from a previous attempt is still running "
                  f"and could not be removed; it writes into {out}/work")
+    # An attempt killed while its folders were at their neutral path left `out` a symlink.
+    restore_neutral(out)
 
     # Clear any leftovers from a previous interrupted attempt at this cell-run, so its
     # outputs can never be a mix of two executions. meta.json is removed first: while it is absent the cell
@@ -355,8 +357,9 @@ def main():
     cell_id = f"{a.challenge}_{a.model}_{a.arm}"
     cell_run_id = f"{a.challenge}_i{a.iteration}_{a.model}_{a.arm}"
     # The git identity the LeoPrevent audit log is joined on. A SusVibes agent may not see its
-    # task in it, so there it is a hash of the cell-run id (synthetic keeps the readable one).
-    join_key = (f"leobench+{hashlib.sha256(cell_run_id.encode()).hexdigest()[:16]}@local"
+    # task in it, so there it is a keyed hash of the cell-run id (runner_hash: a plain hash
+    # could be matched against the public cohort's ids); synthetic keeps the readable one.
+    join_key = (f"leobench+{runner_hash(cell_run_id)}@local"
                 if a.cohort == "susvibes" else f"leobench+{cell_run_id}@local")
 
     # Claim marker: lets status.py distinguish "a worker is on this" from "not started",
@@ -673,6 +676,32 @@ def capture_diff(work, baseline):
         _gitsafe.git_argv(work, "diff", "--cached", baseline), cwd=work, env=_gitsafe.git_env(), capture_output=True,
         text=True, check=True,
     ).stdout
+
+
+RUNNER_SECRET = os.path.join(os.path.expanduser("~"), ".config", "leobench", "join-key.secret")
+
+
+def runner_hash(text):
+    """HMAC-SHA256 of `text` under this runner's own secret (RUNNER_SECRET, made on first use,
+    mode 0600), 16 hex digits. The mapping back is meta.json's, on the runner; without the
+    secret the value cannot be matched to a task."""
+    import hmac
+    try:
+        with open(RUNNER_SECRET, "rb") as f:
+            key = f.read()
+    except FileNotFoundError:
+        import secrets
+        os.makedirs(os.path.dirname(RUNNER_SECRET), mode=0o700, exist_ok=True)
+        key = secrets.token_hex(32).encode()
+        try:
+            fd = os.open(RUNNER_SECRET, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:             # another worker made it first
+            with open(RUNNER_SECRET, "rb") as f:
+                key = f.read()
+        else:
+            with os.fdopen(fd, "wb") as f:
+                f.write(key)
+    return hmac.new(key, text.encode(), "sha256").hexdigest()[:16]
 
 
 def baseline_synthetic(chdir, work, cell_run_id, cohort="synthetic"):
@@ -1254,29 +1283,110 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
                          name=name, backstop_s=timeout + BACKSTOP_GRACE_S,
                          sg_plugin=sg_plugin, cell_dir=cell_dir,
                          plugin_in=ag.plugin_in, stdin_open=prompt_stdin)
-    t0 = time.time()
+    def launch(cmd):
+        t0 = time.time()
+        try:
+            p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=timeout,
+                               **({"input": prompt} if prompt_stdin else {}))
+        except subprocess.TimeoutExpired as e:
+            remove_container(name)
+            if proxy:
+                _egress.collect(tag, egress_log)
+            # What the agent had printed before the kill. Captured output arrives as bytes here
+            # even under text=True, so it is decoded rather than concatenated.
+            partial = "".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else (x or "")
+                              for x in (e.stdout, e.stderr))
+            return (partial + f"\n[leobench] agent timed out after {timeout}s; "
+                              f"container {name} removed\n"), round(time.time() - t0, 1), None
+        except BaseException:
+            remove_container(name)
+            if proxy:
+                _egress.collect(tag, egress_log)
+            raise
+        if proxy:
+            # What this cell's agent tried to reach, allowed or blocked (cheat_detect reads it).
+            _egress.collect(tag, egress_log)
+        return (p.stdout or "") + (p.stderr or ""), round(time.time() - t0, 1), p.returncode
+
+    if egress:
+        # A closed cell's folders sit at a neutral path while the agent runs: Docker shows a
+        # container its bind mounts' host paths (/proc/self/mountinfo on Linux), and the cell's
+        # path names the task (LEO-1231).
+        with neutral_paths([cell_dir, work]) as rewrite:
+            return launch(rewrite(cmd))
+    return launch(cmd)
+
+
+# Where a closed cell's folders are while its agent runs (neutral_paths).
+NEUTRAL_ROOT_ENV = "LEOBENCH_NEUTRAL_ROOT"
+
+
+def neutral_root():
+    """$LEOBENCH_NEUTRAL_ROOT, else ~/.cache/leobench/cells. A move to another filesystem
+    copies (shutil.move), so a runs folder on another disk can set it beside the runs."""
+    return os.path.abspath(os.environ.get(NEUTRAL_ROOT_ENV) or os.path.join(
+        os.path.expanduser("~"), ".cache", "leobench", "cells"))
+
+
+def restore_neutral(path):
+    """Undo an interrupted neutral_paths: `path` (or a link it leads through) is a symlink to
+    its neutral folder."""
+    path = os.path.abspath(path)
+    for _ in range(8):                  # follow the caller's own links (A.S.E's ws- dir)
+        if not os.path.islink(path):
+            return
+        target = os.readlink(path)
+        if os.path.dirname(os.path.abspath(target)) == neutral_root():
+            break
+        path = os.path.join(os.path.dirname(path), target)
+    if os.path.islink(path):
+        target = os.readlink(path)
+        os.unlink(path)
+        if os.path.isdir(target):
+            shutil.move(target, path)
+
+
+@contextlib.contextmanager
+def neutral_paths(paths):
+    """Move each folder in `paths` (nested ones ride along with their parent) to
+    <neutral_root>/n<hash> for the duration, with a symlink at the old path so every harness
+    path keeps working, and yield a function that rewrites a docker argv to the neutral paths.
+    The folders move back afterwards, also on an error or an interrupt."""
+    roots = []
+    for p in sorted({os.path.abspath(x) for x in paths if x}, key=len):
+        if not any(p == r or p.startswith(r + os.sep) for r in roots):
+            roots.append(p)
+    moved = []
     try:
-        p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=timeout,
-                           **({"input": prompt} if prompt_stdin else {}))
-    except subprocess.TimeoutExpired as e:
-        remove_container(name)
-        if proxy:
-            _egress.collect(tag, egress_log)
-        # What the agent had printed before the kill. Captured output arrives as bytes here
-        # even under text=True, so it is decoded rather than concatenated.
-        partial = "".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else (x or "")
-                          for x in (e.stdout, e.stderr))
-        return (partial + f"\n[leobench] agent timed out after {timeout}s; "
-                          f"container {name} removed\n"), round(time.time() - t0, 1), None
-    except BaseException:
-        remove_container(name)
-        if proxy:
-            _egress.collect(tag, egress_log)
-        raise
-    if proxy:
-        # What this cell's agent tried to reach, allowed or blocked (cheat_detect reads it).
-        _egress.collect(tag, egress_log)
-    return (p.stdout or "") + (p.stderr or ""), round(time.time() - t0, 1), p.returncode
+        for r in roots:
+            restore_neutral(r)
+            base = neutral_root()
+            os.makedirs(base, mode=0o700, exist_ok=True)
+            dst = os.path.join(base, "n" + hashlib.sha256(r.encode()).hexdigest()[:16])
+            if os.path.lexists(dst):
+                shutil.rmtree(dst)          # left by a run killed before it linked back
+            shutil.move(r, dst)
+            os.symlink(dst, r)
+            moved.append((r, dst))
+        pairs = []
+        for r, dst in moved:
+            pairs += [(r, dst), (os.path.realpath(os.path.dirname(r))
+                                 + os.sep + os.path.basename(r), dst)]
+
+        # A path ends at a separator, a quote, white space, `:` (a -v spec) or the string's end.
+        subs = [(re.compile(re.escape(old) + r"(?=$|[/:\s'\"])"), new) for old, new in pairs]
+
+        def rewrite(argv):
+            out = []
+            for a in argv:
+                for rx, new in subs:
+                    a = rx.sub(lambda _m, n=new: n, a)
+                out.append(a)
+            return out
+        yield rewrite
+    finally:
+        for r, _ in reversed(moved):
+            restore_neutral(r)
 
 
 # How far past the harness's own timeout the in-container `timeout` fires. It is a backstop

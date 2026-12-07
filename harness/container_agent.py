@@ -322,6 +322,9 @@ def run(work, state, agent, model, arm, prompt, *, effort=None,
     if arm not in ARMS and not plug:
         raise ContainerAgentError(f"unknown arm {arm!r} (container runtime: "
                                   f"{', '.join([*ARMS, *_plugins.load()])})")
+    # An attempt killed while the cell sat at its neutral path (run_cell.neutral_paths).
+    run_cell.restore_neutral(work)
+    run_cell.restore_neutral(state)
     work = os.path.realpath(work)
     state = os.path.abspath(state)
     if not os.path.isdir(os.path.join(work, ".git")):
