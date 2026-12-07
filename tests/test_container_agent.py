@@ -351,6 +351,38 @@ class RunFakeDocker(unittest.TestCase):
                 ca.work_lock(self.work):   # released after the first owner leaves
             pass
 
+    def test_state_dir_in_use_is_refused(self):
+        locks = os.path.join(self.tmp, "locks")
+        other = os.path.join(self.tmp, "other-work")
+        with mock.patch.dict(os.environ, {"LEOBENCH_LOCK_DIR": locks}), \
+                ca.work_lock(self.work, self.state), \
+                self.assertRaises(ca.ContainerAgentError) as e:
+            ca.run(other, self.state, "claude", "m", "raw", "p")
+        self.assertIn("in use", str(e.exception))
+
+    def test_lock_key_survives_the_neutral_move(self):
+        # While the tree sits at its neutral folder, its old path is a symlink to it.
+        moved = os.path.join(self.tmp, "neutral")
+        os.rename(self.work, moved)
+        os.symlink(moved, self.work)
+        self.addCleanup(lambda: (os.unlink(self.work), os.rename(moved, self.work)))
+        self.assertEqual(os.path.realpath(self.work), moved)
+        self.assertEqual(ca._stable_path(self.work), self.work)
+
+    def test_repo_in_state_dir_is_refused(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": TOKEN,
+                                          "LEOBENCH_LOCK_DIR": os.path.join(self.tmp, "l")}), \
+                self.assertRaises(ca.ContainerAgentError) as e:
+            ca.run(self.work, os.path.dirname(self.work), "claude", "m", "raw", "p")
+        self.assertIn("inside the state dir", str(e.exception))
+
+    def test_dirty_tree_is_refused(self):
+        with open(os.path.join(self.work, "leftover.py"), "w") as f:
+            f.write("x = 1\n")
+        with self.assertRaises(ca.ContainerAgentError) as e:
+            self.go()
+        self.assertIn("uncommitted", str(e.exception))
+
     def test_state_in_repo_is_refused(self):
         with mock.patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": TOKEN}), \
                 self.assertRaises(ca.ContainerAgentError):

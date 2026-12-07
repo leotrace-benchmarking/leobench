@@ -165,6 +165,11 @@ def capture_cell(t, agent, arm):
         meta = json.load(f)
     for k in ("started_utc", "elapsed_s"):
         meta.pop(k, None)
+    # Keyed by the attempt's start (LEO-1231: a re-run's review events never join an earlier
+    # attempt's), so they differ every run; their presence is what is compared.
+    for k in ("audit_join_key", "base_commit"):
+        if k in meta:
+            meta[k] = f"<per-attempt {k}>"
     with open(os.path.join(cell, "conversation.txt")) as f:
         conversation = f.read()
     return _norm({"docker": calls, "meta": meta, "conversation": conversation,

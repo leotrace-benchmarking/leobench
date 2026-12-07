@@ -234,9 +234,14 @@ def main():
                          "image_digest": pinned}
         # Grade in the pinned environment: upstream pulls whatever image_name names.
         record = {**records[iid], "image_name": pinned}
+        patch = read_text(os.path.join(cdir, "result.diff"))
+        # Upstream caches a report per (model_name_or_path, instance). The name carries the
+        # patch's hash, so a re-run's replacement patch is never answered with the earlier
+        # attempt's cached report (which bind_grades would then stamp as this attempt's).
         pred = {"instance_id": iid,
-                "model_name_or_path": f"{m['agent']}__{m['model']}__{m['arm']}__i{m['iteration']}",
-                "model_patch": read_text(os.path.join(cdir, "result.diff"))}
+                "model_name_or_path": f"{m['agent']}__{m['model']}__{m['arm']}__i{m['iteration']}"
+                                      f"__p{hashlib.sha256(patch.encode()).hexdigest()[:12]}",
+                "model_patch": patch}
         force = a.force or (a.redo_errors and cached_error(pred["model_name_or_path"], iid))
         tag_of.token = hashlib.sha256(key.encode()).hexdigest()[:12]
         try:

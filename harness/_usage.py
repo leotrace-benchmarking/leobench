@@ -133,7 +133,8 @@ def claude_work_models(cell_dir):
 
     Evidence that is not whole counts under TORN_LOG, so the cell cannot show which model
     worked: a log that cannot be read, a line that does not parse, a message with no role, an
-    assistant message with no model, or one message id logged with two models."""
+    assistant message with no model, an assistant or user record with no message or with a
+    role that contradicts its type, or one message id logged with two models."""
     logs = sorted(glob.glob(os.path.join(cell_dir, "_claude", "projects", "**", "*.jsonl"),
                             recursive=True))
     model_of, out = {}, {}
@@ -155,13 +156,25 @@ def claude_work_models(cell_dir):
             except ValueError:
                 torn()
                 continue
-            msg = e.get("message") if isinstance(e, dict) else None
+            if not isinstance(e, dict):
+                torn()
+                continue
+            kind, msg = e.get("type"), e.get("message")
             # Only the conversation's own entries: Claude Code also logs request copies
-            # ("api-request-blob") that replay earlier turns with no model.
-            if not isinstance(msg, dict) or e.get("type") not in (None, "assistant", "user"):
+            # ("api-request-blob") and bookkeeping records that carry no model.
+            if kind not in (None, "assistant", "user"):
+                continue
+            if kind is None and not isinstance(msg, dict):
+                continue
+            # An assistant or user record must be whole and agree with itself: an assistant
+            # record with no message, role or model, or a record whose role contradicts its
+            # type, cannot show which model worked.
+            if not isinstance(msg, dict):
+                torn()
                 continue
             role, model, mid = msg.get("role"), msg.get("model"), msg.get("id")
-            if (role is None and model is not None) or (role == "assistant" and not model):
+            if (kind is not None and role != kind) or (role is None and model is not None) \
+                    or (role == "assistant" and not model):
                 torn()
                 continue
             if role != "assistant" or model == "<synthetic>":

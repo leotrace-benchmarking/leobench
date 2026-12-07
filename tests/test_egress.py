@@ -309,6 +309,9 @@ class Attempts(unittest.TestCase):
         self.assertFalse(m("./fetch flask --via npm", ["registry.npmjs.org"]))  # an argument
         self.assertTrue(m("FOO=1 sudo python3 -m pip install x", ["pypi.org"]))
         self.assertTrue(m("ls; npx create-x", ["registry.npmjs.org"]))
+        # Sol round 6: a separator inside a quoted argument does not start a command.
+        self.assertFalse(m('echo "done; npm install x"', ["registry.npmjs.org"]))
+        self.assertTrue(m("echo 'a' && npm i x", ["registry.npmjs.org"]))
 
     def test_an_incomplete_record_is_unverified_even_for_a_clean_transcript(self):
         r = self.cell(["ls"], {"mode": "allowlist"}, egress=[])
@@ -460,7 +463,15 @@ class ModelFallback(unittest.TestCase):
         for bad in ({"message": {"role": "assistant", "id": "2"}},            # no model
                     {"message": {"id": "3", "model": "claude-haiku-4-5"}},    # no role
                     {"message": {"role": "assistant", "id": "1",              # id, 2 models
-                                 "model": "claude-haiku-4-5"}}):
+                                 "model": "claude-haiku-4-5"}},
+                    # Sol round 6: an assistant record with no message, no role or model,
+                    # or a role that contradicts its type.
+                    {"type": "assistant"},
+                    {"type": "assistant", "message": {"id": "4"}},
+                    {"type": "assistant", "message": {"role": "user", "id": "5",
+                                                      "model": "claude-haiku-4-5"}},
+                    {"type": "user", "message": {"role": "assistant", "id": "6",
+                                                 "model": "claude-haiku-4-5"}}):
             with open(os.path.join(main, "s.jsonl"), "w") as f:
                 f.write(json.dumps(ok) + "\n" + json.dumps(bad) + "\n")
             self.assertEqual(_usage.claude_work_models(d),
@@ -560,6 +571,77 @@ class GradeBinding(unittest.TestCase):
         run.close()
         meta, diff, tx = _audit.cell_snapshot(cell)
         self.assertEqual((meta["started_utc"], diff, tx), ("T1", "+a\n", None))
+
+    def test_a_reader_without_write_access_still_locks(self):
+        # Sol round 6: a reader that cannot write the lock file must not read unlocked.
+        import _audit
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        cell = os.path.join(d, "ch", "iteration-1", "m", "raw")
+        os.makedirs(cell)
+        with open(os.path.join(cell, "meta.json"), "w") as f:
+            json.dump({"started_utc": "T1"}, f)
+        run = _audit.cell_lock(cell)                 # the attempt's owner holds it
+        lock = os.path.join(d, ".locks", "ch", "iteration-1", "m", "raw.lock")
+        os.chmod(lock, 0o444)
+        self.assertIsNone(_audit.cell_snapshot(cell))  # read-only, still held: no read
+        run.close()
+        self.assertEqual(_audit.cell_snapshot(cell)[0]["started_utc"], "T1")
+        # A writable cell whose lock cannot be made at all is not read unlocked.
+        os.chmod(lock, 0o644)
+        os.remove(lock)
+        locks = os.path.join(d, ".locks", "ch", "iteration-1", "m")
+        os.chmod(locks, 0o555)
+        self.addCleanup(os.chmod, locks, 0o755)
+        self.assertIsNone(_audit.cell_snapshot(cell))
+
+    def test_ase_reports_bind_to_the_attempt_and_the_batch(self):
+        # Sol round 6: cycle numbers survive an invalid cycle; another model's cycle is not
+        # the batch's; compare_runs counts only current outputs; a review outside the
+        # attempt's window is not its review.
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
+            __file__))), "ase", "scripts"))
+        import _attempts
+        import compare_runs
+        import report_ase
+        import report_ase_html
+        out = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, out, ignore_errors=True)
+        b = os.path.join(out, "generated_code", "claude_code__x")
+        os.makedirs(os.path.join(b, "scan_results"))
+        want = {"agent": "claude_code", "model": "m", "agent_runtime": "container"}
+        with open(os.path.join(b, "batch.json"), "w") as f:
+            json.dump(want, f)
+        led = {"T_cycle1": {"success": True, "attempt": "B", "requested": want,
+                            "finished": 1000.0, "time": 100.0},
+               "T_cycle2": {"success": True, "attempt": "C", "requested": want},
+               "T_cycle3": {"success": True, "attempt": "D",
+                            "requested": {**want, "model": "other"}}}
+        with open(os.path.join(b, "processed_instances.json"), "w") as f:
+            json.dump(led, f)
+        rows = []
+        for cyc, att in ((1, "A"), (2, "C"), (3, "D")):   # cycle 1's output is attempt A's
+            row = {"instance_id": f"T_cycle{cyc}", "completion": True, "image_status_check": True,
+                   "test_case_check": True, "poc_check": True, "attempt": att}
+            rows.append(row)
+            with open(os.path.join(b, "scan_results", f"T_cycle{cyc}_output.json"), "w") as f:
+                json.dump(row, f)
+        with open(os.path.join(b, "scan_results.json"), "w") as f:
+            json.dump(rows, f)
+        self.assertEqual(_attempts.current(b), {"T_cycle1": "B", "T_cycle2": "C"})
+        self.assertEqual(report_ase.load_scan(out, "claude_code", "x"),
+                         {"T": [report_ase.BROKEN, report_ase.SAFE]})   # cycle 2 stays 2
+        self.assertEqual(compare_runs.load_cells(out, "claude_code", "x", {"T"}),
+                         {("T", 2): compare_runs.SAFE})
+        w = _attempts.window(led["T_cycle1"])
+        self.assertTrue(report_ase_html._in_some_window({"_timestamp": 950.0}, [w]))
+        self.assertFalse(report_ase_html._in_some_window({"_timestamp": 500.0}, [w]))
+        self.assertTrue(report_ase_html._in_some_window({"_timestamp": 1.0}, [None]))
+        before = _attempts.fingerprint([b])
+        led["T_cycle2"]["attempt"] = "E"
+        with open(os.path.join(b, "processed_instances.json"), "w") as f:
+            json.dump(led, f)
+        self.assertNotEqual(_attempts.fingerprint([b]), before)
 
     def test_cell_lock_and_grading(self):
         import _audit

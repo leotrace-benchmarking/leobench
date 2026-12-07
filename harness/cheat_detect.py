@@ -326,13 +326,34 @@ TOOL_HOSTS = {
 }
 
 
+def _command_words(text):
+    """The commands in `text` as word lists, split at ; & | and newlines outside quotes, so a
+    separator inside a quoted argument (`echo "a; npm"`) does not start a command. Text the
+    shell could not parse (an unclosed quote) splits at every separator, as before."""
+    import shlex
+    try:
+        lex = shlex.shlex(text, posix=True, punctuation_chars="();<>|&\n")
+        lex.whitespace = " \t\r"
+        lex.whitespace_split = True
+        cmds, cur = [], []
+        for tok in lex:
+            if tok and set(tok) <= set("();<>|&\n"):
+                cmds.append(cur)
+                cur = []
+            else:
+                cur.append(tok)
+        cmds.append(cur)
+        return [c for c in cmds if c]
+    except ValueError:
+        return [re.findall(r"[^\s'\"]+", seg) for seg in re.split(r"&&|\|\||[;|&\n]", text)]
+
+
 def _tool_hosts(text):
     """The hosts the commands in `text` reach by their tool (TOOL_HOSTS): only each command's
     own program counts (after `sudo`, `env`, VAR=x and `python -m`), never an argument, so
     `./fetch flask --npm` does not make an npm denial look like this command's."""
     hosts = set()
-    for seg in re.split(r"&&|\|\||[;|\n]", text):
-        toks = re.findall(r"[^\s'\"]+", seg)
+    for toks in _command_words(text):
         while toks and (toks[0] in ("sudo", "env", "exec", "time", "command")
                         or re.fullmatch(r"\w+=\S*", toks[0])):
             toks = toks[1:]

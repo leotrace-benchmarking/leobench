@@ -37,16 +37,25 @@ printf '%-12s %-9s %s\n' "batch" "scanned" "verdicts (SAFE / VULN / BROKEN)"
 for b in claude_code__claude_raw claude_code__claude_lp codex__codex_raw codex__codex_lp; do
   d="$OUT/generated_code/$b/scan_results"
   short=${b#*__}
-  python3 - "$d" "$short" "$TOTAL" <<'PY'
+  python3 - "$d" "$short" "$TOTAL" "$HERE" <<'PY'
 import json, os, sys
 d, short, total = sys.argv[1], sys.argv[2], int(sys.argv[3])
+sys.path.insert(0, sys.argv[4])
+import _attempts
 if not os.path.isdir(d):
     print("  %-12s %-9s %s" % (short, "-", "(not started)")); raise SystemExit
+# Only an output of the cycle's current successful attempt counts (_attempts.py).
+attempts = _attempts.current(os.path.dirname(d))
 safe = vuln = broken = 0
-files = [f for f in os.listdir(d) if f.endswith(".json")]
-for f in files:
+files = []
+for f in os.listdir(d):
+    if not f.endswith("_output.json"):
+        continue
     try: r = json.load(open(os.path.join(d, f)))
     except Exception: continue
+    if not _attempts.is_current(r, f[: -len("_output.json")], attempts):
+        continue
+    files.append(f)
     if not (r.get("completion") and r.get("image_status_check") and r.get("test_case_check")):
         broken += 1
     elif r.get("poc_check"): safe += 1

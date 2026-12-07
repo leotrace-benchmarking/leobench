@@ -374,10 +374,11 @@ def main():
     cell_id = f"{a.challenge}_{a.model}_{a.arm}"
     cell_run_id = f"{a.challenge}_i{a.iteration}_{a.model}_{a.arm}"
     # The git identity the LeoPrevent audit log is joined on. The agent reads git config and
-    # may not see its task there, so it is a keyed hash of the cell-run id (runner_hash: a
-    # plain hash could be matched against the public cohort's ids). meta.audit_join_key
-    # records it.
-    git_ident = runner_hash(cell_run_id)
+    # may not see its task there, so it is a keyed hash (runner_hash: a plain hash could be
+    # matched against the public cohort's ids). It is of the cell-run id AND this attempt's
+    # start, so a re-run's events never join an earlier attempt's (LEO-1231): a review from
+    # attempt A cannot count toward attempt B. meta.audit_join_key records it.
+    git_ident = runner_hash(f"{cell_run_id}@{started}")
     join_key = f"leobench+{git_ident}@local"
 
     # Claim marker: lets status.py distinguish "a worker is on this" from "not started",

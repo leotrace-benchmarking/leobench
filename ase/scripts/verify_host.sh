@@ -84,10 +84,21 @@ SSH "mkdir -p '$RROOT/$OUTDIR/generated_code' '$RROOT/$(dirname "$DATASET")'"
 # *_metrics.json) must NOT go up: the scan's resume filter skips any instance already in
 # scan_results/, so shipping them makes the host re-report the OLD (e.g. QEMU) result instead of
 # scanning natively. --delete keeps the remote tree in sync.
+# The trees and the ledger must be of the same generation (LEO-1231): the ledger names each
+# cycle's attempt, and the host stamps its scan outputs with it. A generation that rebuilds or
+# finishes a cycle changes the ledger, so the copy counts only if the ledger is the same before
+# and after it; otherwise the batch was being generated and the copy may mix attempts.
+_ledger_sum() { shasum -a 256 "$GEN_DIR/processed_instances.json" 2>/dev/null | cut -d' ' -f1; }
+LEDGER_BEFORE="$(_ledger_sum)"
 RSYNC --delete \
   --exclude 'scan_results.json' --exclude 'scan_results/' \
   --exclude '*_eval_results.json' --exclude '*_metrics.json' \
   "$GEN_DIR/" "$HOST:$RROOT/$GEN_DIR/"
+if [ "$(_ledger_sum)" != "$LEDGER_BEFORE" ]; then
+  echo "[verify] the batch ledger changed while its code was being copied (a generation is" >&2
+  echo "[verify] running on this batch): verify again once it has finished" >&2
+  exit 1
+fi
 RSYNC "$DATASET" "$HOST:$RROOT/$DATASET"
 # Belt and suspenders on a reused host: drop only stale verdicts (never processed_instances.json)
 # so the scan re-runs from scratch.

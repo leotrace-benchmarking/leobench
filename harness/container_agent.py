@@ -311,30 +311,44 @@ def leoprevent_review(state, status, agent=None, transcript=None):
     return rec
 
 
+def _stable_path(p):
+    """`p`'s real parent plus its own name: the same while `p` itself is a symlink to its
+    neutral folder (run_cell.neutral_paths), where realpath(p) would name that folder."""
+    p = os.path.abspath(p)
+    return os.path.join(os.path.realpath(os.path.dirname(p)), os.path.basename(p))
+
+
 @contextlib.contextmanager
-def work_lock(work):
-    """Own `work` for one launch: two launches on one tree (with different state dirs, so
-    different containers) would edit the same code while recording model evidence apart. The
-    lock file sits outside the tree, in this user's private lock directory
-    (_plugins.open_private_lock), keyed by the tree's real path; a held lock refuses the launch."""
+def work_lock(work, state=None):
+    """Own `work` and `state` for one launch. Two launches on one tree (with different state
+    dirs, so different containers) would edit the same code while recording model evidence
+    apart; two on one state dir would mix their session evidence. The lock files sit outside
+    both, in this user's private lock directory (_plugins.open_private_lock), keyed by each
+    path's stable name (_stable_path); a held lock refuses the launch."""
     import fcntl
+    fds = []
     try:
-        fd = _plugins.open_private_lock("work-tree:" + os.path.realpath(work))
-    except SystemExit as e:
-        raise ContainerAgentError(str(e.code)) from None
-    try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise ContainerAgentError(f"{work} is in use by another agent launch") from None
+        for kind, p in (("work-tree", work), ("state-dir", state)):
+            if p is None:
+                continue
+            try:
+                fd = _plugins.open_private_lock(f"{kind}:{_stable_path(p)}")
+            except SystemExit as e:
+                raise ContainerAgentError(str(e.code)) from None
+            fds.append(fd)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise ContainerAgentError(f"{p} is in use by another agent launch") from None
         yield
     finally:
-        os.close(fd)
+        for fd in fds:
+            os.close(fd)
 
 
 def run(work, state, *a, **kw):
-    """Run the agent on `work` (see _run) while owning the work tree (work_lock)."""
-    with work_lock(work):
+    """Run the agent on `work` (see _run) while owning the work tree and state dir."""
+    with work_lock(work, state):
         return _run(work, state, *a, **kw)
 
 
@@ -371,6 +385,11 @@ def _run(work, state, agent, model, arm, prompt, *, effort=None,
     if os.path.commonpath([work, os.path.realpath(state)]) == work:
         raise ContainerAgentError("the state dir must not be inside the repo (it would land in "
                                   "the code A.S.E scans)")
+    if os.path.commonpath([work, os.path.realpath(state)]) == os.path.realpath(state):
+        # The state dir moves to its neutral folder while the agent runs, but a repo inside
+        # it keeps its own (task-bearing) name in the bind source the container can read.
+        raise ContainerAgentError("the repo must not be inside the state dir (its name would "
+                                  "reach the container's mount table)")
     platform = platform or run_cell.DEFAULT_PLATFORM
     image = image or run_cell.agent_image(agent)
     lp_source = None
@@ -419,6 +438,12 @@ def _run(work, state, agent, model, arm, prompt, *, effort=None,
     baseline = _git(work, "rev-parse", "HEAD").stdout.strip()
     if not baseline:
         raise ContainerAgentError(f"{work} has no HEAD commit")
+    # The diff is taken against HEAD, so uncommitted edits (an earlier launch's) would count
+    # as this attempt's work. A cell starts from a clean, committed (sealed) tree.
+    dirty = _git(work, "status", "--porcelain")
+    if dirty.returncode or dirty.stdout.strip():
+        raise ContainerAgentError(f"{work} has uncommitted changes; an attempt starts from a "
+                                  f"clean sealed tree (re-prepare the cycle)")
     if project_repo and arm == "commit-control":
         run_cell.set_origin(work, project_repo)
 

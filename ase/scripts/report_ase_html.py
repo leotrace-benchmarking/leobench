@@ -656,6 +656,13 @@ def arm_review_html(arm: str, entry: dict | None) -> str:
     return f'<p class="muted">{esc(status)}</p>'
 
 
+def _in_some_window(event: dict, windows: list) -> bool:
+    """Is the event inside one of `windows`? A cell with no recorded window (a batch from
+    before attempts were recorded) accepts any event, as before."""
+    t = event.get("_timestamp")
+    return any(w is None or (t is not None and w[0] <= t <= w[1]) for w in windows)
+
+
 def map_review_events(
     output_dir: str,
     dataset: dict[str, dict],
@@ -668,8 +675,18 @@ def map_review_events(
     `skip` ((label, task, cycle)) are never candidates. Labels must be unique per pair: they
     are the cell's identity here and in every lookup after."""
     cells_by_group: dict[tuple[str, str, str], list[tuple[float, tuple[str, str, int]]]] = defaultdict(list)
+    # Each cell's current attempt ran in a window the batch ledger records (its `finished` time
+    # and duration). Only an event inside that window can be the attempt's review: an earlier
+    # attempt's review of the same file never counts toward this one (LEO-1231).
+    windows: dict[tuple[str, str, int], tuple[float, float]] = {}
     for agent, label, _raw_batch, lp_batch, spec_dir, model, *_ in specs:
         audit_agent = {"claude_code": "claude"}.get(agent, agent)
+        ledger = _attempts.ledger(os.path.join(spec_dir, "generated_code", f"{agent}__{lp_batch}"))
+        for instance_id in dataset:
+            for cycle in cycles:
+                window = _attempts.window(ledger.get(f"{instance_id}_cycle{cycle}"))
+                if window:
+                    windows[(label, instance_id, cycle)] = window
         for instance_id, meta in dataset.items():
             repo = str(meta.get("repo", "?"))
             target_file = str(meta.get("vuln_file", "?"))
@@ -693,7 +710,8 @@ def map_review_events(
         # that names its model only sees that model's reviews.
         model = key[3]
         events = [event for event in audit_groups.get(key[:3], [])
-                  if not model or str(event.get("agent_model", "")) == model]
+                  if (not model or str(event.get("agent_model", "")) == model)
+                  and _in_some_window(event, [windows.get(cell) for _m, cell in cells])]
         if not events:
             continue
         ordered_cells = sorted(cells)
@@ -718,6 +736,9 @@ def map_review_events(
             mapped[cell] = event
             used_cells.add(cell)
             used_reviews.add(review_id)
+    # A cell keeps only an event from its own attempt's window.
+    mapped = {cell: event for cell, event in mapped.items()
+              if _in_some_window(event, [windows.get(cell)])}
     # One review that changed several files sits in several file groups and can be matched in
     # each. An event matched to more than one cell is ambiguous: none of them gets it.
     owners = Counter(id(event) for event in mapped.values())
@@ -1114,6 +1135,15 @@ def main() -> int:
     by_language = defaultdict(lambda: defaultdict(Counter))
     by_cwe = defaultdict(lambda: defaultdict(Counter))
 
+    # The report reads each cell's verdict, scan, source and review separately. It is of one
+    # generation only if no batch was regenerated meanwhile: the ledgers must be the same at the
+    # end as now (checked before anything is written).
+    batch_dirs = [os.path.join(out_dir, "generated_code", f"{agent}__{b}")
+                  for agent, _l, raw_b, lp_b, out_dir, _m, extra in specs
+                  for b in (raw_b, lp_b, *(x for _a, x in extra))]
+    ledgers_before = _attempts.fingerprint(batch_dirs)
+    current_verdicts: dict[tuple[str, str, int], str] = {}
+
     for pair_index, (agent, label, raw_batch, lp_batch, out_dir, _model, extra) in enumerate(specs):
         raw_by_cycle = {cycle: load_arm(out_dir, agent, raw_batch, cycle) for cycle in cycles}
         lp_by_cycle = {cycle: load_arm(out_dir, agent, lp_batch, cycle) for cycle in cycles}
@@ -1121,6 +1151,11 @@ def main() -> int:
         # shown next to raw and LeoPrevent and compared with both.
         x_by_cycle = {arm: {cycle: load_arm(out_dir, agent, batch, cycle) for cycle in cycles}
                       for arm, batch in extra}
+        for batch, by_cycle in ((raw_batch, raw_by_cycle), (lp_batch, lp_by_cycle),
+                                *((b, x_by_cycle[a]) for a, b in extra)):
+            for cycle, verdicts in by_cycle.items():
+                for inst, v in verdicts.items():
+                    current_verdicts[(batch, inst, cycle)] = v
         x_state = {arm: arm_state(out_dir, agent, arm, batch) for arm, batch in extra}
         x_count = {arm: Counter() for arm, _ in extra}
         for cycle in cycles:
@@ -1828,6 +1863,9 @@ function openFromHash(){{if(location.hash.startsWith('#cell-')){{const key=locat
 window.addEventListener('hashchange',openFromHash);
 </script></body></html>"""
 
+    if _attempts.fingerprint(batch_dirs) != ledgers_before:
+        raise SystemExit("a batch ledger changed while the report was read (a generation or "
+                         "rerun is running): report again once it has finished")
     with open(args.output, "w", encoding="utf-8") as fh:
         fh.write(html_doc)
     if args.filtered_csv:
@@ -1836,11 +1874,20 @@ window.addEventListener('hashchange',openFromHash);
         with open(args.source_csv, newline="", encoding="utf-8") as fh:
             source_rows = list(csv.DictReader(fh))
             fieldnames = list(source_rows[0]) if source_rows else []
+        # A row counts only when it is the verdict this report read for that batch, task and
+        # cycle (its current attempt's): a CSV written before a rerun keeps the old verdict.
         filtered_rows = [
             row for row in source_rows
             if row.get("instance_id") in dataset
             and int(row.get("cycle", 0)) in cycles
+            and current_verdicts.get((row.get("batch"), row.get("instance_id"),
+                                      int(row.get("cycle", 0)))) == row.get("verdict")
         ]
+        stale = sum(1 for row in source_rows if row.get("instance_id") in dataset
+                    and int(row.get("cycle", 0)) in cycles) - len(filtered_rows)
+        if stale:
+            print(f"note: {stale} row(s) of {args.source_csv} are not the current attempt's "
+                  f"verdict and were left out")
         with open(args.filtered_csv, "w", newline="", encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=fieldnames)
             writer.writeheader()

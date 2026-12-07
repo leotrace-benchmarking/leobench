@@ -84,8 +84,12 @@ def cell_lock(cell_dir, shared=False):
     cell = os.path.abspath(cell_dir)
     parts = cell.split(os.sep)
     path = os.path.join(os.sep.join(parts[:-4]), ".locks", *parts[-4:-1], parts[-1] + ".lock")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    f = open(path, "a")  # noqa: SIM115 (held open: the lock lives as long as the file)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        f = open(path, "a")  # noqa: SIM115 (held open: the lock lives as long as the file)
+    except PermissionError:
+        # A reader without write access still locks: flock works on a read-only file.
+        f = open(path)  # noqa: SIM115
     try:
         fcntl.flock(f, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
     except BlockingIOError:
@@ -117,14 +121,17 @@ TRANSCRIPT_KEEP = 32_000   # characters of a transcript's end load_cell_runs kee
 
 def cell_snapshot(cell_dir):
     """(meta, result.diff, conversation.txt) of one cell-run, read under its lock so all three
-    are one attempt's, or None while an attempt runs or when meta.json is missing or torn. A
-    run directory that cannot take a lock (a read-only archive) has no attempt running, and
-    is read as is."""
+    are one attempt's, or None while an attempt runs or when meta.json is missing or torn.
+    Without the lock it reads only an immutable archive: a cell with no lock file that this
+    reader cannot write (so nothing can be re-running it under this reader's eyes either). A
+    writable cell whose lock cannot be taken is not read."""
     try:
         lock = cell_lock(cell_dir, shared=True)
         if lock is None:
             return None
     except OSError:
+        if os.access(cell_dir, os.W_OK):
+            return None
         lock = None
     try:
         meta = read_json(os.path.join(cell_dir, "meta.json"), None)

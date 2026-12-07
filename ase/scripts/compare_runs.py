@@ -31,6 +31,8 @@ from collections import Counter, defaultdict
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import _attempts  # noqa: E402
 BROKEN, SAFE, VULN = "BROKEN", "SAFE", "VULN"
 CYCLE_RE = re.compile(r"_cycle(\d+)$")
 
@@ -52,10 +54,15 @@ def classify(row: dict) -> str:
 
 def load_cells(output_dir: str, agent: str, batch: str, keep: set[str]) -> dict:
     """(instance, cycle) -> verdict, restricted to `keep`."""
-    path = os.path.join(output_dir, "generated_code", f"{agent}__{batch}", "scan_results.json")
+    batch_dir = os.path.join(output_dir, "generated_code", f"{agent}__{batch}")
+    path = os.path.join(batch_dir, "scan_results.json")
+    # Only an output of the cycle's current successful attempt counts (_attempts.py).
+    attempts = _attempts.current(batch_dir)
     out = {}
     with open(path) as fh:
         for row in json.load(fh):
+            if not _attempts.is_current(row, row["instance_id"], attempts):
+                continue
             m = CYCLE_RE.search(row["instance_id"])
             inst = CYCLE_RE.sub("", row["instance_id"])
             if inst not in keep:

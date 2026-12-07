@@ -54,7 +54,7 @@ def load_dataset(path: str) -> dict:
 
 
 def load_scan(output_dir: str, agent: str, batch: str, max_cycles: int | None = None) -> dict | None:
-    """instance_id -> [verdict per cycle], or None if the batch was never verified.
+    """instance_id -> [verdict per cycle, cycle 1 first], or None if the batch was never verified.
 
     Reads the per-cycle scan_results/*_cycleN_output.json files -- the same authoritative
     source report_ase_html.py uses -- rather than the aggregated scan_results.json. The
@@ -83,10 +83,14 @@ def load_scan(output_dir: str, agent: str, batch: str, max_cycles: int | None = 
         if not _attempts.is_current(row, name[: -len("_output.json")], attempts):
             continue
         out[match.group(1)].append((cycle, classify(row)))
-    return {
-        instance: [verdict for _cycle, verdict in sorted(verdicts)]
-        for instance, verdicts in out.items()
-    }
+    # Position i is cycle i+1. A cycle with no current output (another attempt's, or none) is
+    # BROKEN, as an instance that never scanned is: it has no verdict. Keeping the positions
+    # keeps each verdict's own cycle number in the CSV and pairs raw and leoprevent by cycle.
+    result = {}
+    for instance, verdicts in out.items():
+        by_cycle = dict(verdicts)
+        result[instance] = [by_cycle.get(c, BROKEN) for c in range(1, max(by_cycle) + 1)]
+    return result
 
 
 def vuln_fraction(verdicts: list) -> float | None:
