@@ -132,7 +132,12 @@ def capture_cell(t, agent, arm):
         return _real_run(cmd, *a, **kw)
 
     out = os.path.join(t, "runs")
+    # A fixed runner secret, so the keyed names (run_cell.runner_hash) are the same every run.
+    secret = os.path.join(t, "runner.secret")
+    with open(secret, "w") as f:
+        f.write("0" * 64)
     env = {"PATH": os.environ.get("PATH", ""), "HOME": home, "LEOBENCH_ACCOUNT": "acct",
+           "LEOBENCH_RUNNER_SECRET": secret,
            "LEOPREVENT_PLUGIN_DIR": lp, "SECURITY_GUIDANCE_PLUGIN_DIR": sg,
            "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
            "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",

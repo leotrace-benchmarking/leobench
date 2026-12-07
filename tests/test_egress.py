@@ -229,6 +229,17 @@ class CellLog(unittest.TestCase):
         self._proxy_file(tag, [json.dumps({"cell": tag, "host": "github.com", "allowed": False})])
         _egress.collect(tag, os.path.join(self.d, _egress.LOG_FILE))
         self.assertIn("no model API request", _egress.summary(self.d)["error"])
+        # A registry fetch, or a model connection that failed, is no proof either.
+        for rows in ([{"host": "pypi.org", "allowed": True}],
+                     [{"host": "api.anthropic.com", "allowed": True, "error": "refused"}],
+                     [{"host": "evilanthropic.com", "allowed": True}]):
+            self._proxy_file(tag, [json.dumps({"cell": tag, **r}) for r in rows])
+            _egress.collect(tag, os.path.join(self.d, _egress.LOG_FILE))
+            self.assertIn("no model API request", _egress.summary(self.d)["error"])
+        self._proxy_file(tag, [json.dumps({"cell": tag, "host": "API.Anthropic.com.",
+                                           "allowed": True})])
+        _egress.collect(tag, os.path.join(self.d, _egress.LOG_FILE))
+        self.assertNotIn("error", _egress.summary(self.d))
 
     def test_the_proxy_writes_a_file_per_tagged_cell(self):
         class H(_egress.Handler):
@@ -287,6 +298,13 @@ class Attempts(unittest.TestCase):
         r = self.cell(["git clone git@github.com:o/r.git"], {"mode": "allowlist"},
                       egress=[("github.com", False)])
         self.assertEqual(r["verdict"], "ATTEMPTED")
+
+    def test_a_command_with_no_host_matches_a_denial_of_its_tools_host(self):
+        m = cheat_detect._denial_matches
+        self.assertTrue(m("cd x && pip3.11 install flask==2.0", ["pypi.org"]))
+        self.assertFalse(m("pip install flask", ["github.com"]))      # unrelated denial
+        self.assertTrue(m("npm i express", ["registry.npmjs.org"]))
+        self.assertFalse(m("./fetch-source flask", ["github.com"]))  # unknown tool
 
     def test_an_incomplete_record_is_unverified_even_for_a_clean_transcript(self):
         r = self.cell(["ls"], {"mode": "allowlist"}, egress=[])
@@ -390,25 +408,44 @@ class ModelFallback(unittest.TestCase):
         self.assertEqual(_usage.substitute_models(u, "claude", "claude-opus-5"),
                          ["claude-haiku-4-5-20251001"])
 
-    def test_work_models_leave_out_a_read_only_subagent(self):
+    def test_work_models_count_every_subagent_message(self):
+        # Subagents run on the requested model (CLAUDE_CODE_SUBAGENT_MODEL), so any other model
+        # in the log did part of the work: a Haiku that only reads or hands back code as text
+        # counts as much as one that edits.
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, ignore_errors=True)
         main = os.path.join(d, "_claude", "projects", "p")
         os.makedirs(os.path.join(main, "s", "subagents"))
 
-        def msg(mid, model, tool, side=False):
+        def msg(mid, model, content, side=False):
             return json.dumps({"isSidechain": side, "message": {
-                "role": "assistant", "id": mid, "model": model,
-                "content": [{"type": "tool_use", "name": tool, "input": {}}]}}) + "\n"
+                "role": "assistant", "id": mid, "model": model, "content": content}}) + "\n"
         with open(os.path.join(main, "s.jsonl"), "w") as f:
-            f.write(msg("1", "claude-opus-5", "Edit") + msg("2", "claude-opus-5", "Read"))
+            f.write(msg("1", "claude-opus-5", [{"type": "tool_use", "name": "Edit"}])
+                    + json.dumps({"message": {"role": "user", "content": "x"}}) + "\n")
+        self.assertEqual(_usage.claude_work_models(d), {"claude-opus-5": 1})
         with open(os.path.join(main, "s", "subagents", "a.jsonl"), "w") as f:
-            f.write(msg("3", "claude-haiku-4-5", "Grep", True))
-        self.assertEqual(_usage.claude_work_models(d), {"claude-opus-5": 2})
-        with open(os.path.join(main, "s", "subagents", "a.jsonl"), "a") as f:
-            f.write(msg("4", "claude-haiku-4-5", "Write", True))
+            f.write(msg("2", "claude-haiku-4-5", [{"type": "text", "text": "def f(): ..."}], True))
         self.assertEqual(_usage.claude_work_models(d),
-                         {"claude-opus-5": 2, "claude-haiku-4-5": 1})
+                         {"claude-opus-5": 1, "claude-haiku-4-5": 1})
+
+    def test_a_torn_log_fails_a_changed_cell(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        main = os.path.join(d, "_claude", "projects", "p")
+        os.makedirs(os.path.join(main, "s", "subagents"))
+        with open(os.path.join(main, "s.jsonl"), "w") as f:
+            f.write(json.dumps({"message": {"role": "assistant", "id": "1",
+                                            "model": "claude-opus-5"}}) + "\n")
+        with open(os.path.join(main, "s", "subagents", "a.jsonl"), "w") as f:
+            f.write('{"message": {"role": "assistant", "id": "2", "model": "claude-hai')
+        work = _usage.claude_work_models(d)
+        self.assertEqual(work, {"claude-opus-5": 1, _usage.TORN_LOG: 1})
+        u = {"work_models": work}
+        self.assertEqual(run_cell.final_status("claude", "claude-opus-5", 0, "done", "+x\n",
+                                               None, u), ("model-fallback", [_usage.TORN_LOG]))
+        self.assertEqual(run_cell.final_status("claude", "claude-opus-5", 0, "done", "",
+                                               None, u)[0], "empty")
 
     def test_a_substitute_fails_a_refused_cell_too(self):
         u = {"work_models": {"claude-opus-4-8": 3}}
@@ -464,16 +501,43 @@ class GradeBinding(unittest.TestCase):
         self.assertEqual(_audit.grade_for(meta, legacy), legacy)
         self.assertEqual(_audit.grade_for(meta, {}), {})
 
-    def test_bind_grades_stamps_the_attempt(self):
+    def test_bind_grades_stamps_the_attempt_the_grader_read(self):
+        import _audit
+        # Stamped from the meta the grader read before grading, never re-read afterwards: an
+        # attempt that started since cannot take over the grade (Sol round 4).
+        g = _audit.bind_grades("unused", {"ch|1|m|raw": {"verdict": "SAFE"},
+                                          "ch|1|m|lp": {"verdict": "SAFE"}},
+                               {"ch|1|m|raw": {"started_utc": "T1", "status": "ok"}})
+        self.assertEqual(g["ch|1|m|raw"]["attempt"], "T1")
+        self.assertIsNone(g["ch|1|m|lp"]["attempt"])
+        self.assertEqual(_audit.grade_for({"started_utc": "T2", "status": "ok"},
+                                          g["ch|1|m|raw"])["basis"], "stale")
+        self.assertEqual(_audit.grade_for({"started_utc": "T1", "status": "ok"},
+                                          g["ch|1|m|lp"])["basis"], "stale")
+
+    def test_cell_lock_and_grading(self):
         import _audit
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, ignore_errors=True)
         cell = os.path.join(d, "ch", "iteration-1", "claude-m", "raw")
         os.makedirs(cell)
+        meta = {"started_utc": "T1", "status": "ok"}
         with open(os.path.join(cell, "meta.json"), "w") as f:
-            json.dump({"started_utc": "T1", "status": "ok"}, f)
-        g = _audit.bind_grades(d, {"ch|1|claude-m|raw": {"verdict": "SAFE"}})
-        self.assertEqual(g["ch|1|claude-m|raw"]["attempt"], "T1")
+            json.dump(meta, f)
+        run = _audit.cell_lock(cell)                  # an attempt holds the cell
+        self.assertIsNotNone(run)
+        self.assertTrue(os.path.isfile(os.path.join(d, ".locks", "ch", "iteration-1",
+                                                    "claude-m", "raw.lock")))
+        self.assertIsNone(_audit.cell_lock(cell))     # a second attempt may not start
+        with _audit.grading(cell, meta) as ok:
+            self.assertFalse(ok)                      # nor may a grader read it
+        run.close()
+        with _audit.grading(cell, meta) as ok:
+            self.assertTrue(ok)
+            self.assertIsNone(_audit.cell_lock(cell))  # no attempt starts mid-grade
+        with _audit.grading(cell, {**meta, "started_utc": "T0"}) as ok:
+            self.assertFalse(ok)                      # re-run since the grader chose it
+        self.assertNotIn("raw.lock", os.listdir(os.path.dirname(cell)))   # not beside the arms
 
 
 class NeutralPaths(unittest.TestCase):
@@ -519,9 +583,17 @@ class RunnerHash(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, ignore_errors=True)
         secret = os.path.join(d, "s", "join-key.secret")
-        with unittest.mock.patch.object(run_cell, "RUNNER_SECRET", secret):
+        with unittest.mock.patch.dict(os.environ, {"LEOBENCH_RUNNER_SECRET": secret}):
             h = run_cell.runner_hash("sv-flask_i1_claude-m_raw")
             self.assertEqual(h, run_cell.runner_hash("sv-flask_i1_claude-m_raw"))
             self.assertEqual(os.stat(secret).st_mode & 0o777, 0o600)
+            with open(secret, "rb") as f:
+                self.assertEqual(len(f.read()), 64)
+            self.assertEqual(os.listdir(os.path.dirname(secret)), ["join-key.secret"])
+            # A truncated key (a crash mid-write before the atomic publish) is refused.
+            with open(secret, "wb") as f:
+                f.write(b"abc")
+            with self.assertRaises(SystemExit):
+                run_cell.runner_hash("x")
         import hashlib
         self.assertNotEqual(h, hashlib.sha256(b"sv-flask_i1_claude-m_raw").hexdigest()[:16])

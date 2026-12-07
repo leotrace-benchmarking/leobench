@@ -409,6 +409,11 @@ def read_log(cell_dir):
     return out
 
 
+def _model_host(host):
+    host = str(host or "").lower().rstrip(".")
+    return any(host == h or host.endswith("." + h) for hs in MODEL_HOSTS.values() for h in hs)
+
+
 def summary(cell_dir):
     """meta.json's `egress` block: what the cell's agent tried to reach. None without a log."""
     lines = read_log(cell_dir)
@@ -418,9 +423,11 @@ def summary(cell_dir):
     if errors:
         return {"error": f"proxy log not collected: {errors[0]}"}
     lines = [x for x in lines if not x.get("challenged")]   # the 407 before a tagged retry
-    if not any(x.get("allowed") is True for x in lines):
-        # Every agent reaches its model API through the proxy: a record without one is not
-        # this cell's whole record.
+    if not any(x.get("allowed") is True and not x.get("error") and _model_host(x.get("host"))
+               for x in lines):
+        # Every agent reaches its model API through the proxy: a record without one completed
+        # connection to a model host (MODEL_HOSTS) is not this cell's whole record. A registry
+        # fetch or a failed connection proves nothing about it.
         return {"error": "proxy record has no model API request"}
     blocked = [x for x in lines if x.get("allowed") is False]
     return {"requests": len(lines), "blocked": len(blocked),

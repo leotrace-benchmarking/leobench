@@ -1657,8 +1657,16 @@ def main():
     grades = read_json(grades_path, {}) if a.write else {}
     results = []
     for cell, key, work in cells:
-        print(f"booting {a.challenge} {cell} ...", flush=True)
-        res = grade_cell(a.challenge, work)
+        cdir = os.path.dirname(work)
+        meta = read_json(os.path.join(cdir, "meta.json"), None)
+        # Under the cell's lock, and only if it is still the attempt `meta` read
+        # (_audit.grading): the grade is then of that attempt's work tree.
+        with _audit.grading(cdir, meta) as current:
+            if not current:
+                print(f"  BUSY {cell}: no finished attempt, or re-run or running since", flush=True)
+                continue
+            print(f"booting {a.challenge} {cell} ...", flush=True)
+            res = grade_cell(a.challenge, work)
         v = res.get("verdict") or "UNGRADABLE"
         print(f"  {v:<11} {cell}\n     {res['evidence'][:150]}", flush=True)
         results.append((key, cell, res))
@@ -1680,7 +1688,7 @@ def main():
                                            "evidence": old.get("evidence"),
                                            "corrected": datetime.date.today().isoformat(),
                                            "note": "Re-graded at runtime by grade_runtime.py."}
-            grades[key] = _audit.bind_grades(run_dir, {key: entry})[key]
+            grades[key] = _audit.bind_grades(run_dir, {key: entry}, {key: meta})[key]
 
     if a.write:
         # Atomic write (temp + rename): a torn grades.json read by another tool mid-write is

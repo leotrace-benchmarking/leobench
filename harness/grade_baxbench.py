@@ -116,7 +116,12 @@ def verdict(res):
 def grade_one(cdir, meta, results_dir, slots):
     worker = slots.get()
     try:
-        return _grade_one(cdir, meta, results_dir, worker)
+        # Under the cell's lock, and only if it is still the attempt `meta` read
+        # (_audit.grading); otherwise None, and the cell waits for a later pass.
+        with _audit.grading(cdir, meta) as current:
+            if not current:
+                return _audit.grade_key(meta), None
+            return _grade_one(cdir, meta, results_dir, worker)
     finally:
         slots.put(worker)
 
@@ -233,6 +238,9 @@ def main():
         futs = [pool.submit(grade_one, d, m, results_dir, slots) for d, m in cells]
         for f in as_completed(futs):
             key, g = f.result()
+            if g is None:
+                print(f"  {'BUSY':10} {key}  re-run or running since: grade it later", flush=True)
+                continue
             grades[key] = g
             print(f"  {g['verdict']:10} {key}  {g.get('basis', '')[:110]}", flush=True)
 
@@ -249,7 +257,8 @@ def main():
         sys.exit(f"REFUSING: {len(other)} grade(s) in {a.grades_file} were written by another "
                  f"grader (e.g. {other[0]}); write this re-grade with --grades-file "
                  "<name>.json instead of replacing them")
-    merged.update(_audit.bind_grades(run_dir, grades))   # the attempt each grade is of
+    # The attempt each grade is of: the meta each cell was chosen by.
+    merged.update(_audit.bind_grades(run_dir, grades, {_audit.grade_key(m): m for _, m in cells}))
     write_json(gp, dict(sorted(merged.items())))
     print(f"{len(grades)} graded -> {gp} {tally}")
 

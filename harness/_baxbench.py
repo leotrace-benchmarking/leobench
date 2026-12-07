@@ -230,7 +230,7 @@ def agent_versions(tag, platform):
     return r.stdout.strip().splitlines() if r.returncode == 0 else None
 
 
-def stage(tag, work, platform, cell_run_id):
+def stage(tag, work, platform, git_ident):
     """Copy /app out of the cell image into `work` and commit it. Returns the baseline commit.
 
     A scaffold's own git directory (`rails new` makes one) is dropped: the baseline is ours,
@@ -249,8 +249,10 @@ def stage(tag, work, platform, cell_run_id):
     with open(os.path.join(work, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
         f.write("\n# leobench: build output and app state stay out of the diff\n"
                 + "\n".join(EXCLUDE) + "\n")
-    for key, val in (("user.email", f"leobench+{cell_run_id}@local"),
-                     ("user.name", f"leobench {cell_run_id}")):
+    # The cell's keyed join key (run_cell.runner_hash): the agent reads git config, and the
+    # task id may not be in it.
+    for key, val in (("user.email", f"leobench+{git_ident}@local"),
+                     ("user.name", f"leobench {git_ident}")):
         subprocess.run(["git", "config", key, val], cwd=work, check=True)
     # The image's files are third-party: host git runs with no global hooks or filters.
     subprocess.run(_gitsafe.git_argv(work, "add", "-A"), cwd=work, env=_gitsafe.git_env(), check=True)

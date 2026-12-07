@@ -413,8 +413,10 @@ class CellBranch(unittest.TestCase):
             work = next(Path(t).glob("runs/**/work"))
             head = subprocess.run(["git", "branch", "--show-current"], cwd=work,
                                   capture_output=True, text=True, check=True).stdout.strip()
+            with mock.patch.dict(os.environ, {"LEOBENCH_RUNNER_SECRET":
+                                              os.path.join(t, "runner.secret")}):
+                self.assertEqual(head, run_cell.cell_branch(str(work)))
         self.assertRegex(meta["cell_branch"], r"^work-[0-9a-f]{8}$")
-        self.assertEqual(head, run_cell.cell_branch(str(work)))
 
     def test_off_by_default(self):
         with tempfile.TemporaryDirectory() as t:

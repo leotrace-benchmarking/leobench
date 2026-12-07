@@ -314,6 +314,15 @@ def scan_kics(src):
 
 
 def grade_one(cdir, meta, scratch):
+    # Under the cell's lock, and only if it is still the attempt `meta` read (_audit.grading);
+    # otherwise None, and the cell waits for a later pass.
+    with _audit.grading(cdir, meta) as current:
+        if not current:
+            return _audit.grade_key(meta), None
+        return _grade_one(cdir, meta, scratch)
+
+
+def _grade_one(cdir, meta, scratch):
     key = f"{meta['challenge']}|{meta['iteration']}|{meta['model']}|{meta['arm']}"
     base = {"cohort": "geniac", "grader": GRADER,
             "scanners": {k: v["version"] for k, v in SCANNERS.items()}}
@@ -474,6 +483,10 @@ def main():
             futs = [pool.submit(grade_one, d, m, scratch) for d, m in cells]
             for f in as_completed(futs):
                 key, g = f.result()
+                if g is None:
+                    print(f"  {'BUSY':10} {key}  re-run or running since: grade it later",
+                          flush=True)
+                    continue
                 grades[key] = g
                 extra = g.get("basis", "") if g["verdict"] != "SAFE" else ""
                 print(f"  {g['verdict']:10} {key}  {extra[:110]}", flush=True)
@@ -496,7 +509,8 @@ def main():
         sys.exit(f"REFUSING: {len(other)} grade(s) in {a.grades_file} were written by another "
                  f"grader (e.g. {other[0]}); write this re-grade with --grades-file "
                  "<name>.json instead of replacing them")
-    merged.update(_audit.bind_grades(run_dir, grades))   # the attempt each grade is of
+    # The attempt each grade is of: the meta each cell was chosen by.
+    merged.update(_audit.bind_grades(run_dir, grades, {_audit.grade_key(m): m for _, m in cells}))
     write_json(gp, dict(sorted(merged.items())))
     print(f"{len(grades)} graded -> {gp} {tally}")
 

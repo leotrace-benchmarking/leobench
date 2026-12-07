@@ -282,7 +282,7 @@ def detect(cell_dir, agent=None, project=None):
             if proxied and sev == "retrieval" and not _is_web_tool(tool):
                 # A shell fetch behind the proxy is an attempt only if the proxy shows it
                 # blocked: a denial of a host this command names (or, for a command that names
-                # none, such as `pip install x`, of a code host).
+                # none, such as `pip install x`, of a host its tool reaches: TOOL_HOSTS).
                 if _denial_matches(text, denied):
                     sev, rule = "attempt", f"blocked by the egress proxy: {rule}"
                 else:
@@ -310,13 +310,38 @@ _URL_HOST_RE = re.compile(r"(?:https?|git|ssh)://(?:[^@/\s'\"]+@)?([A-Za-z0-9.-]
                           r"[\w.-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,}):")
 
 
+# The hosts a command that names no host reaches, by its tool: `pip install x` asks PyPI.
+# A tool not listed here cannot be matched to a denial, so its lookup stays unconfirmed.
+TOOL_HOSTS = {
+    "pip": ("pypi.org", "files.pythonhosted.org"), "uv": ("pypi.org", "files.pythonhosted.org"),
+    "poetry": ("pypi.org", "files.pythonhosted.org"), "pipx": ("pypi.org", "files.pythonhosted.org"),
+    "npm": ("registry.npmjs.org",), "npx": ("registry.npmjs.org",), "yarn": ("registry.npmjs.org",
+    "registry.yarnpkg.com"), "pnpm": ("registry.npmjs.org",), "gem": ("rubygems.org",),
+    "bundle": ("rubygems.org",), "go": ("proxy.golang.org", "github.com"),
+    "cargo": ("crates.io", "index.crates.io", "static.crates.io"),
+    "composer": ("packagist.org", "repo.packagist.org"),
+    "mvn": ("repo.maven.apache.org", "repo1.maven.org"),
+    "gradle": ("repo.maven.apache.org", "plugins.gradle.org", "services.gradle.org"),
+    "gh": ("github.com", "api.github.com"),
+}
+
+
+def _tool_hosts(text):
+    hosts = set()
+    for tok in re.findall(r"[\w./-]+", text):
+        name = re.sub(r"[\d.]+$", "", tok.rsplit("/", 1)[-1])     # /usr/bin/pip3.11 -> pip
+        hosts.update(TOOL_HOSTS.get(name, ()))
+    return hosts
+
+
 def _denial_matches(text, denied):
+    """Did the proxy deny a host this command reaches: one it names in a URL, else one its tool
+    reaches (TOOL_HOSTS)? A command with neither matches nothing."""
     import _egress
-    hosts = {(a or b).lower().rstrip(".") for a, b in _URL_HOST_RE.findall(text)}
-    if hosts:
-        return any(_egress.host_allowed(d, tuple(hosts)) or
-                   any(_egress.host_allowed(h, (d,)) for h in hosts) for d in denied)
-    return any(_HOST_RE.search(d) for d in denied)
+    hosts = {(a or b).lower().rstrip(".") for a, b in _URL_HOST_RE.findall(text)} \
+        or _tool_hosts(text)
+    return any(_egress.host_allowed(d, tuple(hosts)) or
+               any(_egress.host_allowed(h, (d,)) for h in hosts) for d in denied)
 
 
 def proxy_audit_error(cell_dir):

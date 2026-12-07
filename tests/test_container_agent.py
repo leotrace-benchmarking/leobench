@@ -3,7 +3,6 @@
 The real-Docker end-to-end smoke (stub agent) lives in the AICGSecEval fork,
 tests/test_container_runtime.py, because it exercises the fork's cycle prep and records too.
 """
-import hashlib
 import json
 import os
 import shutil
@@ -114,8 +113,12 @@ class RunFakeDocker(unittest.TestCase):
         self.state = os.path.join(batch, "_security", "Inst_CVE-1_cycle1")
         # Where a closed cell's folders are while the agent runs (run_cell.neutral_paths).
         cells = os.path.join(self.tmp, "home", ".cache", "leobench", "cells")
+        p = mock.patch.dict(os.environ, {"LEOBENCH_RUNNER_SECRET":
+                                         os.path.join(self.tmp, "runner.secret")})
+        p.start()
+        self.addCleanup(p.stop)
         self.nwork, self.nstate = (
-            os.path.join(cells, "n" + hashlib.sha256(os.path.abspath(p).encode()).hexdigest()[:16])
+            os.path.join(cells, "n" + run_cell.runner_hash(os.path.abspath(p)))
             for p in (self.work, self.state))
         os.makedirs(self.work)
         with open(os.path.join(self.work, "a.py"), "w") as f:
@@ -152,6 +155,7 @@ class RunFakeDocker(unittest.TestCase):
 
     def go(self, agent="claude", arm="raw", extra_env=None, docker_hook=None, **kw):
         env = {"PATH": os.environ["PATH"], "HOME": self.home, "CLAUDE_CODE_OAUTH_TOKEN": TOKEN,
+               "LEOBENCH_RUNNER_SECRET": os.path.join(self.tmp, "runner.secret"),
                "LEOBENCH_ACCOUNT": "acct", **(extra_env or {})}
         self.docker_hook = docker_hook
         with mock.patch.dict(os.environ, env, clear=True), \
@@ -190,6 +194,7 @@ class RunFakeDocker(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--network") + 1], _egress.NETWORK)
         self.assertIn("HTTPS_PROXY=http://", joined)
         self.assertIn("CLAUDE_CODE_NO_MODEL_FALLBACK=1", cmd)
+        self.assertIn("CLAUDE_CODE_SUBAGENT_MODEL=m", cmd)
         self.assertIn("CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1", cmd)
         self.assertEqual(res["network"]["mode"], "allowlist")
         self.assertEqual(res["substitute_models"], [])

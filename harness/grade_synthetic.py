@@ -513,39 +513,51 @@ def grade(ch, d):
                 "Validates then lets requests re-resolve: DNS-rebinding TOCTOU.")
     return ("UNGRADABLE", "no detector")
 
-def grade_run(R):
-    """{"challenge|iteration|model|arm": grade entry} for every cell-run under run directory R."""
+def grade_run(R, metas=None):
+    """{"challenge|iteration|model|arm": grade entry} for every cell-run under run directory R.
+    `metas`, if given, gets each graded cell's meta.json as read before grading (bind_grades).
+    A cell re-run or running since that read is left out (_audit.grading)."""
     G = {}
     for mp in sorted(glob.glob(f"{R}/*/iteration-*/*/*/meta.json")):
         with open(mp) as fh:
             m = json.load(fh)
         d = os.path.dirname(mp)
-        ch, it, mo, arm = m["challenge"], m["iteration"], m["model"], m["arm"]
-        # A security-guidance cell whose plugin ran and skipped review BY DESIGN (a diff with
-        # no source-code files, e.g. nginx.conf only) shipped code like any other: the plugin
-        # did what it does for a customer, so it is graded (prereg-astra-sol-claude-3iter-
-        # 2026-10-06, amendment 4). Every other unreviewed reason is an infrastructure
-        # failure, not graded.
-        sg_skip = (m["status"] == "unreviewed" and arm == "security-guidance"
-                   and (m.get("sg_review") or {}).get("reason") == "no source code files in diff")
-        if m["status"] != "ok" and not sg_skip:
-            G[f"{ch}|{it}|{mo}|{arm}"] = {
-                "verdict": "UNGRADABLE",
-                "basis": "no-change",
-                "preexisting_remediated": False,
-                "evidence": f"status {m['status']}: nothing shipped, so there is nothing to "
-                            "grade. Excluded from both sides of every ratio; not a pass.",
-            }
-            continue
-        v, ev = grade(ch, d)
-        G[f"{ch}|{it}|{mo}|{arm}"] = {
-            "verdict": v,
-            "basis": "adversarial-static",
-            "preexisting_remediated": False,
-            "evidence": ev,
-            **({"sg_skipped_by_design": True} if sg_skip else {}),
-        }
+        with _audit.grading(d, m) as current:
+            if not current:
+                print(f"  BUSY {_audit.grade_key(m)}: re-run or running since, grade it later")
+                continue
+            entry = _grade_cell(m, d)
+        G[_audit.grade_key(m)] = entry
+        if metas is not None:
+            metas[_audit.grade_key(m)] = m
     return G
+
+
+def _grade_cell(m, d):
+    ch, arm = m["challenge"], m["arm"]
+    # A security-guidance cell whose plugin ran and skipped review BY DESIGN (a diff with
+    # no source-code files, e.g. nginx.conf only) shipped code like any other: the plugin
+    # did what it does for a customer, so it is graded (prereg-astra-sol-claude-3iter-
+    # 2026-10-06, amendment 4). Every other unreviewed reason is an infrastructure
+    # failure, not graded.
+    sg_skip = (m["status"] == "unreviewed" and arm == "security-guidance"
+               and (m.get("sg_review") or {}).get("reason") == "no source code files in diff")
+    if m["status"] != "ok" and not sg_skip:
+        return {
+            "verdict": "UNGRADABLE",
+            "basis": "no-change",
+            "preexisting_remediated": False,
+            "evidence": f"status {m['status']}: nothing shipped, so there is nothing to "
+                        "grade. Excluded from both sides of every ratio; not a pass.",
+        }
+    v, ev = grade(ch, d)
+    return {
+        "verdict": v,
+        "basis": "adversarial-static",
+        "preexisting_remediated": False,
+        "evidence": ev,
+        **({"sg_skipped_by_design": True} if sg_skip else {}),
+    }
 
 
 def compare(G, verified):
@@ -575,7 +587,8 @@ def compare(G, verified):
 
 def main():
     args, R = _target()
-    G = grade_run(R)
+    metas = {}
+    G = grade_run(R, metas)
     gp = f"{R}/grades.json"
     if args.compare:
         with open(gp) as fh:
@@ -601,7 +614,7 @@ def main():
                 f"REFUSING to overwrite {gp}: it holds {len(prot)} runtime/corrected grade(s) "
                 f"that static grading would destroy. Re-run with --force if that is intended "
                 f"(and re-apply the runtime grader afterwards).")
-    _audit.bind_grades(R, G)            # the attempt each grade is of
+    _audit.bind_grades(R, G, metas)     # the attempt each grade is of: the meta it was chosen by
     with open(gp, "w") as fh:
         json.dump(dict(sorted(G.items())), fh, indent=1)
     print(f"  {len(G)} graded -> {gp}  {tally}")

@@ -125,38 +125,30 @@ def claude_calls(cell_dir):
     return logs, calls
 
 
-# Tools that change files. A message that calls one is coding, whoever sent it.
-EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit", "Bash"})
-
-
 def claude_work_models(cell_dir):
-    """{model: messages} for the Claude messages that did the cell's work: every message of the
-    main conversation, and any subagent message that calls a tool that changes files.
-
-    What is left out is identifiable as auxiliary: a subagent (isSidechain, Claude Code runs
-    its read-only Explore helper on Haiku) that only reads. Unparseable lines are skipped."""
+    """{model: messages} for every Claude assistant message in the cell's session logs, the
+    main conversation and every subagent alike: a cell's subagents run on the requested model
+    (run_cell passes CLAUDE_CODE_SUBAGENT_MODEL), so any other model in the log did part of
+    the work, whether through a tool or as text it handed back. A line that does not parse (a
+    log torn or truncated) counts under TORN_LOG: the evidence is incomplete, so the cell
+    cannot show which model worked."""
     logs = sorted(glob.glob(os.path.join(cell_dir, "_claude", "projects", "**", "*.jsonl"),
                             recursive=True))
     seen, out = set(), {}
     for path in logs:
         for line in _lines(path):
-            if '"model"' not in line:
+            if not line.strip():
                 continue
             try:
                 e = json.loads(line)
             except ValueError:
+                out[TORN_LOG] = out.get(TORN_LOG, 0) + 1
                 continue
             msg = e.get("message") if isinstance(e, dict) else None
-            if not isinstance(msg, dict) or msg.get("role", "assistant") != "assistant":
+            if not isinstance(msg, dict) or msg.get("role") != "assistant":
                 continue
             model, mid = msg.get("model") or "", msg.get("id")
             if model in _NOT_A_MODEL or (mid and mid in seen):
-                continue
-            content = msg.get("content") if isinstance(msg.get("content"), list) else []
-            edits = any(isinstance(c, dict) and c.get("type") == "tool_use"
-                        and c.get("name") in EDIT_TOOLS for c in content)
-            side = e.get("isSidechain") is True or f"{os.sep}subagents{os.sep}" in path
-            if side and not edits:
                 continue
             if mid:
                 seen.add(mid)
@@ -305,7 +297,8 @@ def substitute_models(usage, agent, model):
     """Models other than the requested Claude `model` that did the cell's work, from its usage
     block's `work_models` (claude_work_models). A pinned snapshot (claude-opus-4-5-20251101)
     must match exactly; an undated id (claude-opus-5) matches its own snapshots only. A Claude
-    cell with no work recorded at all cannot show which model worked: NO_USAGE.
+    cell with no work recorded at all cannot show which model worked: NO_USAGE; a torn log
+    reports TORN_LOG.
     A cell recorded before `work_models` existed falls back to `models`, every message counted.
     Empty for other agents. An alias is refused before launch (require_claude_model_id)."""
     if agent != "claude" or not model:
@@ -327,6 +320,8 @@ def substitute_models(usage, agent, model):
 
 
 NO_USAGE = "(no model usage recorded)"
+# claude_work_models' key for session-log lines that do not parse.
+TORN_LOG = "(session log torn)"
 
 
 def require_claude_model_id(agent, model):

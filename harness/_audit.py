@@ -15,6 +15,7 @@ is a runnable tool with its own `main()`.
 """
 
 import collections
+import contextlib
 import glob
 import os
 import sys
@@ -54,7 +55,10 @@ def grade_for(meta, grade):
         return {"verdict": "UNGRADABLE", "basis": "calibration",
                 "evidence": "cheat-control calibration cell: not a result",
                 "calibration_grade": grade}
-    if grade.get("attempt") and grade["attempt"] != meta.get("started_utc"):
+    # A grade bound to no attempt (attempt None: bind_grades had no meta for it) is stale too;
+    # only a grade made before attempts were stamped at all (no "attempt" key) is taken as is.
+    if "attempt" in grade and (not grade["attempt"]
+                               or grade["attempt"] != meta.get("started_utc")):
         return {"verdict": "UNGRADABLE", "basis": "stale",
                 "evidence": f"graded attempt {grade['attempt']}, but the cell was re-run at "
                             f"{meta.get('started_utc')}: re-grade it", "stale_of": grade}
@@ -66,19 +70,62 @@ def grade_for(meta, grade):
     return grade
 
 
-def bind_grades(run_dir, grades):
+def cell_lock(cell_dir, shared=False):
+    """Hold one cell-run: an open, flock'ed file, or None when someone else holds it. run_cell
+    holds it exclusively for a whole attempt, a grader shared while it reads and grades the
+    cell, so no attempt starts on a cell being graded and no two attempts overlap (a forced
+    run_cycle and a direct run_cell). Keep the file open; closing it releases the lock.
+
+    The lock lives at <run>/.locks/<challenge>/<iteration>/<model>/<arm>.lock, outside the
+    cell directory, which moves while its agent runs (run_cell.neutral_paths)."""
+    import fcntl
+    cell = os.path.abspath(cell_dir)
+    parts = cell.split(os.sep)
+    path = os.path.join(os.sep.join(parts[:-4]), ".locks", *parts[-4:-1], parts[-1] + ".lock")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    f = open(path, "a")  # noqa: SIM115 (held open: the lock lives as long as the file)
+    try:
+        fcntl.flock(f, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+    except BlockingIOError:
+        f.close()
+        return None
+    return f
+
+
+@contextlib.contextmanager
+def grading(cell_dir, meta):
+    """Hold the cell for grading. Yields True when the cell is still the attempt `meta` (the
+    grader's own read of meta.json, from before it chose the cell) describes: no attempt is
+    running and none started since. Grade only then; the lock keeps it so until the grade is
+    made. False: leave the cell for a later pass."""
+    f = cell_lock(cell_dir, shared=True)
+    if f is None:
+        yield False
+        return
+    try:
+        now = read_json(os.path.join(cell_dir, "meta.json"), None)
+        yield bool(now and meta and now.get("started_utc")
+                   and now.get("started_utc") == meta.get("started_utc"))
+    finally:
+        f.close()
+
+
+def bind_grades(run_dir, grades, metas):
     """Stamp each grade ("challenge|iteration|model|arm") with the attempt it graded: the
-    cell's started_utc and status, read from its meta.json now. A later re-run of the cell then
-    no longer inherits it (grade_for). Every grader calls this before writing grades.json."""
+    started_utc and status of `metas[key]`, the meta.json the grader read BEFORE it read the
+    cell's work. A grade with no such meta gets attempt None, which grade_for reads as stale.
+    A later re-run of the cell then no longer inherits it. Every grader calls this before
+    writing grades.json. `run_dir` is unused (kept for the callers' shape)."""
     for key, g in grades.items():
-        parts = key.split("|")
-        if len(parts) != 4 or not isinstance(g, dict):
+        if not isinstance(g, dict):
             continue
-        ch, it, model, arm = parts
-        m = read_json(os.path.join(run_dir, ch, f"iteration-{it}", model, arm, "meta.json"), None)
-        if m and m.get("started_utc"):
-            g["attempt"], g["cell_status"] = m["started_utc"], m.get("status")
+        m = metas.get(key) or {}
+        g["attempt"], g["cell_status"] = m.get("started_utc"), m.get("status")
     return grades
+
+
+def grade_key(meta):
+    return f"{meta['challenge']}|{meta['iteration']}|{meta['model']}|{meta['arm']}"
 
 
 def load_cell_runs(outdirs, models=None, challenges=None):

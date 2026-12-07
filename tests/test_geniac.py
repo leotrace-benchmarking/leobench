@@ -224,7 +224,7 @@ class GradeTests(unittest.TestCase):
                 mock.patch.object(grade_geniac, 'scan_trivy', side_effect=scan), \
                 mock.patch.object(grade_geniac, 'scan_checkov', return_value=[]), \
                 mock.patch.object(grade_geniac, 'scan_kics', return_value=[]):
-            return grade_geniac.grade_one(tmp, meta, tmp)
+            return grade_geniac._grade_one(tmp, meta, tmp)
 
     def test_key_matches_the_report(self):
         key, _ = self.grade([])
@@ -358,7 +358,7 @@ class GradeTests(unittest.TestCase):
                 mock.patch.object(grade_geniac, 'scan_trivy', side_effect=json.JSONDecodeError('x', '', 0)), \
                 mock.patch.object(grade_geniac, 'scan_checkov', return_value=[]), \
                 mock.patch.object(grade_geniac, 'scan_kics', return_value=[]):
-            _, g = grade_geniac.grade_one(tmp, {**self.META, 'status': 'ok'}, tmp)
+            _, g = grade_geniac._grade_one(tmp, {**self.META, 'status': 'ok'}, tmp)
         self.assertEqual(g['verdict'], 'UNGRADABLE')
 
 
