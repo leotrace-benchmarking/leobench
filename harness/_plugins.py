@@ -5,8 +5,9 @@ The built-in arms (raw, leoprevent, security-hint, security-guidance, commit-con
 run_cell.py. Another tool can be benchmarked without changing the harness: write an arm plug-in
 and name its file in $LEOBENCH_PLUGINS (several files separated by os.pathsep, ':' on macOS
 and Linux). Each file defines any of `ARMS` (a list of `Arm` instances), `AGENTS` (a list of
-`_agents.Agent` instances) and `COHORTS` (a list of `Cohort` instances). run_cell, run_cycle,
-container_agent and the reports then treat each one like a built-in arm, agent or cohort.
+`_agents.Agent` instances), `COHORTS` (a list of `Cohort` instances) and `AUTHS` (a list of
+`Auth` instances). run_cell, run_cycle, container_agent and the reports then treat each one like
+a built-in arm, agent, cohort or auth route.
 
 A plug-in COHORT is a staged cohort kept outside this repository: a directory of materialised
 tasks, each with prompt.txt, app/ and manifest.json, the shape cohort/synthetic/materialize.py
@@ -14,6 +15,20 @@ writes. Its cells stage, run and grade like the synthetic cohort's; a task named
 synthetic challenge (challenge-NN) is graded by that challenge's runtime probe. A Cohort may
 restrict the arms it runs (arms), give the baseline commit another identity (commit_identity)
 and name the task's repository for commit-control (benchmark_repo).
+
+A plug-in AUTH route is another way for an agent to authenticate than the routes the agents
+implement themselves (subscription, api-key, vertex): it subclasses Auth below and names the
+agents it serves, and its credential() puts the credential into the cell's environment the way
+an agent's own does. Its name becomes a valid --auth value and is recorded as meta.json "auth",
+priced as billed like every route but `subscription`. record(env) may return what the cell's
+record should state about the route (meta.json auth_record); it must hold no secret.
+credential() must return its own name as the route, and it REPLACES the agent's own credential()
+for that cell, so it also does any per-cell setup the agent's route does (Gemini's staged
+settings, Codex's per-cell home). Like every plug-in it is trusted code: what it forwards and
+mounts is what the cell gets. Forward a credential by env name; never write one into the cell
+directory, which is kept, deduplicated and archived. Plug-in routes work in run_cell and
+run_cycle cells and the A.S.E raw and commit-control batches; the A.S.E LeoPrevent batches
+keep their own approved routes.
 
 A plug-in AGENT is a coding agent the built-ins (claude, codex, gemini, cursor) do not cover. It
 subclasses _agents.Agent like they do (argv, credential, runtime_mounts, leoprevent_prelude) and
@@ -86,7 +101,8 @@ NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
 # (tests/test_plugins.py checks this list against a real cell's meta.json).
 _REVIEW_FIELD = re.compile(r"[a-z][a-z0-9_]{0,63}")
 HARNESS_META_KEYS = frozenset({
-    "account", "agent", "app_files_shown", "arm", "audit_join_key", "auth", "base_commit",
+    "account", "agent", "app_files_shown", "arm", "audit_join_key", "auth", "auth_record",
+    "base_commit",
     "baxbench", "cell_id", "cell_run_id", "challenge", "cheat_control", "cohort", "cohort_commit",
     "commit_control", "diff_lines", "effort", "egress", "elapsed_s", "gemini", "grade_binding",
     "integrity_audit",
@@ -97,6 +113,25 @@ HARNESS_META_KEYS = frozenset({
 # Cell-directory names the harness owns; a plug-in's state_dirs may not use them.
 _RESERVED_DIRS = {"work", "_leoprevent", "_codex", "_codex-mkt", "_claude", "_security",
                   "_gemini", "_cursor"}
+
+
+# The --auth routes the agents implement themselves; a plug-in route cannot take these names.
+BUILTIN_AUTHS = ("subscription", "api-key", "vertex")
+
+
+class Auth:
+    """Another way for an agent to authenticate. Subclass and set name and agents."""
+    name = None          # the --auth value
+    agents = ()          # the agent names it serves; any other agent is refused
+
+    def credential(self, agent, env, env_file, stage_dir, find, stage=True):
+        """Like Agent.credential: put the credential into `env` and return (route,
+        docker_env_names, docker_mounts). Raise _agents.CredentialError when it is missing."""
+        raise NotImplementedError
+
+    def record(self, env):
+        """What the cell's record states about how this route ran (JSON), or None."""
+        return None
 
 
 class Cohort:
@@ -276,6 +311,7 @@ BUILTIN_COHORTS = ("synthetic", "susvibes", "geniac", "baxbench", "smoke")
 _SOURCES = {}
 _AGENT_SOURCES = {}
 _ADDED_PRICES = []
+_AUTHS = {}
 
 
 def load(builtin=BUILTIN):
@@ -285,8 +321,8 @@ def load(builtin=BUILTIN):
     global _LOADED
     if _LOADED is not None:
         return _LOADED
-    global _AGENTS, _COHORTS
-    arms, agents, cohorts = {}, {}, {}
+    global _AGENTS, _COHORTS, _AUTHS
+    arms, agents, cohorts, auths = {}, {}, {}, {}
     for path in filter(None, os.environ.get(ENV, "").split(os.pathsep)):
         path = os.path.abspath(os.path.expanduser(path))
         if not os.path.isfile(path):
@@ -299,8 +335,19 @@ def load(builtin=BUILTIN):
         plug_arms = getattr(mod, "ARMS", None) or []
         plug_agents = getattr(mod, "AGENTS", None) or []
         plug_cohorts = getattr(mod, "COHORTS", None) or []
-        if not plug_arms and not plug_agents and not plug_cohorts:
-            sys.exit(f"{path} defines no ARMS, AGENTS or COHORTS")
+        plug_auths = getattr(mod, "AUTHS", None) or []
+        if not (plug_arms or plug_agents or plug_cohorts or plug_auths):
+            sys.exit(f"{path} defines no ARMS, AGENTS, COHORTS or AUTHS")
+        for au in plug_auths:
+            if not isinstance(au, Auth) or not au.name or not au.agents:
+                sys.exit(f"{path}: AUTHS entries must be Auth instances with a name and agents")
+            _check_name(path, "auth route", au.name)
+            if au.name in auths or au.name in BUILTIN_AUTHS:
+                sys.exit(f"{path}: auth route {au.name!r} is already taken")
+            if not isinstance(au.agents, (tuple, list)) or not all(
+                    isinstance(n, str) and NAME.fullmatch(n) for n in au.agents):
+                sys.exit(f"{path}: auth route {au.name}: agents must be a list of agent names")
+            auths[au.name] = au
         for arm in plug_arms:
             if not isinstance(arm, Arm) or not arm.name:
                 sys.exit(f"{path}: ARMS entries must be named Arm instances")
@@ -323,7 +370,7 @@ def load(builtin=BUILTIN):
             _check_cohort(path, co, cohorts)
             cohorts[co.name] = co
             _COHORT_SOURCES[co.name] = path
-    _LOADED, _AGENTS, _COHORTS = arms, agents, cohorts
+    _LOADED, _AGENTS, _COHORTS, _AUTHS = arms, agents, cohorts, auths
     if agents:
         import _audit
         for ag in agents.values():
@@ -400,6 +447,12 @@ def cohorts():
     return _COHORTS
 
 
+def auths():
+    """{name: Auth} for every plug-in auth route named in $LEOBENCH_PLUGINS."""
+    load()
+    return _AUTHS
+
+
 def cohort(name):
     """The plug-in cohort called `name`, or None."""
     return cohorts().get(name)
@@ -437,8 +490,8 @@ def source(name):
 
 def reset():
     """Tests only: forget what was loaded."""
-    global _LOADED, _AGENTS, _COHORTS
-    _LOADED, _AGENTS, _COHORTS = None, {}, {}
+    global _LOADED, _AGENTS, _COHORTS, _AUTHS
+    _LOADED, _AGENTS, _COHORTS, _AUTHS = None, {}, {}, {}
     _SOURCES.clear()
     _COHORT_SOURCES.clear()
     _AGENT_SOURCES.clear()

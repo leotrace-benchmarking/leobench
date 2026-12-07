@@ -31,6 +31,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUN_CELL = os.path.join(HERE, "run_cell.py")
 sys.path.insert(0, HERE)
+import _agents
 import _limits
 
 from _paths import read_json, resolve_out, tee_output, write_json
@@ -82,10 +83,11 @@ def main():
     ap.add_argument("--arms", default="raw,leoprevent")
     ap.add_argument("--iterations", type=int, default=1,
                     help="how many times to execute each cell")
-    ap.add_argument("--auth", choices=("subscription", "api-key", "vertex"), default="subscription",
+    ap.add_argument("--auth", choices=_agents.auth_choices(), default="subscription",
                     help="how the AGENT authenticates. Default 'subscription' uses "
                          "CLAUDE_CODE_OAUTH_TOKEN and refuses to fall back to a billed API "
-                         "key; pass 'api-key' to opt in to per-token billing")
+                         "key; pass 'api-key' to opt in to per-token billing. Auth plug-ins "
+                         "($LEOBENCH_PLUGINS) add further routes")
     ap.add_argument("--effort", default=None,
                     help="reasoning effort passed to every cell (Codex; default medium, see run_cell.py)")
     ap.add_argument("--workers", type=int, default=4)
@@ -172,8 +174,6 @@ def main():
 
     # The agent is resolved PER MODEL, so one grid can mix agents (Fable on Claude, Astra on
     # Codex) and compare them in one report. --agent, when given, forces one agent for all.
-    sys.path.insert(0, HERE)
-    import _agents
     from run_cell import ARMS, resolve_auth
     try:
         model_agent = {m: _agents.agent_for_model(m, a.agent) for m in models}
@@ -204,6 +204,9 @@ def main():
         if non_claude:
             sys.exit(f"arm 'security-guidance' is a Claude Code plugin; drop it or drop "
                      f"the non-Claude models: {', '.join(non_claude)}")
+        if a.auth not in ("subscription", "api-key"):
+            sys.exit(f"arm 'security-guidance' cannot run on --auth {a.auth}: its review needs "
+                     "the agent's Anthropic credential (subscription or api-key)")
         os.makedirs(a.out, exist_ok=True)
         print(f"security-guidance: snapshot at "
               f"{stage_security_guidance(security_guidance_source(), a.out)}")
@@ -263,6 +266,11 @@ def main():
             sys.exit("this run's commit-control cells ran "
                      + ("on" if prev.get("cell_branch") else "without")
                      + " LEOBENCH_CELL_BRANCH=1; a resume must keep that setting")
+        # One run, one route: cells already done ran on the recorded --auth, and a resume on
+        # another would mix them (and their pricing) in one run.
+        if prev.get("auth") and prev["auth"] != a.auth:
+            sys.exit(f"REFUSING TO RESUME: this run started on --auth {prev['auth']}; "
+                     f"resume it with the same --auth, not {a.auth}")
         # One run, one reviewer: a resume must not switch between a local server and LeoTrace's
         # hosted service, or between hosted endpoints or accounts, under one cycle-config.
         if "leoprevent" in arms:

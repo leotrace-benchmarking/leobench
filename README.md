@@ -239,6 +239,17 @@ directory of tasks laid out like `cohort/synthetic/.work` (`prompt.txt`, `app/`,
 `manifest.json`). `--cohort` then takes its name; it can limit the arms it runs and give the
 baseline commit its own author and message.
 
+And `AUTHS`, a list of `_plugins.Auth` instances, for another way an agent authenticates (a
+cloud provider's endpoint, say). Each names the agents it serves and puts its credential into
+the cell the way an agent's own route does; `--auth` then takes its name, refuses it for any
+other agent, and records it in `meta.json` as `auth`. Every route but `subscription` is priced
+as billed, and `record(env)` may add what the cell should state about the route (`auth_record`).
+A route replaces the agent's own credential step for that cell, so it also does any per-cell
+setup the agent's route does, and its record must hold no secret. Plug-in routes work for
+`run_cell.py`/`run_cycle.py` cells and the A.S.E raw and commit-control batches; the A.S.E LeoPrevent batches keep
+their own approved routes. Forward a credential by env name, never as a file in the cell
+directory, which is kept and archived.
+
 ## Development
 
 The harness depends on the standard library only, so nothing needs installing to run a

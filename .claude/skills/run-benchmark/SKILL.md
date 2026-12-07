@@ -119,6 +119,7 @@ anything else. Over $100, stop and wait for agreement.
 |---|---|---|
 | `subscription` (default) | `CLAUDE_CODE_OAUTH_TOKEN` | **not billed** per token |
 | `api-key` | `ANTHROPIC_API_KEY` | billed per token |
+| an auth plug-in's route | whatever the plug-in reads (`$LEOBENCH_PLUGINS`, `_plugins.Auth`) | billed per token |
 
 **There is no fallback in either direction, by design.** With `--auth subscription`, a missing
 token stops the benchmark-run with a non-zero exit before any cell-run is dispatched; it will NOT

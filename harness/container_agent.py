@@ -615,6 +615,9 @@ def _run(work, state, agent, model, arm, prompt, *, effort=None,
     }
     if agent == "gemini":  # absent for other agents, whose records stay as they were
         result["gemini"] = _agents.gemini_cell_settings(env)
+    auth_record = run_cell.auth_route_record(auth, env)
+    if auth_record is not None:  # a plug-in auth route's own statement
+        result["auth_record"] = auth_record
     if plug and plug.review_field:  # a plug-in arm's record, on its own cells only
         result[plug.review_field] = arm_record
         result["review_field"] = plug.review_field
@@ -682,7 +685,7 @@ def main(argv=None):
     r.add_argument("--effort")
     r.add_argument("--prompt-file", required=True)
     r.add_argument("--project-repo")
-    r.add_argument("--auth", choices=("subscription", "api-key", "vertex"), default="subscription")
+    r.add_argument("--auth", choices=_agents.auth_choices(), default="subscription")
     r.add_argument("--env-file", default=os.environ.get("LEOPREVENT_ENV_FILE"))
     r.add_argument("--platform", default=os.environ.get("LEOBENCH_PLATFORM"))
     r.add_argument("--image", help="the cell image (default: the agent's own, else "

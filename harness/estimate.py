@@ -21,6 +21,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import _agents
+import _plugins
 from _audit import DEFAULT_PRICE, PRICE, RAW_FRACTION, REVIEW_COST_SET, SERVER_PER_REVIEW, join_key
 
 from _paths import BENCHMARK_RUNS_DIR, benchmark_run_dir, read_json, read_jsonl, tee_output
@@ -73,18 +75,20 @@ def main():
     """
     ap = argparse.ArgumentParser()
     ap.add_argument("--challenges", default="all")
-    ap.add_argument("--agent", default="claude",
-                    help="which coding agent the grid runs (default claude). On a "
+    ap.add_argument("--agent", default=None,
+                    help="which coding agent the grid runs (default: the one each model "
+                         "names, as run_cycle resolves it). On a "
                          "subscription it does not change the dollar cost, since agent "
                          "tokens are unbilled either way; it changes the wording and, once "
                          "codex timing is calibrated, the wall-clock estimate.")
     ap.add_argument("--models", default="claude-sonnet-5")
     ap.add_argument("--arms", default="raw,leoprevent")
     ap.add_argument("--iterations", type=int, default=1)
-    ap.add_argument("--auth", choices=("subscription", "api-key", "vertex"), default="subscription",
+    ap.add_argument("--auth", choices=_agents.auth_choices(), default="subscription",
                     help="how the AGENT authenticates. 'subscription' prices agent tokens at "
                          "zero, since a Claude/ChatGPT subscription carries no per-token "
-                         "charge; the server's own review calls are billed either way")
+                         "charge; the server's own review calls are billed either way. Every "
+                         "other route, a plug-in's included, is priced at list price")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--calibrate", action="store_true")
     ap.add_argument(
@@ -121,9 +125,18 @@ def main():
         f"grid: {n_ch} challenges x {len(models)} model(s) x {len(arms)} arm(s) "
         f"x {a.iterations} iteration(s) = {total_cell_runs} cell-runs\n"
     )
+    route = _plugins.auths().get(a.auth)
+    if route is not None:
+        # The agent per model, as run_cycle resolves it (the model names its agent).
+        agents = {_agents.agent_for_model(m, a.agent) for m in models}
+        refused = sorted(agents - set(route.agents))
+        if refused:
+            sys.exit(f"--auth {a.auth} serves {', '.join(route.agents)}, not {', '.join(refused)}")
+    if a.auth not in ("subscription", "api-key") and "security-guidance" in arms:
+        sys.exit(f"arm 'security-guidance' cannot run on --auth {a.auth}")
     subscription = a.auth == "subscription"
     if subscription:
-        print(f"  agent ({a.agent}) on a subscription: agent tokens are not billed per token,\n"
+        print(f"  agent ({a.agent or 'per model'}) on a subscription: agent tokens are not billed per token,\n"
               "  so only LeoPrevent's own review calls appear below, and the agent model does\n"
               "  not change the dollar cost.\n")
     else:
@@ -133,7 +146,7 @@ def main():
         unpriced = [m for m in models if m not in PRICE]
         if unpriced:
             sys.exit(
-                f"--auth api-key needs a token price for every model, and these have none: "
+                f"--auth {a.auth} needs a token price for every model, and these have none: "
                 f"{', '.join(unpriced)}.\n"
                 f"  Priced models: {', '.join(sorted(PRICE))}.\n"
                 f"  Add the model to PRICE in _audit.py (input, output, cache-write, "

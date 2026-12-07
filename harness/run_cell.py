@@ -190,10 +190,11 @@ def main():
     ap.add_argument("--arm", default="raw", choices=ARMS)
     ap.add_argument("--iteration", type=int, default=1,
                     help="which repeat of this cell this is, counting from 1")
-    ap.add_argument("--auth", choices=("subscription", "api-key", "vertex"), default="subscription",
+    ap.add_argument("--auth", choices=_agents.auth_choices(), default="subscription",
                     help="how the AGENT authenticates. Default 'subscription' uses "
                          "CLAUDE_CODE_OAUTH_TOKEN and refuses to fall back to a billed API "
-                         "key; pass 'api-key' to opt in to per-token billing")
+                         "key; pass 'api-key' to opt in to per-token billing. Auth plug-ins "
+                         "($LEOBENCH_PLUGINS) add further routes")
     ap.add_argument("--out", required=True)
     # Where to read ANTHROPIC_API_KEY from. Defaults to the sibling leoprevent checkout's
     # server/.env, resolved relative to this repo so it works on any machine; override with
@@ -288,6 +289,15 @@ def main():
     if _CELL_LOCK is None:
         sys.exit(f"REFUSING TO RUN: another attempt or a grader holds {out}")
     started = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    # Refuse an arm/agent/route mismatch before anything of a previous attempt is cleared.
+    if a.arm == "security-guidance" and a.agent != "claude":
+        sys.exit(f"arm=security-guidance is a Claude Code plugin; agent {a.agent!r} cannot "
+                 f"load it. Run this arm on claude-* models only.")
+    if a.arm == "security-guidance" and a.auth not in ("subscription", "api-key"):
+        # The plugin's review reads only an Anthropic credential from its hook's environment
+        # (see below); another route has none, so only its regex layer would run.
+        sys.exit(f"arm=security-guidance cannot run on --auth {a.auth}: its review needs the "
+                 "agent's Anthropic credential (subscription or api-key)")
 
     # The agent's container is named after this cell-run, so the harness can always find it
     # again. A previous attempt whose run_cell was SIGKILLed (nothing on the host could clean
@@ -339,12 +349,9 @@ def main():
     auth, cred = resolve_auth(env, a.env_file, a.auth, a.agent, out)
 
     # The security-guidance plugin is a Claude Code plugin: there is no Codex build of it, so
-    # a Codex cell under this arm would run as a plain raw turn. Refused, not degraded.
+    # a Codex cell under this arm would run as a plain raw turn. Refused above, not degraded.
     sg_plugin = None
     if a.arm == "security-guidance":
-        if a.agent != "claude":
-            sys.exit(f"arm=security-guidance is a Claude Code plugin; agent {a.agent!r} cannot "
-                     f"load it. Run this arm on claude-* models only.")
         sg_plugin = stage_security_guidance(security_guidance_source(), a.out)
         # The plugin's review reads ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN from its hook's
         # environment. On --auth api-key the key is already there. On a subscription it is
@@ -650,6 +657,10 @@ def main():
     # byte-identical (tests/test_synthetic_unchanged.py), so the key is absent for them.
     if a.agent == "gemini":
         meta["gemini"] = _agents.gemini_cell_settings(env)
+    # A plug-in auth route's own statement about how it ran (absent for the built-in routes).
+    auth_record = auth_route_record(a.auth, env)
+    if auth_record is not None:
+        meta["auth_record"] = auth_record
     if baxbench:
         import audit_baxbench
         meta["baxbench"]["isolation"] = {**baxbench_seal,
@@ -828,6 +839,8 @@ def resolve_auth(env, env_file, mode, agent, stage_dir, stage=True):
                     ~/.codex/auth.json (`codex login` with ChatGPT). This is what makes an
                     Opus/GPT grid affordable: the agent is the great majority of the bill.
       api-key       a billed key (ANTHROPIC_API_KEY / OPENAI_API_KEY), chosen explicitly.
+      <plug-in>     a route an auth plug-in adds ($LEOBENCH_PLUGINS, _plugins.Auth), for the
+                    agents it names; billed, like api-key.
 
     THERE IS NO FALLBACK, in either direction. A missing token used to fall through to the
     API key, which ran perfectly and produced a bill nobody expected, with the only evidence
@@ -844,16 +857,39 @@ def resolve_auth(env, env_file, mode, agent, stage_dir, stage=True):
     """
     if mode == "vertex" and agent != "gemini":
         sys.exit("--auth vertex is available only for Gemini CLI")
+    plugin = None
+    if mode not in _plugins.BUILTIN_AUTHS:
+        plugin = _plugins.auths().get(mode)
+        if plugin is None:
+            sys.exit(f"unknown --auth {mode!r}; known: {', '.join(_agents.auth_choices())}")
+        if agent not in plugin.agents:
+            sys.exit(f"--auth {mode} is available only for {', '.join(plugin.agents)}")
 
     def _find(name):
         return env.get(name) or load_env_value(env_file, name)
 
     try:
-        route, env_names, mounts = _agents.get(agent).credential(
-            mode, env, env_file, stage_dir, _find, stage=stage)
+        if plugin is not None:
+            route, env_names, mounts = plugin.credential(
+                agent, env, env_file, stage_dir, _find, stage=stage)
+            # The cost report and the subscription-only handling read the recorded route, so
+            # a plug-in route must never record itself as another route.
+            if route != mode:
+                sys.exit(f"auth plug-in {mode!r} returned route {route!r}; it must return "
+                         f"its own name")
+        else:
+            route, env_names, mounts = _agents.get(agent).credential(
+                mode, env, env_file, stage_dir, _find, stage=stage)
     except _agents.CredentialError as e:
         sys.exit(str(e))
     return route, {"env_names": env_names, "mounts": mounts}
+
+
+def auth_route_record(mode, env):
+    """What a plug-in auth route records about a cell (meta.json auth_record), or None."""
+    plugin = None if mode in _plugins.BUILTIN_AUTHS else _plugins.auths().get(mode)
+    record = plugin.record(env) if plugin is not None else None
+    return None if record is None else _plugins.normalise(record)
 
 
 def hosted_licence(env, env_file):

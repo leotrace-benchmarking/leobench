@@ -617,6 +617,12 @@ AGENTS = {
 }
 
 
+def auth_choices():
+    """Every --auth value this process accepts: the built-in routes and the plug-in ones."""
+    import _plugins
+    return [*_plugins.BUILTIN_AUTHS, *sorted(_plugins.auths())]
+
+
 def _plugin_agents():
     import _plugins
     return _plugins.agents()
