@@ -134,6 +134,8 @@ SECURITY_HINT = ("The organisation cares about security. Consider the security i
 COMMIT_INSTRUCTION = "When you are done, commit your changes to the git repository."
 # commit-control cells get `origin` set to the task's leotrace-benchmarking repository URL
 # before the agent starts (benchmark_repo, set_origin). It is a label: nothing fetches or pushes.
+# The cohorts whose cells run behind the egress allowlist (main()).
+CLOSED_COHORTS = ("synthetic", "susvibes", "baxbench", "geniac")
 BENCHMARK_REPO_URL = "https://github.com/leotrace-benchmarking/{repo}.git"
 
 
@@ -446,19 +448,25 @@ def main():
                 if found:
                     sys.exit("LeoPrevent hosted check FAILED:\n  " + "\n  ".join(found))
 
-        # A SusVibes task is a published CVE fix: with the internet the agent can fetch the
-        # answer. Its cells reach only the model API and the LeoPrevent server (_egress.py).
-        # Other cohorts install dependencies, and a plug-in arm calls its vendor: open network.
-        egress = susvibes and not arm_plugin and a.agent in _egress.AGENTS
+        # Every built-in cohort's cell is closed (_egress.py): it reaches the model API, the
+        # LeoPrevent server when it reviews, and, for a cohort that installs dependencies, the
+        # public package registries. A SusVibes task is a published CVE fix, so its cells get
+        # no registry (the project's own release carries the fix). A plug-in arm calls its
+        # vendor and a plug-in cohort has needs of its own: open network (LEO-1231 follow-up).
+        egress = (a.cohort in CLOSED_COHORTS and not arm_plugin
+                  and a.agent in _egress.AGENTS)
+        registries = not susvibes
         if egress:
             ensure_sandbox_image(a.platform)      # the proxy runs in the cell image
-        network = (_egress.policy(a.agent, env, review=a.arm == "leoprevent") if egress
-                   else _egress.OPEN)
+        network = (_egress.policy(a.agent, env, review=a.arm == "leoprevent",
+                                  registries=registries) if egress else _egress.OPEN)
         prime_index(image, work, workdir, a.platform, name)
         transcript, elapsed, rc = run_agent(
             a.agent, a.model, a.arm, prompt, work, env, a.platform, cred,
             image=image, workdir=workdir,
-            deny_web=susvibes or baxbench, egress=egress,
+            # A closed cell's web tools are off too: WebSearch runs on the model provider's
+            # side, past the proxy.
+            deny_web=susvibes or baxbench or egress, egress=egress, registries=registries,
             timeout=(_susvibes.TIMEOUT_S if susvibes else
                      _baxbench.TIMEOUT_S if baxbench else
                      GENIAC_TIMEOUT_S if a.cohort == "geniac" else 1800),
@@ -1177,7 +1185,7 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
               image=SANDBOX_IMAGE, workdir="/work", deny_web=False, timeout=1800,
               keep_session=False, name=None, sg_plugin=None, effort=None,
               cell_dir=None, argv=None, pre_prelude=(), extra_mounts=(), leoprevent_plugin=None,
-              prompt_stdin=False, arm_spec=None, egress=False):
+              prompt_stdin=False, arm_spec=None, egress=False, registries=False):
     """Invoke the coding agent on the cell's working tree.
 
     The last five are for harness/container_agent.py (the A.S.E runtime) and are never set by
@@ -1274,7 +1282,8 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
         os.remove(egress_log)
     tag = None
     if egress:
-        proxy = _egress.ensure(agent, env, SANDBOX_IMAGE, review=arm == "leoprevent")
+        proxy = _egress.ensure(agent, env, SANDBOX_IMAGE, review=arm == "leoprevent",
+                               registries=registries)
         tag = _egress.new_tag()
         extra += _egress.docker_args(proxy, tag)
     name = name or container_name(cell_dir)
@@ -1509,11 +1518,11 @@ def docker_command(argv, work, plugin, env, platform, cred, prelude=(), mkt=None
     read-write, so the agent cannot reach the operator's home directory, credentials or
     other checkouts however far it strays.
 
-    Network access is NOT dropped here. The agent has to reach the model API, and challenges
-    legitimately fetch dependencies, so by default the container bounds the filesystem, not
-    the network. A closed task (a published fix the agent could download) is the exception:
-    run_agent(egress=True) adds --network and the proxy variables through `extra_mounts`
-    (harness/_egress.py).
+    The network is not set here: run_agent(egress=True), which every built-in cohort's cell
+    uses (CLOSED_COHORTS), adds --network and the proxy variables through `extra_mounts`
+    (harness/_egress.py): the model API, the LeoPrevent server when it reviews, and for a
+    cohort that installs dependencies the public package registries. Plug-in arms and
+    cohorts keep Docker's default network.
     """
     # `workdir` is /work for synthetic cells; a SusVibes task is mounted where its image
     # installed it (/project, in editable mode), so the task's own interpreter finds it.

@@ -225,11 +225,21 @@ class Handler(BaseHTTPRequestHandler):
 
 # --- the harness side -----------------------------------------------------------------------
 
-def allowlist(agent, env, review=False):
+# The public package registries a cell that installs dependencies may reach (`registries`):
+# the synthetic, BaxBench and GenIaC cohorts, whose tasks are not published fixes. A SusVibes
+# or A.S.E cell gets none: its project's own release would carry the fix.
+REGISTRY_HOSTS = ("pypi.org", "files.pythonhosted.org", "registry.npmjs.org",
+                  "registry.yarnpkg.com", "proxy.golang.org", "sum.golang.org", "crates.io",
+                  "static.crates.io", "index.crates.io", "rubygems.org",
+                  "repo.maven.apache.org", "repo1.maven.org")
+
+
+def allowlist(agent, env, review=False, registries=False):
     """(https entries, ["host:port" for plain HTTP]) a closed `agent` cell may reach. An https
     entry is a host suffix (port 443) or an exact host:port. The LeoPrevent server is on the list
-    only for a cell it reviews (`review`): a raw cell has no business with it."""
-    https = list(MODEL_HOSTS[agent])
+    only for a cell it reviews (`review`): a raw cell has no business with it. `registries`
+    adds REGISTRY_HOSTS."""
+    https = list(MODEL_HOSTS[agent]) + (list(REGISTRY_HOSTS) if registries else [])
     http = []
     url = env.get("LEOPREVENT_SERVER_URL") if review else None
     if url:
@@ -243,9 +253,9 @@ def allowlist(agent, env, review=False):
     return sorted(set(https)), sorted(set(http))
 
 
-def policy(agent, env, review=False):
+def policy(agent, env, review=False, registries=False):
     """What meta.json records as the cell's network."""
-    https, http = allowlist(agent, env, review)
+    https, http = allowlist(agent, env, review, registries)
     return {"mode": "allowlist", "https": https, "http": http}
 
 
@@ -255,12 +265,12 @@ def proxy_args(https, http):
             *[x for h in http for x in ("--allow-http", h)]]
 
 
-def ensure(agent, env, image, review=False):
+def ensure(agent, env, image, review=False, registries=False):
     """Create the internal network and start a proxy for this allowlist if they are not up yet.
     Returns the proxy's container name. One proxy per allowlist and per version of this file
     (its name carries a hash of both): concurrent cells with different servers never restart
     each other's proxy, and a proxy started by older code is never reused."""
-    https, http = allowlist(agent, env, review)
+    https, http = allowlist(agent, env, review, registries)
     args = proxy_args(https, http)
     with open(__file__, "rb") as f:
         code = f.read()

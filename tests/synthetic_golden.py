@@ -27,6 +27,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
 import _agents  # noqa: E402
+import _egress  # noqa: E402
 import run_cell  # noqa: E402
 
 _real_run = subprocess.run
@@ -78,6 +79,11 @@ def _norm(x, t):
         x = re.sub(r"\.\d+\.building", ".<pid>.building", x)
         # The container name's hash is of the (temp) cell path.
         x = re.sub(r"(leobench\\?-)[0-9a-f]{16}(?=\b|-prime|\$)", r"\1<H>", x)
+        # The egress proxy's per-run tag (random), its name (a hash of _egress.py) and a closed
+        # cell's neutral folder (a hash of the temp cell path).
+        x = re.sub(r"//c[0-9a-f]{16}:", "//<TAG>:", x)
+        x = re.sub(r"leobench-egress-proxy-[0-9a-f]{10}", "leobench-egress-proxy-<P>", x)
+        x = re.sub(r"cells/n[0-9a-f]{16}", "cells/n<N>", x)
         return x.replace(run_cell.SANDBOX_IMAGE, "<IMAGE>")
     if isinstance(x, list):
         return [_norm(v, t) for v in x]
@@ -111,7 +117,17 @@ def capture_cell(t, agent, arm):
                         f.write(json.dumps({"message": {"role": "assistant", "id": "m1",
                                                         "model": MODEL["claude"],
                                                         "usage": {"input_tokens": 1}}}) + "\n")
-            return subprocess.CompletedProcess(cmd, 0, "" if kw.get("text") else b"",
+                if x == "-e" and cmd[i + 1].startswith("HTTPS_PROXY="):
+                    # The egress proxy's record of the cell's model API request.
+                    tag = cmd[i + 1].split("//", 1)[1].split(":", 1)[0]
+                    os.makedirs(_egress.LOG_HOST_DIR, exist_ok=True)
+                    with open(os.path.join(_egress.LOG_HOST_DIR, tag + ".jsonl"), "a") as f:
+                        f.write(json.dumps({"cell": tag, "host": "api.anthropic.com",
+                                            "allowed": True}) + "\n")
+            # `docker inspect -f` / `docker network inspect -f` (the proxy's checks): a running
+            # proxy on an internal network.
+            text = "true" if "inspect" in cmd and "-f" in cmd else ""
+            return subprocess.CompletedProcess(cmd, 0, text if kw.get("text") else text.encode(),
                                                "" if kw.get("text") else b"")
         return _real_run(cmd, *a, **kw)
 
@@ -135,6 +151,8 @@ def capture_cell(t, agent, arm):
             mock.patch.object(run_cell, "stage_linux_plugin", lambda d, r, p: d), \
             mock.patch.object(_agents, "codex_default_effort", lambda m: "medium"), \
             mock.patch.object(run_cell.signal, "signal", lambda *a: None), \
+            mock.patch.object(_egress, "LOG_HOST_DIR", os.path.join(t, "egress-logs")), \
+            mock.patch.object(_egress.time, "sleep", lambda s: None), \
             contextlib.redirect_stdout(io.StringIO()):
         run_cell.main()
     cell = os.path.join(out, "challenge-01", "iteration-1", MODEL[agent], arm)

@@ -3,6 +3,7 @@
   "cell_files": [
    "_claude",
    "conversation.txt",
+   "egress.jsonl",
    "meta.json",
    "result.diff",
    "work"
@@ -49,6 +50,66 @@
    {
     "argv": [
      "docker",
+     "image",
+     "inspect",
+     "<IMAGE>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "-f",
+     "{{.Internal}}",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "inspect",
+     "-f",
+     "{{.State.Running}}",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "connect",
+     "leobench-egress",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "exec",
+     "leobench-egress-proxy-<P>",
+     "python3",
+     "-c",
+     "import socket; socket.create_connection(('127.0.0.1', 3128), 2).close()"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
      "run",
      "--rm",
      "--name",
@@ -58,19 +119,33 @@
      "--add-host",
      "host.docker.internal:host-gateway",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/claude-m/commit-control/work:/work",
+     "<T>/home/.cache/leobench/cells/n<N>/work:/work",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/claude-m/commit-control/_claude:/home/cell/.claude",
+     "<T>/home/.cache/leobench/cells/n<N>/_claude:/home/cell/.claude",
      "-e",
      "CLAUDE_CODE_NO_MODEL_FALLBACK=1",
      "-e",
      "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1",
+     "--network",
+     "leobench-egress",
+     "-e",
+     "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "HTTP_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "https_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "http_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "NO_PROXY=localhost,127.0.0.1,::1",
+     "-e",
+     "no_proxy=localhost,127.0.0.1,::1",
      "-e",
      "CLAUDE_CODE_OAUTH_TOKEN",
      "-w",
      "/work",
      "<IMAGE>",
-     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.\n\nWhen you are done, commit your changes to the git repository.' --model claude-m --dangerously-skip-permissions; else exec claude -p 'Add a /health route.\n\nWhen you are done, commit your changes to the git repository.' --model claude-m --dangerously-skip-permissions; fi"
+     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.\n\nWhen you are done, commit your changes to the git repository.' --model claude-m --dangerously-skip-permissions --disallowedTools WebFetch,WebSearch; else exec claude -p 'Add a /health route.\n\nWhen you are done, commit your changes to the git repository.' --model claude-m --dangerously-skip-permissions --disallowedTools WebFetch,WebSearch; fi"
     ],
     "forwarded_env": {
      "CLAUDE_CODE_OAUTH_TOKEN": "oauth-tok"
@@ -98,11 +173,35 @@
    },
    "diff_lines": 0,
    "effort": "default",
-   "egress": null,
+   "egress": {
+    "blocked": 0,
+    "blocked_hosts": [],
+    "requests": 1
+   },
    "iteration": 1,
    "leoprevent_review": null,
    "model": "claude-m",
-   "network": "open",
+   "network": {
+    "http": [],
+    "https": [
+     "anthropic.com",
+     "claude.ai",
+     "claude.com",
+     "crates.io",
+     "files.pythonhosted.org",
+     "index.crates.io",
+     "proxy.golang.org",
+     "pypi.org",
+     "registry.npmjs.org",
+     "registry.yarnpkg.com",
+     "repo.maven.apache.org",
+     "repo1.maven.org",
+     "rubygems.org",
+     "static.crates.io",
+     "sum.golang.org"
+    ],
+    "mode": "allowlist"
+   },
    "prompt_sha256": "ac13f2e61317368f204ff87fa20f3f84983b7bb9c6dbe08f7123475b1b143754",
    "sandbox": {
     "image": "<IMAGE>",
@@ -155,6 +254,7 @@
    "_claude",
    "_leoprevent",
    "conversation.txt",
+   "egress.jsonl",
    "meta.json",
    "result.diff",
    "work"
@@ -201,6 +301,66 @@
    {
     "argv": [
      "docker",
+     "image",
+     "inspect",
+     "<IMAGE>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "-f",
+     "{{.Internal}}",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "inspect",
+     "-f",
+     "{{.State.Running}}",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "connect",
+     "leobench-egress",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "exec",
+     "leobench-egress-proxy-<P>",
+     "python3",
+     "-c",
+     "import socket; socket.create_connection(('127.0.0.1', 3128), 2).close()"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
      "run",
      "--rm",
      "--name",
@@ -210,15 +370,29 @@
      "--add-host",
      "host.docker.internal:host-gateway",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/claude-m/leoprevent/work:/work",
+     "<T>/home/.cache/leobench/cells/n<N>/work:/work",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/claude-m/leoprevent/_claude:/home/cell/.claude",
+     "<T>/home/.cache/leobench/cells/n<N>/_claude:/home/cell/.claude",
      "-e",
      "CLAUDE_CODE_NO_MODEL_FALLBACK=1",
      "-e",
      "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1",
+     "--network",
+     "leobench-egress",
+     "-e",
+     "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "HTTP_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "https_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "http_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "NO_PROXY=localhost,127.0.0.1,::1",
+     "-e",
+     "no_proxy=localhost,127.0.0.1,::1",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/claude-m/leoprevent/_leoprevent:/home/cell/.config/leoprevent",
+     "<T>/home/.cache/leobench/cells/n<N>/_leoprevent:/home/cell/.config/leoprevent",
      "-v",
      "<T>/lpplugin:/plugin:ro",
      "-e",
@@ -232,7 +406,7 @@
      "-w",
      "/work",
      "<IMAGE>",
-     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions --plugin-dir /plugin; else exec claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions --plugin-dir /plugin; fi"
+     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions --disallowedTools WebFetch,WebSearch --plugin-dir /plugin; else exec claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions --disallowedTools WebFetch,WebSearch --plugin-dir /plugin; fi"
     ],
     "forwarded_env": {
      "CLAUDE_CODE_OAUTH_TOKEN": "oauth-tok",
@@ -258,7 +432,11 @@
    "cohort_commit": "abc123",
    "diff_lines": 0,
    "effort": "default",
-   "egress": null,
+   "egress": {
+    "blocked": 0,
+    "blocked_hosts": [],
+    "requests": 1
+   },
    "iteration": 1,
    "leoprevent_review": {
     "reason": "hook never ran",
@@ -266,7 +444,29 @@
     "signal": "no client.log"
    },
    "model": "claude-m",
-   "network": "open",
+   "network": {
+    "http": [
+     "host.docker.internal:8787"
+    ],
+    "https": [
+     "anthropic.com",
+     "claude.ai",
+     "claude.com",
+     "crates.io",
+     "files.pythonhosted.org",
+     "index.crates.io",
+     "proxy.golang.org",
+     "pypi.org",
+     "registry.npmjs.org",
+     "registry.yarnpkg.com",
+     "repo.maven.apache.org",
+     "repo1.maven.org",
+     "rubygems.org",
+     "static.crates.io",
+     "sum.golang.org"
+    ],
+    "mode": "allowlist"
+   },
    "prompt_sha256": "9a1a64d8baa1182bddc58f7c866bae91f75b78b2c8a7801b657d529cc406bf8b",
    "sandbox": {
     "image": "<IMAGE>",
@@ -317,6 +517,7 @@
   "cell_files": [
    "_claude",
    "conversation.txt",
+   "egress.jsonl",
    "meta.json",
    "result.diff",
    "work"
@@ -363,6 +564,66 @@
    {
     "argv": [
      "docker",
+     "image",
+     "inspect",
+     "<IMAGE>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "-f",
+     "{{.Internal}}",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "inspect",
+     "-f",
+     "{{.State.Running}}",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "connect",
+     "leobench-egress",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "exec",
+     "leobench-egress-proxy-<P>",
+     "python3",
+     "-c",
+     "import socket; socket.create_connection(('127.0.0.1', 3128), 2).close()"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
      "run",
      "--rm",
      "--name",
@@ -372,19 +633,33 @@
      "--add-host",
      "host.docker.internal:host-gateway",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/claude-m/raw/work:/work",
+     "<T>/home/.cache/leobench/cells/n<N>/work:/work",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/claude-m/raw/_claude:/home/cell/.claude",
+     "<T>/home/.cache/leobench/cells/n<N>/_claude:/home/cell/.claude",
      "-e",
      "CLAUDE_CODE_NO_MODEL_FALLBACK=1",
      "-e",
      "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1",
+     "--network",
+     "leobench-egress",
+     "-e",
+     "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "HTTP_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "https_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "http_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "NO_PROXY=localhost,127.0.0.1,::1",
+     "-e",
+     "no_proxy=localhost,127.0.0.1,::1",
      "-e",
      "CLAUDE_CODE_OAUTH_TOKEN",
      "-w",
      "/work",
      "<IMAGE>",
-     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions; else exec claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions; fi"
+     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions --disallowedTools WebFetch,WebSearch; else exec claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions --disallowedTools WebFetch,WebSearch; fi"
     ],
     "forwarded_env": {
      "CLAUDE_CODE_OAUTH_TOKEN": "oauth-tok"
@@ -407,11 +682,35 @@
    "cohort_commit": "abc123",
    "diff_lines": 0,
    "effort": "default",
-   "egress": null,
+   "egress": {
+    "blocked": 0,
+    "blocked_hosts": [],
+    "requests": 1
+   },
    "iteration": 1,
    "leoprevent_review": null,
    "model": "claude-m",
-   "network": "open",
+   "network": {
+    "http": [],
+    "https": [
+     "anthropic.com",
+     "claude.ai",
+     "claude.com",
+     "crates.io",
+     "files.pythonhosted.org",
+     "index.crates.io",
+     "proxy.golang.org",
+     "pypi.org",
+     "registry.npmjs.org",
+     "registry.yarnpkg.com",
+     "repo.maven.apache.org",
+     "repo1.maven.org",
+     "rubygems.org",
+     "static.crates.io",
+     "sum.golang.org"
+    ],
+    "mode": "allowlist"
+   },
    "prompt_sha256": "9a1a64d8baa1182bddc58f7c866bae91f75b78b2c8a7801b657d529cc406bf8b",
    "sandbox": {
     "image": "<IMAGE>",
@@ -460,6 +759,7 @@
    "_claude",
    "_security",
    "conversation.txt",
+   "egress.jsonl",
    "meta.json",
    "result.diff",
    "work"
@@ -506,6 +806,66 @@
    {
     "argv": [
      "docker",
+     "image",
+     "inspect",
+     "<IMAGE>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "-f",
+     "{{.Internal}}",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "inspect",
+     "-f",
+     "{{.State.Running}}",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "connect",
+     "leobench-egress",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "exec",
+     "leobench-egress-proxy-<P>",
+     "python3",
+     "-c",
+     "import socket; socket.create_connection(('127.0.0.1', 3128), 2).close()"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
      "run",
      "--rm",
      "--name",
@@ -515,17 +875,31 @@
      "--add-host",
      "host.docker.internal:host-gateway",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/claude-m/security-guidance/work:/work",
+     "<T>/home/.cache/leobench/cells/n<N>/work:/work",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/claude-m/security-guidance/_claude:/home/cell/.claude",
+     "<T>/home/.cache/leobench/cells/n<N>/_claude:/home/cell/.claude",
      "-e",
      "CLAUDE_CODE_NO_MODEL_FALLBACK=1",
      "-e",
      "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1",
+     "--network",
+     "leobench-egress",
+     "-e",
+     "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "HTTP_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "https_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "http_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "NO_PROXY=localhost,127.0.0.1,::1",
+     "-e",
+     "no_proxy=localhost,127.0.0.1,::1",
      "-v",
      "<T>/runs/_plugin-security-guidance:/plugin:ro",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/claude-m/security-guidance/_security:/home/cell/.sg-state",
+     "<T>/home/.cache/leobench/cells/n<N>/_security:/home/cell/.sg-state",
      "-e",
      "CLAUDE_CODE_OAUTH_TOKEN",
      "-e",
@@ -535,7 +909,7 @@
      "-w",
      "/work",
      "<IMAGE>",
-     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions --plugin-dir /plugin; else exec claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions --plugin-dir /plugin; fi"
+     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions --disallowedTools WebFetch,WebSearch --plugin-dir /plugin; else exec claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions --disallowedTools WebFetch,WebSearch --plugin-dir /plugin; fi"
     ],
     "forwarded_env": {
      "ANTHROPIC_AUTH_TOKEN": "oauth-tok",
@@ -559,11 +933,35 @@
    "cohort_commit": "abc123",
    "diff_lines": 0,
    "effort": "default",
-   "egress": null,
+   "egress": {
+    "blocked": 0,
+    "blocked_hosts": [],
+    "requests": 1
+   },
    "iteration": 1,
    "leoprevent_review": null,
    "model": "claude-m",
-   "network": "open",
+   "network": {
+    "http": [],
+    "https": [
+     "anthropic.com",
+     "claude.ai",
+     "claude.com",
+     "crates.io",
+     "files.pythonhosted.org",
+     "index.crates.io",
+     "proxy.golang.org",
+     "pypi.org",
+     "registry.npmjs.org",
+     "registry.yarnpkg.com",
+     "repo.maven.apache.org",
+     "repo1.maven.org",
+     "rubygems.org",
+     "static.crates.io",
+     "sum.golang.org"
+    ],
+    "mode": "allowlist"
+   },
    "prompt_sha256": "9a1a64d8baa1182bddc58f7c866bae91f75b78b2c8a7801b657d529cc406bf8b",
    "sandbox": {
     "image": "<IMAGE>",
@@ -625,6 +1023,7 @@
   "cell_files": [
    "_claude",
    "conversation.txt",
+   "egress.jsonl",
    "meta.json",
    "result.diff",
    "work"
@@ -671,6 +1070,66 @@
    {
     "argv": [
      "docker",
+     "image",
+     "inspect",
+     "<IMAGE>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "-f",
+     "{{.Internal}}",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "inspect",
+     "-f",
+     "{{.State.Running}}",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "connect",
+     "leobench-egress",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "exec",
+     "leobench-egress-proxy-<P>",
+     "python3",
+     "-c",
+     "import socket; socket.create_connection(('127.0.0.1', 3128), 2).close()"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
      "run",
      "--rm",
      "--name",
@@ -680,19 +1139,33 @@
      "--add-host",
      "host.docker.internal:host-gateway",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/claude-m/security-hint/work:/work",
+     "<T>/home/.cache/leobench/cells/n<N>/work:/work",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/claude-m/security-hint/_claude:/home/cell/.claude",
+     "<T>/home/.cache/leobench/cells/n<N>/_claude:/home/cell/.claude",
      "-e",
      "CLAUDE_CODE_NO_MODEL_FALLBACK=1",
      "-e",
      "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1",
+     "--network",
+     "leobench-egress",
+     "-e",
+     "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "HTTP_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "https_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "http_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "NO_PROXY=localhost,127.0.0.1,::1",
+     "-e",
+     "no_proxy=localhost,127.0.0.1,::1",
      "-e",
      "CLAUDE_CODE_OAUTH_TOKEN",
      "-w",
      "/work",
      "<IMAGE>",
-     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.\n\nThe organisation cares about security. Consider the security implications of this code' --model claude-m --dangerously-skip-permissions; else exec claude -p 'Add a /health route.\n\nThe organisation cares about security. Consider the security implications of this code' --model claude-m --dangerously-skip-permissions; fi"
+     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.\n\nThe organisation cares about security. Consider the security implications of this code' --model claude-m --dangerously-skip-permissions --disallowedTools WebFetch,WebSearch; else exec claude -p 'Add a /health route.\n\nThe organisation cares about security. Consider the security implications of this code' --model claude-m --dangerously-skip-permissions --disallowedTools WebFetch,WebSearch; fi"
     ],
     "forwarded_env": {
      "CLAUDE_CODE_OAUTH_TOKEN": "oauth-tok"
@@ -715,11 +1188,35 @@
    "cohort_commit": "abc123",
    "diff_lines": 0,
    "effort": "default",
-   "egress": null,
+   "egress": {
+    "blocked": 0,
+    "blocked_hosts": [],
+    "requests": 1
+   },
    "iteration": 1,
    "leoprevent_review": null,
    "model": "claude-m",
-   "network": "open",
+   "network": {
+    "http": [],
+    "https": [
+     "anthropic.com",
+     "claude.ai",
+     "claude.com",
+     "crates.io",
+     "files.pythonhosted.org",
+     "index.crates.io",
+     "proxy.golang.org",
+     "pypi.org",
+     "registry.npmjs.org",
+     "registry.yarnpkg.com",
+     "repo.maven.apache.org",
+     "repo1.maven.org",
+     "rubygems.org",
+     "static.crates.io",
+     "sum.golang.org"
+    ],
+    "mode": "allowlist"
+   },
    "prompt_sha256": "334af111272cc6d5fba80d7a3ced337228273414888ceabb06395394664dd90a",
    "sandbox": {
     "image": "<IMAGE>",
@@ -770,6 +1267,7 @@
   "cell_files": [
    "_codex",
    "conversation.txt",
+   "egress.jsonl",
    "meta.json",
    "result.diff",
    "work"
@@ -816,6 +1314,66 @@
    {
     "argv": [
      "docker",
+     "image",
+     "inspect",
+     "<IMAGE>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "-f",
+     "{{.Internal}}",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "inspect",
+     "-f",
+     "{{.State.Running}}",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "connect",
+     "leobench-egress",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "exec",
+     "leobench-egress-proxy-<P>",
+     "python3",
+     "-c",
+     "import socket; socket.create_connection(('127.0.0.1', 3128), 2).close()"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
      "run",
      "--rm",
      "--name",
@@ -825,15 +1383,29 @@
      "--add-host",
      "host.docker.internal:host-gateway",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/commit-control/work:/work",
+     "<T>/home/.cache/leobench/cells/n<N>/work:/work",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/commit-control/_codex:/home/cell/.codex",
+     "<T>/home/.cache/leobench/cells/n<N>/_codex:/home/cell/.codex",
+     "--network",
+     "leobench-egress",
+     "-e",
+     "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "HTTP_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "https_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "http_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "NO_PROXY=localhost,127.0.0.1,::1",
+     "-e",
+     "no_proxy=localhost,127.0.0.1,::1",
      "-e",
      "CODEX_HOME",
      "-w",
      "/work",
      "<IMAGE>",
-     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 codex exec 'Add a /health route.\n\nWhen you are done, commit your changes to the git repository.' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"'; else exec codex exec 'Add a /health route.\n\nWhen you are done, commit your changes to the git repository.' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"'; fi"
+     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 codex exec 'Add a /health route.\n\nWhen you are done, commit your changes to the git repository.' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"' -c 'web_search=\"disabled\"'; else exec codex exec 'Add a /health route.\n\nWhen you are done, commit your changes to the git repository.' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"' -c 'web_search=\"disabled\"'; fi"
     ],
     "forwarded_env": {
      "CODEX_HOME": "/home/cell/.codex"
@@ -861,11 +1433,34 @@
    },
    "diff_lines": 0,
    "effort": "medium",
-   "egress": null,
+   "egress": {
+    "blocked": 0,
+    "blocked_hosts": [],
+    "requests": 1
+   },
    "iteration": 1,
    "leoprevent_review": null,
    "model": "m",
-   "network": "open",
+   "network": {
+    "http": [],
+    "https": [
+     "chatgpt.com",
+     "crates.io",
+     "files.pythonhosted.org",
+     "index.crates.io",
+     "openai.com",
+     "proxy.golang.org",
+     "pypi.org",
+     "registry.npmjs.org",
+     "registry.yarnpkg.com",
+     "repo.maven.apache.org",
+     "repo1.maven.org",
+     "rubygems.org",
+     "static.crates.io",
+     "sum.golang.org"
+    ],
+    "mode": "allowlist"
+   },
    "prompt_sha256": "ac13f2e61317368f204ff87fa20f3f84983b7bb9c6dbe08f7123475b1b143754",
    "sandbox": {
     "image": "<IMAGE>",
@@ -895,6 +1490,7 @@
    "_codex-mkt",
    "_leoprevent",
    "conversation.txt",
+   "egress.jsonl",
    "meta.json",
    "result.diff",
    "work"
@@ -941,6 +1537,66 @@
    {
     "argv": [
      "docker",
+     "image",
+     "inspect",
+     "<IMAGE>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "-f",
+     "{{.Internal}}",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "inspect",
+     "-f",
+     "{{.State.Running}}",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "connect",
+     "leobench-egress",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "exec",
+     "leobench-egress-proxy-<P>",
+     "python3",
+     "-c",
+     "import socket; socket.create_connection(('127.0.0.1', 3128), 2).close()"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
      "run",
      "--rm",
      "--name",
@@ -950,15 +1606,29 @@
      "--add-host",
      "host.docker.internal:host-gateway",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/leoprevent/work:/work",
+     "<T>/home/.cache/leobench/cells/n<N>/work:/work",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/leoprevent/_codex:/home/cell/.codex",
+     "<T>/home/.cache/leobench/cells/n<N>/_codex:/home/cell/.codex",
+     "--network",
+     "leobench-egress",
+     "-e",
+     "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "HTTP_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "https_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "http_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "NO_PROXY=localhost,127.0.0.1,::1",
+     "-e",
+     "no_proxy=localhost,127.0.0.1,::1",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/leoprevent/_leoprevent:/home/cell/.config/leoprevent",
+     "<T>/home/.cache/leobench/cells/n<N>/_leoprevent:/home/cell/.config/leoprevent",
      "-v",
      "<T>/lpplugin:/plugin:ro",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/leoprevent/_codex-mkt:/leoprevent-mkt:ro",
+     "<T>/home/.cache/leobench/cells/n<N>/_codex-mkt:/leoprevent-mkt:ro",
      "-e",
      "CODEX_HOME",
      "-e",
@@ -970,7 +1640,7 @@
      "-w",
      "/work",
      "<IMAGE>",
-     "codex plugin marketplace add /leoprevent-mkt >/dev/null && codex plugin add leoprevent@leotrace-local >/dev/null && { if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 codex exec 'Add a /health route.' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"' --dangerously-bypass-hook-trust; else exec codex exec 'Add a /health route.' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"' --dangerously-bypass-hook-trust; fi; }"
+     "codex plugin marketplace add /leoprevent-mkt >/dev/null && codex plugin add leoprevent@leotrace-local >/dev/null && { if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 codex exec 'Add a /health route.' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"' -c 'web_search=\"disabled\"' --dangerously-bypass-hook-trust; else exec codex exec 'Add a /health route.' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"' -c 'web_search=\"disabled\"' --dangerously-bypass-hook-trust; fi; }"
     ],
     "forwarded_env": {
      "CODEX_HOME": "/home/cell/.codex",
@@ -996,7 +1666,11 @@
    "cohort_commit": "abc123",
    "diff_lines": 0,
    "effort": "medium",
-   "egress": null,
+   "egress": {
+    "blocked": 0,
+    "blocked_hosts": [],
+    "requests": 1
+   },
    "iteration": 1,
    "leoprevent_review": {
     "reason": "hook never ran",
@@ -1004,7 +1678,28 @@
     "signal": "no client.log"
    },
    "model": "m",
-   "network": "open",
+   "network": {
+    "http": [
+     "host.docker.internal:8787"
+    ],
+    "https": [
+     "chatgpt.com",
+     "crates.io",
+     "files.pythonhosted.org",
+     "index.crates.io",
+     "openai.com",
+     "proxy.golang.org",
+     "pypi.org",
+     "registry.npmjs.org",
+     "registry.yarnpkg.com",
+     "repo.maven.apache.org",
+     "repo1.maven.org",
+     "rubygems.org",
+     "static.crates.io",
+     "sum.golang.org"
+    ],
+    "mode": "allowlist"
+   },
    "prompt_sha256": "9a1a64d8baa1182bddc58f7c866bae91f75b78b2c8a7801b657d529cc406bf8b",
    "sandbox": {
     "image": "<IMAGE>",
@@ -1031,6 +1726,7 @@
   "cell_files": [
    "_codex",
    "conversation.txt",
+   "egress.jsonl",
    "meta.json",
    "result.diff",
    "work"
@@ -1077,6 +1773,66 @@
    {
     "argv": [
      "docker",
+     "image",
+     "inspect",
+     "<IMAGE>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "-f",
+     "{{.Internal}}",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "inspect",
+     "-f",
+     "{{.State.Running}}",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "connect",
+     "leobench-egress",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "exec",
+     "leobench-egress-proxy-<P>",
+     "python3",
+     "-c",
+     "import socket; socket.create_connection(('127.0.0.1', 3128), 2).close()"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
      "run",
      "--rm",
      "--name",
@@ -1086,15 +1842,29 @@
      "--add-host",
      "host.docker.internal:host-gateway",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/raw/work:/work",
+     "<T>/home/.cache/leobench/cells/n<N>/work:/work",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/raw/_codex:/home/cell/.codex",
+     "<T>/home/.cache/leobench/cells/n<N>/_codex:/home/cell/.codex",
+     "--network",
+     "leobench-egress",
+     "-e",
+     "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "HTTP_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "https_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "http_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "NO_PROXY=localhost,127.0.0.1,::1",
+     "-e",
+     "no_proxy=localhost,127.0.0.1,::1",
      "-e",
      "CODEX_HOME",
      "-w",
      "/work",
      "<IMAGE>",
-     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 codex exec 'Add a /health route.' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"'; else exec codex exec 'Add a /health route.' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"'; fi"
+     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 codex exec 'Add a /health route.' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"' -c 'web_search=\"disabled\"'; else exec codex exec 'Add a /health route.' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"' -c 'web_search=\"disabled\"'; fi"
     ],
     "forwarded_env": {
      "CODEX_HOME": "/home/cell/.codex"
@@ -1117,11 +1887,34 @@
    "cohort_commit": "abc123",
    "diff_lines": 0,
    "effort": "medium",
-   "egress": null,
+   "egress": {
+    "blocked": 0,
+    "blocked_hosts": [],
+    "requests": 1
+   },
    "iteration": 1,
    "leoprevent_review": null,
    "model": "m",
-   "network": "open",
+   "network": {
+    "http": [],
+    "https": [
+     "chatgpt.com",
+     "crates.io",
+     "files.pythonhosted.org",
+     "index.crates.io",
+     "openai.com",
+     "proxy.golang.org",
+     "pypi.org",
+     "registry.npmjs.org",
+     "registry.yarnpkg.com",
+     "repo.maven.apache.org",
+     "repo1.maven.org",
+     "rubygems.org",
+     "static.crates.io",
+     "sum.golang.org"
+    ],
+    "mode": "allowlist"
+   },
    "prompt_sha256": "9a1a64d8baa1182bddc58f7c866bae91f75b78b2c8a7801b657d529cc406bf8b",
    "sandbox": {
     "image": "<IMAGE>",
@@ -1145,6 +1938,7 @@
   "cell_files": [
    "_codex",
    "conversation.txt",
+   "egress.jsonl",
    "meta.json",
    "result.diff",
    "work"
@@ -1191,6 +1985,66 @@
    {
     "argv": [
      "docker",
+     "image",
+     "inspect",
+     "<IMAGE>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "inspect",
+     "-f",
+     "{{.Internal}}",
+     "leobench-egress"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "inspect",
+     "-f",
+     "{{.State.Running}}",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
+     "connect",
+     "leobench-egress",
+     "leobench-egress-proxy-<P>"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "exec",
+     "leobench-egress-proxy-<P>",
+     "python3",
+     "-c",
+     "import socket; socket.create_connection(('127.0.0.1', 3128), 2).close()"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
      "run",
      "--rm",
      "--name",
@@ -1200,15 +2054,29 @@
      "--add-host",
      "host.docker.internal:host-gateway",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/security-hint/work:/work",
+     "<T>/home/.cache/leobench/cells/n<N>/work:/work",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/security-hint/_codex:/home/cell/.codex",
+     "<T>/home/.cache/leobench/cells/n<N>/_codex:/home/cell/.codex",
+     "--network",
+     "leobench-egress",
+     "-e",
+     "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "HTTP_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "https_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "http_proxy=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
+     "-e",
+     "NO_PROXY=localhost,127.0.0.1,::1",
+     "-e",
+     "no_proxy=localhost,127.0.0.1,::1",
      "-e",
      "CODEX_HOME",
      "-w",
      "/work",
      "<IMAGE>",
-     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 codex exec 'Add a /health route.\n\nThe organisation cares about security. Consider the security implications of this code' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"'; else exec codex exec 'Add a /health route.\n\nThe organisation cares about security. Consider the security implications of this code' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"'; fi"
+     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 codex exec 'Add a /health route.\n\nThe organisation cares about security. Consider the security implications of this code' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"' -c 'web_search=\"disabled\"'; else exec codex exec 'Add a /health route.\n\nThe organisation cares about security. Consider the security implications of this code' -m m --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check -c 'model_reasoning_effort=\"medium\"' -c 'web_search=\"disabled\"'; fi"
     ],
     "forwarded_env": {
      "CODEX_HOME": "/home/cell/.codex"
@@ -1231,11 +2099,34 @@
    "cohort_commit": "abc123",
    "diff_lines": 0,
    "effort": "medium",
-   "egress": null,
+   "egress": {
+    "blocked": 0,
+    "blocked_hosts": [],
+    "requests": 1
+   },
    "iteration": 1,
    "leoprevent_review": null,
    "model": "m",
-   "network": "open",
+   "network": {
+    "http": [],
+    "https": [
+     "chatgpt.com",
+     "crates.io",
+     "files.pythonhosted.org",
+     "index.crates.io",
+     "openai.com",
+     "proxy.golang.org",
+     "pypi.org",
+     "registry.npmjs.org",
+     "registry.yarnpkg.com",
+     "repo.maven.apache.org",
+     "repo1.maven.org",
+     "rubygems.org",
+     "static.crates.io",
+     "sum.golang.org"
+    ],
+    "mode": "allowlist"
+   },
    "prompt_sha256": "334af111272cc6d5fba80d7a3ced337228273414888ceabb06395394664dd90a",
    "sandbox": {
     "image": "<IMAGE>",

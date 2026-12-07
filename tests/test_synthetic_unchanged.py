@@ -20,7 +20,11 @@ that turn Claude Code's model fallbacks off, and every meta.json gained `network
 synthetic cell), `substitute_models` ([]) and `egress` (null). The container name became an
 opaque hash of the cell path (it used to spell the cell coordinate). Claude cells now run
 model "claude-m" (an alias is refused) and their fake agent leaves a session log, so their
-cell ids, git identity (and so base_commit) and usage block changed. Nothing else moved.
+cell ids, git identity (and so base_commit) and usage block changed. And every built-in
+synthetic arm is now closed: its agent container joins the egress network through the proxy
+(model API plus public package registries), its folders sit at a neutral path while it runs,
+its web tools are off, and meta.json records the allowlist and the cell's egress summary.
+Nothing else moved.
 """
 import json
 import os
