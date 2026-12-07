@@ -491,14 +491,10 @@ def clear_state_dirs(arm, cell_out):
             os.remove(p)
 
 
-@contextlib.contextmanager
-def exclusive_lock(key):
-    """Hold a host-wide lock on `key` for the block (see Arm.exclusive). None: no lock."""
-    if key is None:
-        yield
-        return
-    # Per user, never a shared temp directory: another local user could pre-create a shared
-    # one (or its lock files, or symlinks in it) and hold or redirect the lock.
+def open_private_lock(key):
+    """An fd on this user's lock file for `key` (not yet locked). Per user, never a shared temp
+    directory: another local user could pre-create a shared one (or its lock files, or symlinks
+    in it) and hold or redirect the lock."""
     d = os.environ.get("LEOBENCH_LOCK_DIR") or os.path.join(
         os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "leobench", "locks")
     os.makedirs(d, mode=0o700, exist_ok=True)
@@ -508,7 +504,16 @@ def exclusive_lock(key):
         sys.exit(f"lock directory {d} must be a real directory owned by this user with no "
                  f"group or other permissions (chmod 700 it, or set LEOBENCH_LOCK_DIR)")
     path = os.path.join(d, hashlib.sha256(key.encode()).hexdigest()[:24] + ".lock")
-    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    return os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+
+
+@contextlib.contextmanager
+def exclusive_lock(key):
+    """Hold a host-wide lock on `key` for the block (see Arm.exclusive). None: no lock."""
+    if key is None:
+        yield
+        return
+    fd = open_private_lock(key)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         try:

@@ -315,21 +315,21 @@ def leoprevent_review(state, status, agent=None, transcript=None):
 def work_lock(work):
     """Own `work` for one launch: two launches on one tree (with different state dirs, so
     different containers) would edit the same code while recording model evidence apart. The
-    lock file sits outside the tree, keyed by its real path; a held lock refuses the launch."""
+    lock file sits outside the tree, in this user's private lock directory
+    (_plugins.open_private_lock), keyed by the tree's real path; a held lock refuses the launch."""
     import fcntl
-    import tempfile
-    d = os.path.join(tempfile.gettempdir(), "leobench-work-locks")
-    os.makedirs(d, exist_ok=True)
-    key = hashlib.sha256(os.path.realpath(work).encode()).hexdigest()[:32]
-    f = open(os.path.join(d, f"{key}.lock"), "a")  # noqa: SIM115
+    try:
+        fd = _plugins.open_private_lock("work-tree:" + os.path.realpath(work))
+    except SystemExit as e:
+        raise ContainerAgentError(str(e.code)) from None
     try:
         try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ContainerAgentError(f"{work} is in use by another agent launch") from None
         yield
     finally:
-        f.close()
+        os.close(fd)
 
 
 def run(work, state, *a, **kw):

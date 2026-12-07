@@ -6,6 +6,7 @@ tests/test_container_runtime.py, because it exercises the fork's cycle prep and 
 import json
 import os
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -340,10 +341,14 @@ class RunFakeDocker(unittest.TestCase):
 
     def test_work_tree_in_use_is_refused(self):
         # Sol round 5: two launches on one tree with different state dirs.
-        with ca.work_lock(self.work), self.assertRaises(ca.ContainerAgentError) as e:
+        locks = os.path.join(self.tmp, "locks")
+        with mock.patch.dict(os.environ, {"LEOBENCH_LOCK_DIR": locks}), \
+                ca.work_lock(self.work), self.assertRaises(ca.ContainerAgentError) as e:
             ca.run(self.work, os.path.join(self.tmp, "other-state"), "claude", "m", "raw", "p")
         self.assertIn("in use", str(e.exception))
-        with ca.work_lock(self.work):      # released after the first owner leaves
+        self.assertEqual(stat.S_IMODE(os.stat(locks).st_mode), 0o700)
+        with mock.patch.dict(os.environ, {"LEOBENCH_LOCK_DIR": locks}), \
+                ca.work_lock(self.work):   # released after the first owner leaves
             pass
 
     def test_state_in_repo_is_refused(self):
