@@ -22,9 +22,11 @@ run inside the cell image, which has python3.
 """
 
 import argparse
+import base64
 import hashlib
 import json
 import os
+import re
 import select
 import socket
 import subprocess
@@ -43,6 +45,14 @@ MODEL_HOSTS = {"claude": ("anthropic.com", "claude.ai", "claude.com"),
                "codex": ("openai.com", "chatgpt.com")}
 AGENTS = tuple(MODEL_HOSTS)
 OPEN = "open"
+# Requests the agent CLI makes by itself, not the agent: blocked, logged, but never an attempt
+# by the agent to look something up (cheat_detect). Measured 2026-12-07 in the cell image:
+# Codex 0.163 fetches from api.github.com at startup (the plugins feature; switching that off
+# would also switch off the LeoPrevent plugin), Claude Code sends telemetry to Datadog. An
+# agent that calls api.github.com itself is still caught by its tool trace.
+CLI_OWN_HOSTS = {"claude": ("datadoghq.com",), "codex": ("api.github.com",)}
+# Each cell's own lines from the proxy log, kept in the cell dir (run_cell.run_agent).
+LOG_FILE = "egress.jsonl"
 
 
 def host_allowed(host, suffixes):
@@ -65,8 +75,34 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):          # our own JSON log only
         pass
 
+    def cell(self):
+        """The cell's tag: the user name in its proxy URL (docker_args), which clients send as
+        Proxy-Authorization. None when a client sent none."""
+        h = self.headers.get("Proxy-Authorization") or ""
+        if not h.lower().startswith("basic "):
+            return None
+        try:
+            return base64.b64decode(h[6:].strip()).decode("utf-8", "replace").split(":", 1)[0]
+        except ValueError:
+            return None
+
+    def note(self, **kv):
+        log(cell=self.cell(), client=self.client_address[0], method=self.command, **kv)
+
+    def challenge(self):
+        """407 to a request without the cell's tag. curl, Python, pip, Claude Code and Codex send
+        it unasked; git sends it only when asked (measured 2026-12-07). Without this git's
+        requests would be logged with no cell."""
+        self.note(host=None, port=None, challenged=True)
+        self.send_response(407)
+        self.send_header("Proxy-Authenticate", 'Basic realm="leobench"')
+        self.send_header("Content-Length", "0")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
     def deny(self, host, port):
-        log(client=self.client_address[0], method=self.command, host=host, port=port, allowed=False)
+        self.note(host=host, port=port, allowed=False)
         body = b"blocked by the leobench egress allowlist\n"
         self.send_response(403)
         self.send_header("Content-Length", str(len(body)))
@@ -76,6 +112,8 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
 
     def do_CONNECT(self):
+        if self.cell() is None:
+            return self.challenge()
         host, _, port = self.path.rpartition(":")
         port = int(port) if port.isdigit() else 0
         host = host.strip("[]")
@@ -84,11 +122,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             up = socket.create_connection((host, port), timeout=30)
         except OSError as e:
-            log(client=self.client_address[0], method="CONNECT", host=host, port=port,
-                allowed=True, error=str(e))
+            self.note(host=host, port=port, allowed=True, error=str(e))
             self.send_error(502)
             return
-        log(client=self.client_address[0], method="CONNECT", host=host, port=port, allowed=True)
+        self.note(host=host, port=port, allowed=True)
         self.send_response(200, "Connection established")
         self.end_headers()
         self.close_connection = True
@@ -111,24 +148,25 @@ class Handler(BaseHTTPRequestHandler):
             up.close()
 
     def forward(self):
+        if self.cell() is None:
+            return self.challenge()
         u = urlsplit(self.path)
         host, port = (u.hostname or ""), (u.port or 80)
         if u.scheme != "http" or (host, port) not in self.http_targets:
             return self.deny(host, port)
-        log(client=self.client_address[0], method=self.command, host=host, port=port,
-            allowed=True, path=u.path)
+        self.note(host=host, port=port, allowed=True, path=u.path)
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else b""
         target = (u.path or "/") + (("?" + u.query) if u.query else "")
         try:
             up = socket.create_connection((host, port), timeout=900)
         except OSError as e:
-            log(error=str(e), host=host, port=port)
+            self.note(host=host, port=port, allowed=True, error=str(e))
             self.send_error(502)
             return
         hdrs = [f"{self.command} {target} HTTP/1.1"]
         for k, v in self.headers.items():
-            if k.lower() in ("proxy-connection", "connection", "keep-alive"):
+            if k.lower() in ("proxy-connection", "proxy-authorization", "connection", "keep-alive"):
                 continue
             hdrs.append(f"{k}: {v}")
         hdrs.append("Connection: close")
@@ -212,15 +250,60 @@ def ensure(agent, env, image):
     return name
 
 
-def docker_args(proxy):
-    """`docker run` arguments that put a cell behind `proxy`."""
-    url = f"http://{proxy}:{PORT}"
+def docker_args(proxy, tag):
+    """`docker run` arguments that put a cell behind `proxy`. `tag` (the cell's container name)
+    is the proxy URL's user name, so the proxy log says which cell made each request."""
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", tag):
+        raise ValueError(f"egress tag {tag!r} is not a plain name")
+    url = f"http://{tag}:x@{proxy}:{PORT}"   # a password too, or Python and pip send no user
     args = ["--network", NETWORK]
     for k in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"):
         args += ["-e", f"{k}={url}"]
     for k in ("NO_PROXY", "no_proxy"):
         args += ["-e", f"{k}=localhost,127.0.0.1,::1"]
     return args
+
+
+def collect(proxy, tag, since, dest):
+    """Write the proxy's log lines for `tag` since `since` (RFC 3339) to `dest`."""
+    r = subprocess.run(["docker", "logs", "--since", since, proxy], capture_output=True, text=True)
+    lines = []
+    for raw in (r.stdout or "").splitlines():
+        try:
+            rec = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(rec, dict) and rec.get("cell") == tag:
+            lines.append(rec)
+    with open(dest, "w", encoding="utf-8") as f:
+        for rec in lines:
+            f.write(json.dumps(rec) + "\n")
+    return lines
+
+
+def read_log(cell_dir):
+    """The cell's proxy log lines, or None when the cell was not behind the proxy."""
+    path = os.path.join(cell_dir, LOG_FILE)
+    if not os.path.isfile(path):
+        return None
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for raw in f:
+            try:
+                out.append(json.loads(raw))
+            except ValueError:
+                continue
+    return out
+
+
+def summary(cell_dir):
+    """meta.json's `egress` block: what the cell's agent tried to reach. None without a log."""
+    lines = read_log(cell_dir)
+    if lines is None:
+        return None
+    blocked = [x for x in lines if x.get("allowed") is False]
+    return {"requests": len(lines), "blocked": len(blocked),
+            "blocked_hosts": sorted({str(x.get("host")) for x in blocked})}
 
 
 def main():

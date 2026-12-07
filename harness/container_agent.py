@@ -489,6 +489,7 @@ def run(work, state, agent, model, arm, prompt, *, effort=None,
         # in the cell (_usage.py). LeoPrevent's own review cost is measured separately.
         "usage": usage,
         "status": status, "substitute_models": substitutes, "network": network,
+        "egress": _egress.summary(state),
         "diff_lines": len(diff.splitlines()), "stale_index_lock_removed": stale,
         "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
         "claude_tool_policy": ({k: v for k, v in policy.items() if k != "system_prompt"}

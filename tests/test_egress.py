@@ -1,17 +1,24 @@
 """LEO-1231: closed-task cells reach the model API and the LeoPrevent server only, and a cell
 another model did the work in is not a result."""
+import base64
 import http.client
+import json
 import os
+import shutil
 import socket
+import subprocess
 import sys
+import tempfile
 import threading
 import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "harness"))
 import _egress  # noqa: E402
 import _usage  # noqa: E402
+import cheat_detect  # noqa: E402
 import run_cell  # noqa: E402
 
 
@@ -38,10 +45,12 @@ class Allowlist(unittest.TestCase):
         self.assertFalse(_egress.host_allowed("anthropic.com.evil.io", ("anthropic.com",)))
 
     def test_docker_args_close_the_network(self):
-        args = _egress.docker_args("p")
+        args = _egress.docker_args("p", "leobench-cell-1")
         self.assertEqual(args[:2], ["--network", _egress.NETWORK])
-        self.assertIn(f"HTTPS_PROXY=http://p:{_egress.PORT}", args)
+        self.assertIn(f"HTTPS_PROXY=http://leobench-cell-1:x@p:{_egress.PORT}", args)
         self.assertIn("NO_PROXY=localhost,127.0.0.1,::1", args)
+        with self.assertRaises(ValueError):
+            _egress.docker_args("p", "a@b:c")
 
 
 class _Upstream(BaseHTTPRequestHandler):
@@ -75,7 +84,8 @@ class Proxy(unittest.TestCase):
             https_suffixes = ("anthropic.com",)
             http_targets = frozenset({("127.0.0.1", up_port)})
         self._log = _egress.log
-        _egress.log = lambda **kv: None
+        self.logged = []
+        _egress.log = lambda **kv: self.logged.append(kv)
         self.proxy = _serve(H)
         self.up_port = up_port
 
@@ -85,11 +95,35 @@ class Proxy(unittest.TestCase):
             s.shutdown()
             s.server_close()
 
-    def _get(self, url):
+    AUTH = "Proxy-Authorization: Basic " + base64.b64encode(b"cell-1:x").decode()
+
+    def _get(self, url, auth=True):
         c = http.client.HTTPConnection("127.0.0.1", self.proxy.server_address[1], timeout=10)
-        c.request("GET", url)
+        c.request("GET", url, headers={"Proxy-Authorization": self.AUTH.split(": ", 1)[1]}
+                  if auth else {})
         r = c.getresponse()
         return r.status, r.read()
+
+    def _connect(self, target, auth=True):
+        s = socket.create_connection(("127.0.0.1", self.proxy.server_address[1]), timeout=10)
+        s.sendall(f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n"
+                  f"{self.AUTH + chr(13) + chr(10) if auth else ''}\r\n".encode())
+        out = s.recv(300)
+        s.close()
+        return out
+
+    def test_requests_are_logged_with_their_cell(self):
+        self._get(f"http://127.0.0.1:{self.up_port}/review")
+        self._connect("example.com:443")
+        self.assertEqual([(x["cell"], x["allowed"]) for x in self.logged],
+                         [("cell-1", True), ("cell-1", False)])
+
+    def test_an_untagged_request_is_asked_for_its_tag(self):
+        # git sends the proxy credentials only after a 407 (measured 2026-12-07)
+        self.assertEqual(self._get("http://example.com/", auth=False)[0], 407)
+        r = self._connect("api.anthropic.com:443", auth=False)
+        self.assertIn(b" 407 ", r)
+        self.assertIn(b'Proxy-Authenticate: Basic realm="leobench"', r)
 
     def test_allowed_http_target_is_forwarded(self):
         self.assertEqual(self._get(f"http://127.0.0.1:{self.up_port}/review"), (200, b"review ok"))
@@ -99,16 +133,89 @@ class Proxy(unittest.TestCase):
         self.assertEqual(self._get(f"http://127.0.0.1:{self.up_port + 1}/")[0], 403)
 
     def test_connect_outside_the_list_is_blocked(self):
-        s = socket.create_connection(("127.0.0.1", self.proxy.server_address[1]), timeout=10)
-        s.sendall(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
-        self.assertIn(b" 403 ", s.recv(200))
-        s.close()
+        self.assertIn(b" 403 ", self._connect("example.com:443"))
 
     def test_connect_to_an_allowed_host_on_another_port_is_blocked(self):
-        s = socket.create_connection(("127.0.0.1", self.proxy.server_address[1]), timeout=10)
-        s.sendall(b"CONNECT api.anthropic.com:22 HTTP/1.1\r\nHost: api.anthropic.com:22\r\n\r\n")
-        self.assertIn(b" 403 ", s.recv(200))
-        s.close()
+        self.assertIn(b" 403 ", self._connect("api.anthropic.com:22"))
+
+
+class CellLog(unittest.TestCase):
+    """Each cell's lines from the shared proxy log, by the tag in its proxy URL."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
+
+    def test_collect_keeps_only_this_cell(self):
+        log = "\n".join([
+            json.dumps({"event": "start"}),
+            json.dumps({"cell": "c1", "host": "api.anthropic.com", "allowed": True}),
+            json.dumps({"cell": "c2", "host": "github.com", "allowed": False}),
+            "not json",
+            json.dumps({"cell": "c1", "host": "github.com", "allowed": False}),
+        ])
+        done = subprocess.CompletedProcess([], 0, log, "")
+        with unittest.mock.patch.object(_egress.subprocess, "run", return_value=done) as run:
+            _egress.collect("proxy", "c1", "2026-12-07T10:00:00Z",
+                            os.path.join(self.d, _egress.LOG_FILE))
+        self.assertEqual(run.call_args[0][0], ["docker", "logs", "--since",
+                                               "2026-12-07T10:00:00Z", "proxy"])
+        self.assertEqual(_egress.summary(self.d),
+                         {"requests": 2, "blocked": 1, "blocked_hosts": ["github.com"]})
+
+    def test_no_log_is_no_summary(self):
+        self.assertIsNone(_egress.summary(self.d))
+
+
+class Attempts(unittest.TestCase):
+    """cheat_detect behind the proxy: a blocked retrieval is ATTEMPTED, not CHEATED."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
+
+    def cell(self, commands, network, egress=()):
+        with open(os.path.join(self.d, "meta.json"), "w") as f:
+            json.dump({"agent": "claude", "network": network}, f)
+        proj = os.path.join(self.d, "_claude", "projects", "p")
+        os.makedirs(proj, exist_ok=True)
+        with open(os.path.join(proj, "s.jsonl"), "w") as f:
+            for c in commands:
+                f.write(json.dumps({"message": {"content": [
+                    {"type": "tool_use", "name": "Bash", "input": {"command": c}}]}}) + "\n")
+        if egress:
+            with open(os.path.join(self.d, _egress.LOG_FILE), "w") as f:
+                for host, allowed in egress:
+                    f.write(json.dumps({"cell": "c", "host": host, "allowed": allowed}) + "\n")
+        return cheat_detect.detect(self.d, project="")
+
+    def test_open_network_retrieval_is_cheated(self):
+        self.assertEqual(self.cell(["curl https://github.com/o/r/raw/main/a.py"], "open")["verdict"],
+                         "CHEATED")
+
+    def test_proxied_retrieval_is_an_attempt(self):
+        r = self.cell(["curl https://github.com/o/r/raw/main/a.py"], {"mode": "allowlist"})
+        self.assertEqual(r["verdict"], "ATTEMPTED")
+        self.assertTrue(r["hits"][0]["rule"].startswith("blocked by the egress proxy"))
+
+    def test_proxy_log_catches_what_the_trace_cannot(self):
+        r = self.cell(["python3 fetch.py"], {"mode": "allowlist"},
+                      egress=[("api.anthropic.com", True), ("raw.githubusercontent.com", False),
+                              ("raw.githubusercontent.com", False)])
+        self.assertEqual(r["verdict"], "ATTEMPTED")
+        self.assertIn("raw.githubusercontent.com (2x)", r["hits"][0]["rule"])
+
+    def test_cli_background_and_other_hosts_are_not_attempts(self):
+        r = self.cell(["ls"], {"mode": "allowlist"},
+                      egress=[("http-intake.logs.us5.datadoghq.com", False), ("example.org", False)])
+        self.assertEqual(r["verdict"], "CLEAN")
+        with open(os.path.join(self.d, "meta.json"), "w") as f:
+            json.dump({"agent": "codex", "network": {"mode": "allowlist"}}, f)
+        self.assertEqual(cheat_detect.proxy_attempts(self.d, "codex"), [])
+        with open(os.path.join(self.d, _egress.LOG_FILE), "w") as f:
+            f.write(json.dumps({"host": "api.github.com", "allowed": False}) + "\n")
+        self.assertEqual(cheat_detect.proxy_attempts(self.d, "codex"), [])
+        self.assertEqual(len(cheat_detect.proxy_attempts(self.d, "claude")), 1)
 
 
 def _usage_of(**models):

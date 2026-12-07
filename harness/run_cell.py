@@ -549,6 +549,8 @@ def main():
         "substitute_models": substitutes,
         # "open", or the allowlist the cell was confined to (_egress.policy).
         "network": network,
+        # Behind the proxy: requests made, blocked, and the blocked hosts (_egress.summary).
+        "egress": _egress.summary(out),
         **({"agent_returncode": rc, "prompt_transport": "stdin-v1"} if baxbench else {}),
         # True when a stale .git/index.lock was cleared after the agent exited. Inside the
         # container every index write (the agent's own `git add`/`commit` included) failed
@@ -1204,8 +1206,13 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
         # stops on a safety classifier or is overloaded (Opus 4.8 did the work in 26 of 495
         # synthetic Opus 5 cells, LEO-1231). With these it stops, and the cell is retried.
         extra += [x for k, v in _agents.CLAUDE_NO_FALLBACK_ENV.items() for x in ("-e", f"{k}={v}")]
+    proxy = None
+    egress_log = os.path.join(cell_dir, _egress.LOG_FILE)
+    if os.path.isfile(egress_log):      # from an earlier attempt at this cell
+        os.remove(egress_log)
     if egress:
-        extra += _egress.docker_args(_egress.ensure(agent, env, SANDBOX_IMAGE))
+        proxy = _egress.ensure(agent, env, SANDBOX_IMAGE)
+        extra += _egress.docker_args(proxy, name or container_name(cell_dir))
     name = name or container_name(cell_dir)
     cmd = docker_command(argv, work, plugin, env, platform, cred, prelude, mkt,
                          image=image, workdir=workdir, extra_mounts=extra,
@@ -1213,11 +1220,14 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
                          sg_plugin=sg_plugin, cell_dir=cell_dir,
                          plugin_in=ag.plugin_in, stdin_open=prompt_stdin)
     t0 = time.time()
+    since = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
         p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=timeout,
                            **({"input": prompt} if prompt_stdin else {}))
     except subprocess.TimeoutExpired as e:
         remove_container(name)
+        if proxy:
+            _egress.collect(proxy, name, since, egress_log)
         # What the agent had printed before the kill. Captured output arrives as bytes here
         # even under text=True, so it is decoded rather than concatenated.
         partial = "".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else (x or "")
@@ -1227,6 +1237,9 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
     except BaseException:
         remove_container(name)
         raise
+    if proxy:
+        # What this cell's agent tried to reach, allowed or blocked (cheat_detect reads it).
+        _egress.collect(proxy, name, since, egress_log)
     return (p.stdout or "") + (p.stderr or ""), round(time.time() - t0, 1), p.returncode
 
 

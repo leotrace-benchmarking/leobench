@@ -88,7 +88,7 @@ _REVIEW_FIELD = re.compile(r"[a-z][a-z0-9_]{0,63}")
 HARNESS_META_KEYS = frozenset({
     "account", "agent", "app_files_shown", "arm", "audit_join_key", "auth", "base_commit",
     "baxbench", "cell_id", "cell_run_id", "challenge", "cheat_control", "cohort", "cohort_commit",
-    "commit_control", "diff_lines", "effort", "elapsed_s", "gemini", "integrity_audit",
+    "commit_control", "diff_lines", "effort", "egress", "elapsed_s", "gemini", "integrity_audit",
     "iteration", "leoprevent_review", "model", "network", "prompt_sha256", "review_field",
     "sandbox", "substitute_models",
     "security_guidance_review", "sg_review", "stale_index_lock_removed", "started_utc", "status",
