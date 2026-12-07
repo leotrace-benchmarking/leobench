@@ -166,6 +166,16 @@ class Proxy(unittest.TestCase):
         self.proxy.RequestHandlerClass.https_suffixes = ("anthropic.com", "lp.example:8443")
         self.assertNotIn(b" 403 ", self._connect("LP.Example:8443"))
 
+    def test_a_malformed_uri_is_a_400_with_one_row(self):
+        for target in ("http://[::1/x", "http://example.com:notaport/"):
+            self.logged.clear()
+            s = socket.create_connection(("127.0.0.1", self.proxy.server_address[1]), timeout=10)
+            s.sendall(f"GET {target} HTTP/1.1\r\nHost: x\r\n{self.AUTH}\r\n\r\n".encode())
+            out = s.recv(300)
+            s.close()
+            self.assertIn(b" 400 ", out)
+            self.assertEqual([x.get("error") for x in self.logged], ["malformed request URI"])
+
     def test_a_bad_content_length_is_a_400_with_one_row(self):
         s = socket.create_connection(("127.0.0.1", self.proxy.server_address[1]), timeout=10)
         s.sendall(f"POST http://127.0.0.1:{self.up_port}/review HTTP/1.1\r\n"

@@ -125,6 +125,12 @@ class ContainerAgentError(RuntimeError):
     pass
 
 
+# What this checkout guarantees a caller (the A.S.E fork checks it before a run): bumped with
+# every change a paired harness relies on. 4 = LEO-1231 round 4 (closed cells at neutral paths,
+# per-cell proxy records, model and audit checks, `stop`).
+CAPABILITY = 4
+
+
 def ase_container_name(state):
     """The container's --name: run_cell's deterministic cell name, prefixed `ase-` so an A.S.E
     cell is told apart from a synthetic one in `docker ps`."""
@@ -616,7 +622,19 @@ def main(argv=None):
                                              "cells copy the login it writes")
     cl.add_argument("--platform", default=os.environ.get("LEOBENCH_PLATFORM"))
     cl.add_argument("--image", default=os.environ.get("LEOBENCH_SANDBOX_IMAGE"))
+    st = sub.add_parser("stop", help="remove the container a cycle's earlier attempt left running")
+    st.add_argument("--state", required=True)
+    sub.add_parser("capability", help="print this checkout's CAPABILITY")
     a = ap.parse_args(argv)
+    if a.cmd == "capability":
+        print(CAPABILITY)
+        return 0
+    if a.cmd == "stop":
+        name = ase_container_name(os.path.abspath(a.state))
+        if not run_cell.remove_container(name):
+            print(f"container_agent: container {name} is still running", file=sys.stderr)
+            return 1
+        return 0
     if a.cmd == "run" and not getattr(a, "stub_agent", None):
         try:
             _usage.require_claude_model_id(a.agent, a.model)

@@ -171,11 +171,13 @@ class Handler(BaseHTTPRequestHandler):
     def forward(self):
         if self.cell() is None:
             return self.challenge()
-        u = urlsplit(self.path)
         try:
+            u = urlsplit(self.path)
             host, port = (u.hostname or "").rstrip("."), (u.port or 80)
-        except ValueError:                  # a port that is not a number
-            host, port = (u.hostname or ""), 0
+        except ValueError:                  # not a URL: a bad port, an unclosed [ip6]
+            self.note(host=None, port=None, allowed=False, error="malformed request URI")
+            self.send_error(400)
+            return
         if u.scheme != "http" or (host, port) not in self.http_targets:
             return self.deny(host, port)
         if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
