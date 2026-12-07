@@ -261,13 +261,23 @@ def _base_model(name):
 
 def substitute_models(usage, agent, model):
     """Models other than the requested Claude `model` that did agent work in the cell, from its
-    usage block. Claude Code's own small Haiku calls (titles, summaries) are not agent work.
-    Empty for other agents, for a model alias, and when usage could not be read."""
+    usage block. A pinned snapshot (claude-haiku-4-5-20251001) must match exactly; an undated
+    id matches any of its snapshots. Claude Code's own small Haiku calls (titles, summaries)
+    are not agent work, unless the requested model did no work at all. Empty for other agents,
+    for a model alias, and when usage could not be read."""
     if agent != "claude" or not (model or "").startswith("claude-"):
         return []
-    want = _base_model(model)
-    return sorted(m for m, v in ((usage or {}).get("models") or {}).items()
-                  if _base_model(m) != want and "haiku" not in m and (v or {}).get("messages"))
+    plain = re.sub(r"\[[^\]]*\]$", "", model)
+    pinned = re.search(r"-\d{8}$", plain)
+
+    def norm(m):
+        return re.sub(r"\[[^\]]*\]$", "", m) if pinned else _base_model(m)
+
+    used = [m for m, v in ((usage or {}).get("models") or {}).items() if (v or {}).get("messages")]
+    others = sorted(m for m in used if norm(m) != norm(model))
+    if len(others) == len(used):          # the requested model never ran
+        return others
+    return [m for m in others if "haiku" not in m]
 
 
 # --- reading recorded cells back --------------------------------------------------------

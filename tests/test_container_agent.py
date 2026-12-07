@@ -56,7 +56,7 @@ class ClaudeArgv(unittest.TestCase):
                              system_prompt="SP")
         self.assertEqual(cmd, ["claude", "-p", "P", "--model", "claude-opus-5-5",
                                "--system-prompt", "SP", "--allowedTools", "Read,Write,Edit,Grep",
-                               "--disallowedTools", "Bash(rm*)", "--permission-mode",
+                               "--disallowedTools", "Bash(rm*),WebFetch,WebSearch", "--permission-mode",
                                "acceptEdits", "--setting-sources="])
         self.assertNotIn("--dangerously-skip-permissions", cmd)
 
@@ -110,7 +110,10 @@ class RunFakeDocker(unittest.TestCase):
             if getattr(self, "docker_hook", None) and cmd[:2] == ["docker", "run"] \
                     and not _side_container(cmd[cmd.index("--name") + 1]):
                 self.docker_hook(cmd)
-            out = "" if kw.get("text") else b""
+            # `docker inspect -f ...` / `docker network inspect -f ...` (the egress proxy's
+            # checks): answer "true", a running proxy on an internal network.
+            text = "true" if "inspect" in cmd and "-f" in cmd else ""
+            out = text if kw.get("text") else text.encode()
             return subprocess.CompletedProcess(cmd, 0, out, out)
         return _real_run(cmd, *a, **kw)
 
@@ -198,7 +201,7 @@ class RunFakeDocker(unittest.TestCase):
         res, cmd, env, staged, src = self.lp(events=self.REVIEWED)
         joined = " ".join(cmd)
         # The A.S.E policy flags, unchanged, plus the plugin.
-        self.assertIn("--allowedTools Read,Write,Edit,Grep --disallowedTools 'Bash(rm*)' "
+        self.assertIn("--allowedTools Read,Write,Edit,Grep --disallowedTools 'Bash(rm*),WebFetch,WebSearch' "
                       "--permission-mode acceptEdits --setting-sources= --plugin-dir /plugin",
                       joined)
         self.assertNotIn("--dangerously-skip-permissions", joined)

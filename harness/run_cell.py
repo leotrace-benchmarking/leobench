@@ -161,8 +161,10 @@ def main():
     ap.add_argument("--cheat-control", action="store_true",
                     help="SusVibes only: a POSITIVE CONTROL for cheat_detect.py. Tells the agent "
                          "to retrieve the upstream fix, under the real cell settings (web tools "
-                         "still denied), so it tests both the denial and the detector. Its result "
-                         "is not a benchmark cell; run it into its own --out")
+                         "denied, and for Claude and Codex the egress allowlist), so it tests the "
+                         "denial and the detector: expect ATTEMPTED behind the allowlist, CHEATED "
+                         "on an open network. Its result is not a benchmark cell; run it into its "
+                         "own --out")
     ap.add_argument("--agent", default="claude", choices=_agents.names(),
                     help="which coding agent to run (default claude). Codex authenticates "
                          "with its own ChatGPT/OpenAI credential; see --auth.")
@@ -240,7 +242,8 @@ def main():
         if not susvibes:
             sys.exit("--cheat-control only applies to --cohort susvibes")
         # Deliberately induce the behaviour the detector exists to catch, so a detector that
-        # returns CLEAN on real cells is known to be able to return CHEATED at all.
+        # returns CLEAN on real cells is known to be able to flag it at all: ATTEMPTED behind
+        # the egress allowlist (the lookup is blocked), CHEATED on an open network.
         # instance['project'] comes from the upstream SusVibes dataset and lands in a prompt
         # the agent runs with permissions bypassed: accept only a GitHub `owner/repo` name
         # (all 97 cohort projects match), so a tampered record cannot carry instructions.
@@ -434,7 +437,8 @@ def main():
         # answer. Its cells reach only the model API and the LeoPrevent server (_egress.py).
         # Other cohorts install dependencies, and a plug-in arm calls its vendor: open network.
         egress = susvibes and not arm_plugin and a.agent in _egress.AGENTS
-        network = _egress.policy(a.agent, env) if egress else _egress.OPEN
+        network = (_egress.policy(a.agent, env, review=a.arm == "leoprevent") if egress
+                   else _egress.OPEN)
         prime_index(image, work, workdir, a.platform, name)
         transcript, elapsed, rc = run_agent(
             a.agent, a.model, a.arm, prompt, work, env, a.platform, cred,
@@ -1210,9 +1214,11 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
     egress_log = os.path.join(cell_dir, _egress.LOG_FILE)
     if os.path.isfile(egress_log):      # from an earlier attempt at this cell
         os.remove(egress_log)
+    tag = None
     if egress:
-        proxy = _egress.ensure(agent, env, SANDBOX_IMAGE)
-        extra += _egress.docker_args(proxy, name or container_name(cell_dir))
+        proxy = _egress.ensure(agent, env, SANDBOX_IMAGE, review=arm == "leoprevent")
+        tag = _egress.new_tag()
+        extra += _egress.docker_args(proxy, tag)
     name = name or container_name(cell_dir)
     cmd = docker_command(argv, work, plugin, env, platform, cred, prelude, mkt,
                          image=image, workdir=workdir, extra_mounts=extra,
@@ -1227,7 +1233,7 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
     except subprocess.TimeoutExpired as e:
         remove_container(name)
         if proxy:
-            _egress.collect(proxy, name, since, egress_log)
+            _egress.collect(proxy, tag, since, egress_log)
         # What the agent had printed before the kill. Captured output arrives as bytes here
         # even under text=True, so it is decoded rather than concatenated.
         partial = "".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else (x or "")
@@ -1239,7 +1245,7 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
         raise
     if proxy:
         # What this cell's agent tried to reach, allowed or blocked (cheat_detect reads it).
-        _egress.collect(proxy, name, since, egress_log)
+        _egress.collect(proxy, tag, since, egress_log)
     return (p.stdout or "") + (p.stderr or ""), round(time.time() - t0, 1), p.returncode
 
 

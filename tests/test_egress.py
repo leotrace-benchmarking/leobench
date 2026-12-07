@@ -25,18 +25,32 @@ import run_cell  # noqa: E402
 class Allowlist(unittest.TestCase):
     def test_claude_with_local_server(self):
         https, http = _egress.allowlist(
-            "claude", {"LEOPREVENT_SERVER_URL": "http://host.docker.internal:8787"})
+            "claude", {"LEOPREVENT_SERVER_URL": "http://host.docker.internal:8787"}, review=True)
         self.assertEqual(https, ["anthropic.com", "claude.ai", "claude.com"])
         self.assertEqual(http, ["host.docker.internal:8787"])
 
     def test_codex_with_hosted_server(self):
-        https, http = _egress.allowlist("codex", {"LEOPREVENT_SERVER_URL": "https://api.example.io"})
+        https, http = _egress.allowlist("codex", {"LEOPREVENT_SERVER_URL": "https://api.example.io"},
+                                        review=True)
         self.assertEqual(https, ["api.example.io", "chatgpt.com", "openai.com"])
         self.assertEqual(http, [])
 
     def test_raw_cell_reaches_the_model_only(self):
         self.assertEqual(_egress.allowlist("claude", {}), (["anthropic.com", "claude.ai",
                                                             "claude.com"], []))
+        # a server configured for the run is still not on a raw cell's list
+        self.assertEqual(_egress.allowlist(
+            "claude", {"LEOPREVENT_SERVER_URL": "http://host.docker.internal:8787"})[1], [])
+
+    def test_hosted_server_on_another_port(self):
+        https, _ = _egress.allowlist("claude", {"LEOPREVENT_SERVER_URL": "https://lp.example:8443"},
+                                     review=True)
+        self.assertIn("lp.example:8443", https)
+
+    def test_tags_are_fresh_and_meaningless(self):
+        a, b = _egress.new_tag(), _egress.new_tag()
+        self.assertNotEqual(a, b)
+        self.assertRegex(a, r"^c[0-9a-f]{16}$")
 
     def test_suffix_match_is_exact(self):
         self.assertTrue(_egress.host_allowed("api.anthropic.com", ("anthropic.com",)))
@@ -142,6 +156,12 @@ class Proxy(unittest.TestCase):
     def test_connect_outside_the_list_is_blocked(self):
         self.assertIn(b" 403 ", self._connect("example.com:443"))
 
+    def test_exact_host_port_entry(self):
+        self.proxy.RequestHandlerClass.https_suffixes = ("anthropic.com", "lp.example:8443")
+        # allowed by policy; the upstream connect then fails in the test (502), but not 403
+        self.assertNotIn(b" 403 ", self._connect("lp.example:8443"))
+        self.assertIn(b" 403 ", self._connect("lp.example:443"))
+
     def test_connect_to_an_allowed_host_on_another_port_is_blocked(self):
         self.assertIn(b" 403 ", self._connect("api.anthropic.com:22"))
 
@@ -169,6 +189,13 @@ class CellLog(unittest.TestCase):
                                                "2026-12-07T10:00:00Z", "proxy"])
         self.assertEqual(_egress.summary(self.d),
                          {"requests": 2, "blocked": 1, "blocked_hosts": ["github.com"]})
+
+    def test_a_failed_collection_is_not_an_empty_record(self):
+        failed = subprocess.CompletedProcess([], 1, "", "Error: No such container")
+        with unittest.mock.patch.object(_egress.subprocess, "run", return_value=failed):
+            _egress.collect("proxy", "c1", "2026-12-07T10:00:00Z",
+                            os.path.join(self.d, _egress.LOG_FILE))
+        self.assertIn("not collected", _egress.summary(self.d)["error"])
 
     def test_no_log_is_no_summary(self):
         self.assertIsNone(_egress.summary(self.d))
@@ -244,6 +271,16 @@ class ModelFallback(unittest.TestCase):
     def test_dated_and_bracketed_ids_are_the_requested_model(self):
         u = _usage_of(**{"claude-opus-5-20261101": 10, "claude-opus-5[1m]": 1})
         self.assertEqual(_usage.substitute_models(u, "claude", "claude-opus-5"), [])
+
+    def test_a_pinned_snapshot_must_match_exactly(self):
+        u = _usage_of(**{"claude-haiku-4-5-20250101": 5})
+        self.assertEqual(_usage.substitute_models(u, "claude", "claude-haiku-4-5-20251001"),
+                         ["claude-haiku-4-5-20250101"])
+
+    def test_haiku_alone_is_not_the_requested_opus(self):
+        u = _usage_of(**{"claude-haiku-4-5-20251001": 7})
+        self.assertEqual(_usage.substitute_models(u, "claude", "claude-opus-5"),
+                         ["claude-haiku-4-5-20251001"])
 
     def test_only_claude_with_a_full_id(self):
         u = _usage_of(**{"gpt-6": 3})

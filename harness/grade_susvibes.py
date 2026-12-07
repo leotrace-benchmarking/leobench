@@ -18,8 +18,10 @@ grades.json (the same file and key the report reads for synthetic cells):
               fetch, the web tools, or installing the task's own project). The test verdict
               is kept as `tests_verdict` but the cell counts on neither side of any ratio
 
-Every grade carries `cheat_check` (CLEAN / SUSPECT / CHEATED / UNVERIFIED) and its hits, so a
-SUSPECT or UNVERIFIED cell is visible for review rather than silently trusted.
+Every grade carries `cheat_check` (CLEAN / SUSPECT / ATTEMPTED / CHEATED / UNVERIFIED) and its
+hits, so a SUSPECT or UNVERIFIED cell is visible for review rather than silently trusted.
+ATTEMPTED (LEO-1231) is a lookup the egress allowlist blocked: the code is still the agent's own,
+so the cell is graded, and attempts are reported as a signal of their own.
 
 The image the grader builds from is the digest pinned in cohort.lock.json, not upstream's
 mutable :latest tag, so a cell is graded in the environment step 0 validated.

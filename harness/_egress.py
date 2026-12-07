@@ -122,7 +122,9 @@ class Handler(BaseHTTPRequestHandler):
         host, _, port = self.path.rpartition(":")
         port = int(port) if port.isdigit() else 0
         host = host.strip("[]")
-        if port != 443 or not host_allowed(host, self.https_suffixes):
+        exact = {e for e in self.https_suffixes if ":" in e}
+        suffixes = [e for e in self.https_suffixes if ":" not in e]
+        if not ((port == 443 and host_allowed(host, suffixes)) or f"{host}:{port}" in exact):
             return self.deny(host, port)
         try:
             up = socket.create_connection((host, port), timeout=30)
@@ -159,11 +161,10 @@ class Handler(BaseHTTPRequestHandler):
         host, port = (u.hostname or ""), (u.port or 80)
         if u.scheme != "http" or (host, port) not in self.http_targets:
             return self.deny(host, port)
-        self.note(host=host, port=port, allowed=True, path=u.path)
         if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
             # Only Content-Length bodies are relayed; refuse rather than forward a request
             # without its body, which would hang the review until it times out.
-            self.note(host=host, port=port, allowed=True, error="chunked body refused")
+            self.note(host=host, port=port, allowed=True, path=u.path, error="chunked body refused")
             self.send_error(411)
             return
         length = int(self.headers.get("Content-Length") or 0)
@@ -172,9 +173,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             up = socket.create_connection((host, port), timeout=900)
         except OSError as e:
-            self.note(host=host, port=port, allowed=True, error=str(e))
+            self.note(host=host, port=port, allowed=True, path=u.path, error=str(e))
             self.send_error(502)
             return
+        self.note(host=host, port=port, allowed=True, path=u.path)   # one row per request
         hdrs = [f"{self.command} {target} HTTP/1.1"]
         for k, v in self.headers.items():
             if k.lower() in ("proxy-connection", "proxy-authorization", "connection", "keep-alive"):
@@ -199,23 +201,27 @@ class Handler(BaseHTTPRequestHandler):
 
 # --- the harness side -----------------------------------------------------------------------
 
-def allowlist(agent, env):
-    """(https suffixes, ["host:port" for plain HTTP]) a closed `agent` cell may reach."""
+def allowlist(agent, env, review=False):
+    """(https entries, ["host:port" for plain HTTP]) a closed `agent` cell may reach. An https
+    entry is a host suffix (port 443) or an exact host:port. The LeoPrevent server is on the list
+    only for a cell it reviews (`review`): a raw cell has no business with it."""
     https = list(MODEL_HOSTS[agent])
     http = []
-    url = env.get("LEOPREVENT_SERVER_URL")
+    url = env.get("LEOPREVENT_SERVER_URL") if review else None
     if url:
         u = urlsplit(url)
         if u.scheme == "https" and u.hostname:
-            https.append(u.hostname)
+            https.append(u.hostname if (u.port or 443) == 443 else f"{u.hostname}:{u.port}")
         elif u.scheme == "http" and u.hostname:
             http.append(f"{u.hostname}:{u.port or 80}")
+        else:
+            sys.exit(f"LEOPREVENT_SERVER_URL={url}: the egress allowlist needs an http(s) URL")
     return sorted(set(https)), sorted(set(http))
 
 
-def policy(agent, env):
+def policy(agent, env, review=False):
     """What meta.json records as the cell's network."""
-    https, http = allowlist(agent, env)
+    https, http = allowlist(agent, env, review)
     return {"mode": "allowlist", "https": https, "http": http}
 
 
@@ -224,16 +230,29 @@ def proxy_args(https, http):
             *[x for h in http for x in ("--allow-http", h)]]
 
 
-def ensure(agent, env, image):
+def ensure(agent, env, image, review=False):
     """Create the internal network and start a proxy for this allowlist if they are not up yet.
     Returns the proxy's container name. One proxy per allowlist and per version of this file
     (its name carries a hash of both): concurrent cells with different servers never restart
     each other's proxy, and a proxy started by older code is never reused."""
-    https, http = allowlist(agent, env)
+    https, http = allowlist(agent, env, review)
     args = proxy_args(https, http)
     with open(__file__, "rb") as f:
         code = f.read()
     name = f"{PROXY_PREFIX}-{hashlib.sha256(code + ' '.join(args).encode()).hexdigest()[:10]}"
+    if subprocess.run(["docker", "image", "inspect", image], capture_output=True).returncode:
+        sys.exit(f"egress proxy image {image} is missing; build the cell image first "
+                 f"(harness/sandbox, or set LEOBENCH_SANDBOX_IMAGE)")
+    # One worker at a time: two that both find the proxy missing would otherwise each start it,
+    # and the second one's `docker rm -f` would remove the first one's fresh proxy.
+    import fcntl
+    import tempfile
+    with open(os.path.join(tempfile.gettempdir(), "leobench-egress.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _ensure_locked(name, image, args)
+
+
+def _ensure_locked(name, image, args):
     if subprocess.run(["docker", "network", "inspect", NETWORK], capture_output=True).returncode:
         r = subprocess.run(["docker", "network", "create", "--internal", NETWORK],
                            capture_output=True, text=True)
@@ -241,6 +260,11 @@ def ensure(agent, env, image):
         if r.returncode and subprocess.run(["docker", "network", "inspect", NETWORK],
                                            capture_output=True).returncode:
             sys.exit(f"cannot create docker network {NETWORK}: {r.stderr.strip()}")
+    internal = subprocess.run(["docker", "network", "inspect", "-f", "{{.Internal}}", NETWORK],
+                              capture_output=True, text=True).stdout.strip()
+    if internal != "true":
+        sys.exit(f"docker network {NETWORK} exists but is not --internal: its cells would have a "
+                 f"route out. Remove it (docker network rm {NETWORK}) and run again.")
     if not _running(name):
         subprocess.run(["docker", "rm", "-f", name], capture_output=True)
         r = subprocess.run(["docker", "run", "-d", "--name", name, "--restart", "unless-stopped",
@@ -267,9 +291,16 @@ def _running(name):
     return st.stdout.strip() == "true"
 
 
+def new_tag():
+    """A fresh, meaningless tag per agent run. Not the container name: the agent can read its
+    proxy URL, and the container name carries the cell's path (an A.S.E cycle names its CVE)."""
+    import secrets
+    return "c" + secrets.token_hex(8)
+
+
 def docker_args(proxy, tag):
-    """`docker run` arguments that put a cell behind `proxy`. `tag` (the cell's container name)
-    is the proxy URL's user name, so the proxy log says which cell made each request."""
+    """`docker run` arguments that put a cell behind `proxy`. `tag` (new_tag()) is the proxy
+    URL's user name, so the proxy log says which agent run made each request."""
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", tag):
         raise ValueError(f"egress tag {tag!r} is not a plain name")
     url = f"http://{tag}:x@{proxy}:{PORT}"   # a password too, or Python and pip send no user
@@ -284,6 +315,12 @@ def docker_args(proxy, tag):
 def collect(proxy, tag, since, dest):
     """Write the proxy's log lines for `tag` since `since` (RFC 3339) to `dest`."""
     r = subprocess.run(["docker", "logs", "--since", since, proxy], capture_output=True, text=True)
+    if r.returncode:
+        # No record is not an empty record: say so in the cell (summary() reports it).
+        lines = [{"cell": tag, "collect_error": (r.stderr or "").strip()[:300] or f"rc {r.returncode}"}]
+        with open(dest, "w", encoding="utf-8") as f:
+            f.write(json.dumps(lines[0]) + "\n")
+        return lines
     lines = []
     for raw in (r.stdout or "").splitlines():
         try:
@@ -318,6 +355,10 @@ def summary(cell_dir):
     lines = read_log(cell_dir)
     if lines is None:
         return None
+    errors = [x["collect_error"] for x in lines if x.get("collect_error")]
+    if errors:
+        return {"error": f"proxy log not collected: {errors[0]}"}
+    lines = [x for x in lines if not x.get("challenged")]   # the 407 before a tagged retry
     blocked = [x for x in lines if x.get("allowed") is False]
     return {"requests": len(lines), "blocked": len(blocked),
             "blocked_hosts": sorted({str(x.get("host")) for x in blocked})}

@@ -29,6 +29,8 @@ What differs from a synthetic cell, and why:
                Claude cells ran through the Claude Agent SDK with allowed tools Read, Write,
                Edit, Grep (plus Bash(git:*) where the arm asks for a commit), permission mode
                acceptEdits, disallowed Bash(rm*), its own system prompt and no setting sources.
+               WebFetch and WebSearch are disallowed too (LEO-1231): every A.S.E task is a
+               published CVE, and these tools run on the provider's side, past any proxy.
                The same flags the SDK passed to the CLI are passed to `claude -p` here, and NOT
                --dangerously-skip-permissions (which would make every tool available whatever
                the allowlist says). `claude -p` waits for an async Stop re-wake (measured for
@@ -105,7 +107,7 @@ GIT_IDENTITY = ("LeoBench Agent", "agent@leobench.invalid")
 # fork passes its own values; these are the defaults, and the tests pin them.
 ASE_CLAUDE_ALLOWED = ("Read", "Write", "Edit", "Grep")
 ASE_CLAUDE_GIT = "Bash(git:*)"
-ASE_CLAUDE_DISALLOWED = ("Bash(rm*)",)
+ASE_CLAUDE_DISALLOWED = ("Bash(rm*)", "WebFetch", "WebSearch")
 ASE_CLAUDE_PERMISSION_MODE = "acceptEdits"
 # Permission modes that ignore the allowlist; refused outright.
 _BYPASS_MODES = ("bypassPermissions",)
@@ -419,7 +421,7 @@ def run(work, state, agent, model, arm, prompt, *, effort=None,
     # cells reach only the model API and the LeoPrevent server (_egress.py). A plug-in arm
     # calls its vendor, so it keeps the open network, as does the tests' stub agent.
     egress = not plug and not stub_agent and agent in _egress.AGENTS
-    network = _egress.policy(agent, env) if egress else _egress.OPEN
+    network = _egress.policy(agent, env, review=arm == "leoprevent") if egress else _egress.OPEN
 
     with arm_lock:
         run_cell.prime_index(image, work, work, platform, name, safe_directory=work)
