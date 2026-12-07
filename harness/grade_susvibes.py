@@ -45,6 +45,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import _audit
 import _susvibes
 import cheat_detect
 
@@ -286,7 +287,7 @@ def main():
         print(f"{len(grades)} graded (NOT written, pass --write) {tally}")
         return
     merged = read_json(gp, {}) or {}
-    merged.update(grades)
+    merged.update(_audit.bind_grades(run_dir, grades))   # the attempt each grade is of
     write_json(gp, dict(sorted(merged.items())))
     print(f"{len(grades)} graded -> {gp} {tally}")
 

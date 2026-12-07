@@ -203,6 +203,10 @@ def main():
                          f"architecture). The leoprevent arm needs a matching LeoPrevent "
                          f"plugin binary; the failure names which ones exist.")
     a = ap.parse_args()
+    try:
+        _usage.require_claude_model_id(a.agent, a.model)
+    except ValueError as e:
+        ap.error(str(e))
     susvibes = a.cohort == "susvibes"
     # BaxBench: the agent works in the framework's own upstream image on its /app
     # tree, like SusVibes, but on this host's architecture (see _baxbench.py).
@@ -541,6 +545,7 @@ def main():
             f.write(body)
     usage = _usage.safe_cell_usage(out, a.agent, a.model)
     status, substitutes = final_status(a.agent, a.model, rc, transcript, diff, review_state, usage)
+    status = audit_status(status, egress, _egress.summary(out))
     meta = {
         "challenge": a.challenge,
         "iteration": a.iteration,
@@ -947,6 +952,15 @@ def cell_status(agent, returncode, transcript, diff, review_state):
     return "ok" if diff.strip() else "empty"
 
 
+def audit_status(status, closed, egress_summary):
+    """A closed cell (behind the egress proxy) whose proxy record is missing or incomplete is
+    "audit-incomplete", not a result: nothing shows what it reached. A resume retries it."""
+    if closed and status in ("ok", "empty", "unreviewed") and (
+            not egress_summary or egress_summary.get("error")):
+        return "audit-incomplete"
+    return status
+
+
 def final_status(agent, model, returncode, transcript, diff, review_state, usage,
                  check_model=True):
     """(status, substitute models): cell_status, except that a cell another model did the
@@ -955,10 +969,11 @@ def final_status(agent, model, returncode, transcript, diff, review_state, usage
     status = cell_status(agent, returncode, transcript, diff, review_state)
     # check_model=False: the tests' stub agent, which is no model.
     substitutes = _usage.substitute_models(usage, agent, model) if check_model else []
-    # Also over "unreviewed": a fallback cell whose review was skipped is still another model's
-    # work, and an unreviewed A.S.E cycle is filed (marked invalid) where a fallback is retried.
-    # No usage at all on an empty cell is a cell that did nothing, not proof of another model.
-    if substitutes and status in ("ok", "empty", "unreviewed") and not (
+    # Over every status, refused and failed included: whatever the cell did, another model's
+    # part in it must never be read as the requested model's (an A.S.E adapter files a refused
+    # cycle with a patch). No usage at all on an empty cell is a cell that did nothing.
+    # Except "rate-limited", which ends the run until the limit is fixed.
+    if substitutes and status != "rate-limited" and not (
             status == "empty" and substitutes == [_usage.NO_USAGE]):
         status = "model-fallback"
     return status, substitutes
@@ -1240,14 +1255,13 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
                          sg_plugin=sg_plugin, cell_dir=cell_dir,
                          plugin_in=ag.plugin_in, stdin_open=prompt_stdin)
     t0 = time.time()
-    since = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
         p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=timeout,
                            **({"input": prompt} if prompt_stdin else {}))
     except subprocess.TimeoutExpired as e:
         remove_container(name)
         if proxy:
-            _egress.collect(proxy, tag, since, egress_log)
+            _egress.collect(tag, egress_log)
         # What the agent had printed before the kill. Captured output arrives as bytes here
         # even under text=True, so it is decoded rather than concatenated.
         partial = "".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else (x or "")
@@ -1256,10 +1270,12 @@ def run_agent(agent, model, arm, prompt, work, env, platform, cred,
                           f"container {name} removed\n"), round(time.time() - t0, 1), None
     except BaseException:
         remove_container(name)
+        if proxy:
+            _egress.collect(tag, egress_log)
         raise
     if proxy:
         # What this cell's agent tried to reach, allowed or blocked (cheat_detect reads it).
-        _egress.collect(proxy, tag, since, egress_log)
+        _egress.collect(tag, egress_log)
     return (p.stdout or "") + (p.stderr or ""), round(time.time() - t0, 1), p.returncode
 
 

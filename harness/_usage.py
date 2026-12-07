@@ -125,6 +125,45 @@ def claude_calls(cell_dir):
     return logs, calls
 
 
+# Tools that change files. A message that calls one is coding, whoever sent it.
+EDIT_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit", "Bash"})
+
+
+def claude_work_models(cell_dir):
+    """{model: messages} for the Claude messages that did the cell's work: every message of the
+    main conversation, and any subagent message that calls a tool that changes files.
+
+    What is left out is identifiable as auxiliary: a subagent (isSidechain, Claude Code runs
+    its read-only Explore helper on Haiku) that only reads. Unparseable lines are skipped."""
+    logs = sorted(glob.glob(os.path.join(cell_dir, "_claude", "projects", "**", "*.jsonl"),
+                            recursive=True))
+    seen, out = set(), {}
+    for path in logs:
+        for line in _lines(path):
+            if '"model"' not in line:
+                continue
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            msg = e.get("message") if isinstance(e, dict) else None
+            if not isinstance(msg, dict) or msg.get("role", "assistant") != "assistant":
+                continue
+            model, mid = msg.get("model") or "", msg.get("id")
+            if model in _NOT_A_MODEL or (mid and mid in seen):
+                continue
+            content = msg.get("content") if isinstance(msg.get("content"), list) else []
+            edits = any(isinstance(c, dict) and c.get("type") == "tool_use"
+                        and c.get("name") in EDIT_TOOLS for c in content)
+            side = e.get("isSidechain") is True or f"{os.sep}subagents{os.sep}" in path
+            if side and not edits:
+                continue
+            if mid:
+                seen.add(mid)
+            out[model] = out.get(model, 0) + 1
+    return out
+
+
 def codex_calls(cell_dir, model):
     """(log files, [(model, tokens)]) from a cell's Codex rollout logs: one entry per session
     file, its last cumulative total. Codex's input_tokens INCLUDES the cached part, so the
@@ -241,7 +280,10 @@ def cell_usage(cell_dir, agent, model=None):
     if not logs:
         return {"version": VERSION, "source": None, "reason": "no session log in the cell",
                 "cost_usd_list": None}
-    return summarise(calls, source, len(logs))
+    usage = summarise(calls, source, len(logs))
+    if agent == "claude":
+        usage["work_models"] = claude_work_models(cell_dir)
+    return usage
 
 
 def safe_cell_usage(cell_dir, agent, model=None):
@@ -260,38 +302,38 @@ def _base_model(name):
 
 
 def substitute_models(usage, agent, model):
-    """Models other than the requested Claude `model` that did agent work in the cell, from its
-    usage block. A pinned snapshot (claude-haiku-4-5-20251001) must match exactly; an undated
-    id matches any of its snapshots; an alias (opus, sonnet[1m]) matches any model of its
-    family. Claude Code's own small Haiku calls (titles, summaries) are not agent work, unless
-    Haiku was requested or the requested model did no work at all. A Claude cell with no model
-    usage at all cannot show which model worked, so it reports NO_USAGE. Empty for other
-    agents and for an alias LeoBench does not know."""
+    """Models other than the requested Claude `model` that did the cell's work, from its usage
+    block's `work_models` (claude_work_models). A pinned snapshot (claude-opus-4-5-20251101)
+    must match exactly; an undated id (claude-opus-5) matches its own snapshots only. A Claude
+    cell with no work recorded at all cannot show which model worked: NO_USAGE.
+    A cell recorded before `work_models` existed falls back to `models`, every message counted.
+    Empty for other agents. An alias is refused before launch (require_claude_model_id)."""
     if agent != "claude" or not model:
         return []
     plain = re.sub(r"\[[^\]]*\]$", "", model)
-    if plain.startswith("claude-"):
-        pinned = re.search(r"-\d{8}$", plain)
+    pinned = re.search(r"-\d{8}$", plain)
 
-        def same(m):
-            m = re.sub(r"\[[^\]]*\]$", "", m)
-            return m == plain if pinned else _base_model(m) == _base_model(plain)
-    elif plain.lower() in CLAUDE_ALIASES:
-        def same(m):
-            return f"-{plain.lower()}-" in f"{m.lower()}-"
-    else:
-        return []
-    used = [m for m, v in ((usage or {}).get("models") or {}).items() if (v or {}).get("messages")]
+    def same(m):
+        m = re.sub(r"\[[^\]]*\]$", "", m)
+        return m == plain if pinned else _base_model(m) == _base_model(plain)
+    u = usage or {}
+    work = u.get("work_models")
+    if work is None:
+        work = {m: (v or {}).get("messages") for m, v in (u.get("models") or {}).items()}
+    used = [m for m, n in work.items() if n]
     if not used:
         return [NO_USAGE]
-    others = sorted(m for m in used if not same(m))
-    if len(others) == len(used) or "haiku" in plain.lower():
-        return others                     # the requested model never ran, or Haiku was asked
-    return [m for m in others if "haiku" not in m.lower()]
+    return sorted(m for m in used if not same(m))
 
 
-CLAUDE_ALIASES = ("opus", "sonnet", "haiku", "fable", "mythos")
 NO_USAGE = "(no model usage recorded)"
+
+
+def require_claude_model_id(agent, model):
+    """Refuse a Claude cell whose model is an alias (opus, default, opusplan): the CLI picks
+    the model behind it, possibly several, so no record could show the requested one worked."""
+    if agent == "claude" and not re.fullmatch(r"claude-[a-z0-9.-]+(\[[a-z0-9]+\])?", model or ""):
+        raise ValueError(f"Claude cells need a full model id (claude-...), not {model!r}")
 
 
 # --- reading recorded cells back --------------------------------------------------------

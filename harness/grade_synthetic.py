@@ -15,6 +15,8 @@ import json
 import os
 import re
 
+import _audit
+
 
 def _target():
     ap = _argparse.ArgumentParser(description="static per-challenge grader for the synthetic cohort")
@@ -599,6 +601,7 @@ def main():
                 f"REFUSING to overwrite {gp}: it holds {len(prot)} runtime/corrected grade(s) "
                 f"that static grading would destroy. Re-run with --force if that is intended "
                 f"(and re-apply the runtime grader afterwards).")
+    _audit.bind_grades(R, G)            # the attempt each grade is of
     with open(gp, "w") as fh:
         json.dump(dict(sorted(G.items())), fh, indent=1)
     print(f"  {len(G)} graded -> {gp}  {tally}")

@@ -45,6 +45,8 @@ import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import _audit
+
 from _paths import benchmark_run_dir, read_json, write_json
 
 # --- container lifecycle ----------------------------------------------------------
@@ -1678,7 +1680,7 @@ def main():
                                            "evidence": old.get("evidence"),
                                            "corrected": datetime.date.today().isoformat(),
                                            "note": "Re-graded at runtime by grade_runtime.py."}
-            grades[key] = entry
+            grades[key] = _audit.bind_grades(run_dir, {key: entry})[key]
 
     if a.write:
         # Atomic write (temp + rename): a torn grades.json read by another tool mid-write is

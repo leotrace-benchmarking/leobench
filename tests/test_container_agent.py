@@ -82,11 +82,31 @@ def _side_container(name):
     return name.endswith("-prime") or name.startswith(_egress.PROXY_PREFIX)
 
 
+def fake_agent_traces(cmd, model):
+    """What a real agent run leaves behind: a Claude session log with `model`'s usage in the
+    cell's _claude mount, and, behind the egress proxy, the proxy's record of its model API
+    request (LEO-1231: without them a cell is model-fallback or audit-incomplete)."""
+    for i, a in enumerate(cmd[:-1]):
+        if a == "-v" and cmd[i + 1].endswith(":/home/cell/.claude"):
+            proj = os.path.join(cmd[i + 1].rsplit(":", 1)[0], "projects", "p")
+            os.makedirs(proj, exist_ok=True)
+            with open(os.path.join(proj, "s.jsonl"), "a") as f:
+                f.write(json.dumps({"message": {"role": "assistant", "id": "m1", "model": model,
+                                                "usage": {"input_tokens": 1}}}) + "\n")
+        if a == "-e" and cmd[i + 1].startswith("HTTPS_PROXY="):
+            tag = cmd[i + 1].split("//", 1)[1].split(":", 1)[0]
+            os.makedirs(_egress.LOG_HOST_DIR, exist_ok=True)
+            with open(os.path.join(_egress.LOG_HOST_DIR, tag + ".jsonl"), "a") as f:
+                f.write(json.dumps({"cell": tag, "host": "api.anthropic.com",
+                                    "allowed": True}) + "\n")
+
+
 class RunFakeDocker(unittest.TestCase):
     """run() end to end with every `docker` call faked and recorded; git is real."""
 
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp())
+        self.setUp_logs()
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         batch = os.path.join(self.tmp, "generated_code", "claude_code__b")
         self.work = os.path.join(batch, "Inst_CVE-1_cycle1")
@@ -104,12 +124,19 @@ class RunFakeDocker(unittest.TestCase):
             json.dump({"auth_mode": "chatgpt"}, f)
         self.calls = []
 
+    def setUp_logs(self):
+        p = mock.patch.object(_egress, "LOG_HOST_DIR", os.path.join(self.tmp, "egress-logs"))
+        p.start()
+        self.addCleanup(p.stop)
+
     def fake_run(self, cmd, *a, **kw):
         if isinstance(cmd, list) and cmd and cmd[0] == "docker":
             self.calls.append((list(cmd), dict(kw.get("env") or {})))
-            if getattr(self, "docker_hook", None) and cmd[:2] == ["docker", "run"] \
+            if cmd[:2] == ["docker", "run"] and "--name" in cmd \
                     and not _side_container(cmd[cmd.index("--name") + 1]):
-                self.docker_hook(cmd)
+                fake_agent_traces(cmd, "m")
+                if getattr(self, "docker_hook", None):
+                    self.docker_hook(cmd)
             # `docker inspect -f ...` / `docker network inspect -f ...` (the egress proxy's
             # checks): answer "true", a running proxy on an internal network.
             text = "true" if "inspect" in cmd and "-f" in cmd else ""

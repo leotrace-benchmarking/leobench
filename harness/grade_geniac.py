@@ -52,6 +52,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import _audit
 import _gitsafe
 import _hcl_k8s
 
@@ -495,7 +496,7 @@ def main():
         sys.exit(f"REFUSING: {len(other)} grade(s) in {a.grades_file} were written by another "
                  f"grader (e.g. {other[0]}); write this re-grade with --grades-file "
                  "<name>.json instead of replacing them")
-    merged.update(grades)
+    merged.update(_audit.bind_grades(run_dir, grades))   # the attempt each grade is of
     write_json(gp, dict(sorted(merged.items())))
     print(f"{len(grades)} graded -> {gp} {tally}")
 

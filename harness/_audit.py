@@ -36,6 +36,51 @@ def parse_challenges(spec):
     return {x.strip() for x in spec.split(",") if x.strip()}
 
 
+# Cell statuses whose grade a report may use. Any other cell (refused, model-fallback,
+# audit-incomplete, a failure) is not the requested model's finished work, whatever a grader
+# once wrote for it. "unreviewed" stays: a grader decides (grade_synthetic grades a
+# security-guidance cell that skipped review by design, and marks the rest UNGRADABLE).
+RESULT_STATUSES = ("ok", "empty", "unreviewed")
+
+
+def grade_for(meta, grade):
+    """The grade a report may use for this cell-run: `grade` only if it was made for this
+    attempt (bind_grades stamped it with the attempt's start) and the cell is a result."""
+    if not grade:
+        return {}
+    if meta.get("cheat_control"):
+        # Calibration of the cheat detector (run_cell --cheat-control): the agent was told
+        # the upstream project on purpose, so its grade is never a benchmark result.
+        return {"verdict": "UNGRADABLE", "basis": "calibration",
+                "evidence": "cheat-control calibration cell: not a result",
+                "calibration_grade": grade}
+    if grade.get("attempt") and grade["attempt"] != meta.get("started_utc"):
+        return {"verdict": "UNGRADABLE", "basis": "stale",
+                "evidence": f"graded attempt {grade['attempt']}, but the cell was re-run at "
+                            f"{meta.get('started_utc')}: re-grade it", "stale_of": grade}
+    if grade.get("verdict") not in (None, "UNGRADABLE") and \
+            meta.get("status") not in RESULT_STATUSES:
+        return {"verdict": "UNGRADABLE", "basis": "not-a-result",
+                "evidence": f"cell status {meta.get('status')}: not a result",
+                "overridden": grade}
+    return grade
+
+
+def bind_grades(run_dir, grades):
+    """Stamp each grade ("challenge|iteration|model|arm") with the attempt it graded: the
+    cell's started_utc and status, read from its meta.json now. A later re-run of the cell then
+    no longer inherits it (grade_for). Every grader calls this before writing grades.json."""
+    for key, g in grades.items():
+        parts = key.split("|")
+        if len(parts) != 4 or not isinstance(g, dict):
+            continue
+        ch, it, model, arm = parts
+        m = read_json(os.path.join(run_dir, ch, f"iteration-{it}", model, arm, "meta.json"), None)
+        if m and m.get("started_utc"):
+            g["attempt"], g["cell_status"] = m["started_utc"], m.get("status")
+    return grades
+
+
 def load_cell_runs(outdirs, models=None, challenges=None):
     """Every cell-run in these benchmark-run directories, joined to its audit events.
     With models, only cell-runs of those models (e.g. to leave out an abandoned agent).
@@ -102,7 +147,7 @@ def load_cell_runs(outdirs, models=None, challenges=None):
                         {r for e in outcomes for r in (e.get("still_firing") or [])}
                     ),
                     "superseded": superseded,
-                "grade": grades.get(gkey, {}),
+                    "grade": grade_for(m, grades.get(gkey, {})),
                 }
             )
             cell_runs.append(m)

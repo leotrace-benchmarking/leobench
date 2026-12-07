@@ -318,6 +318,7 @@
         'timed-out': 'the agent ran past the time limit and was stopped; NOT a result',
         unreviewed: 'leoprevent never reviewed this cell-run; NOT a valid leoprevent arm',
         'model-fallback': 'another model did the work; NOT a result, a resume will retry it',
+        'audit-incomplete': 'the egress proxy record is missing or incomplete; NOT a result, a resume will retry it',
       };
       const bad = d.cells.filter(c => c.state in REASON);
       const box = $('warn');

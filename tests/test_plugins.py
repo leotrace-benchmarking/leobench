@@ -290,7 +290,7 @@ class WholeCell(PluginCase):
                 tempfile.TemporaryDirectory() as t, \
                 mock.patch.dict(os.environ, {"LEOBENCH_LOCK_DIR": t}):
             res = synthetic_golden.capture_cell(t, "claude", "fake-tool")
-            cell = os.path.join(t, "runs", "challenge-01", "iteration-1", "m", "fake-tool")
+            cell = os.path.join(t, "runs", "challenge-01", "iteration-1", synthetic_golden.MODEL["claude"], "fake-tool")
             res["hooks_after"] = sorted(os.listdir(os.path.join(cell, "work", ".git", "hooks")))
             res["fake_log"] = Path(cell, "_fake", "log.txt").read_text()
             return res
@@ -306,7 +306,7 @@ class WholeCell(PluginCase):
         run = [c for c in res["docker"] if "--rm" in c["argv"] and "-prime" not in
                " ".join(c["argv"])][-1]
         argv = run["argv"]
-        self.assertIn("<T>/runs/challenge-01/iteration-1/m/fake-tool/_fake:/home/cell/.fake",
+        self.assertIn("<T>/runs/challenge-01/iteration-1/claude-m/fake-tool/_fake:/home/cell/.fake",
                       argv)
         self.assertEqual(argv[argv.index("FAKE_TOOL_TOKEN") - 1], "-e")
         self.assertEqual(run["forwarded_env"]["FAKE_TOOL_TOKEN"], "fake-secret-value-123")
@@ -338,7 +338,7 @@ class WholeCell(PluginCase):
                 tempfile.TemporaryDirectory() as t:
             with self.assertRaises(SystemExit):
                 synthetic_golden.capture_cell(t, "claude", "fake-tool")
-            cell = os.path.join(t, "runs", "challenge-01", "iteration-1", "m", "fake-tool")
+            cell = os.path.join(t, "runs", "challenge-01", "iteration-1", synthetic_golden.MODEL["claude"], "fake-tool")
             self.assertFalse(os.path.exists(os.path.join(cell, ".claim")))
             self.assertFalse(os.path.exists(os.path.join(cell, "meta.json")))
 

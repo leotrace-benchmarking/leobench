@@ -176,11 +176,11 @@ def resolve_grid(a):
 # while the benchmark itself was perfectly healthy.
 CELL_STATES = (
     "done", "empty", "refused", "rate-limited", "agent-failed", "timed-out", "unreviewed",
-    "model-fallback", "running", "stale", "pending",
+    "model-fallback", "audit-incomplete", "running", "stale", "pending",
 )
 
 ATTENTION_STATES = ("empty", "stale", "refused", "rate-limited", "agent-failed", "timed-out",
-                    "unreviewed", "model-fallback")
+                    "unreviewed", "model-fallback", "audit-incomplete")
 
 
 def cell_state(out, ch, iteration, model, arm, stale_min):

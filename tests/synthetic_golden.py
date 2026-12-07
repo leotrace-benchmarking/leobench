@@ -66,6 +66,10 @@ def _fixture(t):
     return ch, lp, sg, home, envf
 
 
+# A Claude cell needs a full model id (LEO-1231: an alias is refused).
+MODEL = {"claude": "claude-m", "codex": "m"}
+
+
 def _norm(x, t):
     if isinstance(x, str):
         x = x.replace(os.path.realpath(t), "<T>").replace(t, "<T>")
@@ -96,6 +100,17 @@ def capture_cell(t, agent, arm):
                 if x == "-e" and i + 1 < len(cmd) and "=" not in cmd[i + 1]:
                     fwd[cmd[i + 1]] = env.get(cmd[i + 1])
             calls.append({"argv": list(cmd), "forwarded_env": fwd})
+            # The Claude session log a real agent leaves (LEO-1231: a Claude cell with no
+            # model usage at all cannot show the requested model worked).
+            for i, x in enumerate(cmd[:-1]):
+                if x == "-v" and cmd[i + 1].endswith(":/home/cell/.claude") \
+                        and cmd[1] == "run" and not cmd[cmd.index("--name") + 1].endswith("-prime"):
+                    proj = os.path.join(cmd[i + 1].rsplit(":", 1)[0], "projects", "p")
+                    os.makedirs(proj, exist_ok=True)
+                    with open(os.path.join(proj, "s.jsonl"), "w") as f:
+                        f.write(json.dumps({"message": {"role": "assistant", "id": "m1",
+                                                        "model": MODEL["claude"],
+                                                        "usage": {"input_tokens": 1}}}) + "\n")
             return subprocess.CompletedProcess(cmd, 0, "" if kw.get("text") else b"",
                                                "" if kw.get("text") else b"")
         return _real_run(cmd, *a, **kw)
@@ -108,7 +123,7 @@ def capture_cell(t, agent, arm):
            # run_cell pauses until the volume has 30 GiB free; a test must not depend on the
            # host's disk (CI runners have ~13 GiB), and this never reaches the captured output.
            "LEOBENCH_MIN_FREE_GB": "0"}
-    argv = ["run_cell.py", "--challenge", "challenge-01", "--agent", agent, "--model", "m",
+    argv = ["run_cell.py", "--challenge", "challenge-01", "--agent", agent, "--model", MODEL[agent],
             "--arm", arm, "--iteration", "1", "--out", out, "--env-file", envf,
             "--platform", "linux/arm64"]
     with mock.patch.dict(os.environ, env, clear=True), \
@@ -122,7 +137,7 @@ def capture_cell(t, agent, arm):
             mock.patch.object(run_cell.signal, "signal", lambda *a: None), \
             contextlib.redirect_stdout(io.StringIO()):
         run_cell.main()
-    cell = os.path.join(out, "challenge-01", "iteration-1", "m", arm)
+    cell = os.path.join(out, "challenge-01", "iteration-1", MODEL[agent], arm)
     with open(os.path.join(cell, "meta.json")) as f:
         meta = json.load(f)
     for k in ("started_utc", "elapsed_s"):

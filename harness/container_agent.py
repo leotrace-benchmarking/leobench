@@ -474,6 +474,7 @@ def run(work, state, agent, model, arm, prompt, *, effort=None,
     usage = _usage.safe_cell_usage(state, agent, model)
     status, substitutes = run_cell.final_status(agent, model, rc, transcript, diff, review_state,
                                                 usage, check_model=not stub_agent)
+    status = run_cell.audit_status(status, egress, _egress.summary(state))
     if arm == "leoprevent":
         lp_review = leoprevent_review(state, status, agent, transcript)
         write_json(os.path.join(state, "leoprevent_review.json"), lp_review, atomic=True)
@@ -613,6 +614,11 @@ def main(argv=None):
     cl.add_argument("--platform", default=os.environ.get("LEOBENCH_PLATFORM"))
     cl.add_argument("--image", default=os.environ.get("LEOBENCH_SANDBOX_IMAGE"))
     a = ap.parse_args(argv)
+    if a.cmd == "run" and not getattr(a, "stub_agent", None):
+        try:
+            _usage.require_claude_model_id(a.agent, a.model)
+        except ValueError as e:
+            ap.error(str(e))
     try:
         if a.cmd == "stage-leoprevent":
             print(stage_leoprevent(a.src, a.out, a.platform))

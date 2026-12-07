@@ -18,7 +18,9 @@ Every docker argv, forwarded env value, prompt and other meta field is byte-iden
 Re-recorded again (2026-12-07, LEO-1231): every Claude cell's argv gained the two `-e` switches
 that turn Claude Code's model fallbacks off, and every meta.json gained `network` ("open" for a
 synthetic cell), `substitute_models` ([]) and `egress` (null). The container name became an
-opaque hash of the cell path (it used to spell the cell coordinate). Nothing else moved.
+opaque hash of the cell path (it used to spell the cell coordinate). Claude cells now run
+model "claude-m" (an alias is refused) and their fake agent leaves a session log, so their
+cell ids, git identity (and so base_commit) and usage block changed. Nothing else moved.
 """
 import json
 import os

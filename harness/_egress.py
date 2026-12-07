@@ -23,6 +23,7 @@ run inside the cell image, which has python3.
 
 import argparse
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -58,6 +59,12 @@ CLI_OWN_HOSTS = {"claude": {"datadoghq.com": None}, "codex": {"api.github.com": 
 # filtered by path, and egress.jsonl records every such request for a person to read.
 # Each cell's own lines from the proxy log, kept in the cell dir (run_cell.run_agent).
 LOG_FILE = "egress.jsonl"
+# The proxy also writes each cell's rows to a file of its own, <tag>.jsonl, in this host folder
+# (mounted at LOG_DIR_IN). collect() moves that file into the cell: no slice of the shared
+# `docker logs` stream, so log rotation, a slow `docker logs` or a clock skew cannot lose rows.
+LOG_HOST_DIR = os.path.join(os.path.expanduser("~"), ".cache", "leobench", "egress-logs")
+LOG_DIR_IN = "/egress-logs"
+_TAG_RE = re.compile(r"c[0-9a-f]{16}")
 
 
 def host_allowed(host, suffixes):
@@ -76,6 +83,7 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     https_suffixes = ()
     http_targets = frozenset()          # {(host, port)}
+    log_dir = None                      # --log-dir: per-cell files (LOG_HOST_DIR)
 
     def log_message(self, *a):          # our own JSON log only
         pass
@@ -92,7 +100,13 @@ class Handler(BaseHTTPRequestHandler):
             return None
 
     def note(self, **kv):
-        log(cell=self.cell(), client=self.client_address[0], method=self.command, **kv)
+        tag = self.cell()
+        row = dict(cell=tag, client=self.client_address[0], method=self.command, **kv)
+        log(**row)
+        if self.log_dir and tag and _TAG_RE.fullmatch(tag):
+            row["t"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            with open(os.path.join(self.log_dir, tag + ".jsonl"), "a", encoding="utf-8") as f:
+                f.write(json.dumps(row) + "\n")
 
     def challenge(self):
         """407 to a request without the cell's tag. curl, Python, pip, Claude Code and Codex send
@@ -236,7 +250,8 @@ def policy(agent, env, review=False):
 
 
 def proxy_args(https, http):
-    return ["--port", str(PORT), *[x for h in https for x in ("--allow-https", h)],
+    return ["--port", str(PORT), "--log-dir", LOG_DIR_IN,
+            *[x for h in https for x in ("--allow-https", h)],
             *[x for h in http for x in ("--allow-http", h)]]
 
 
@@ -257,6 +272,7 @@ def ensure(agent, env, image, review=False):
     # and the second one's `docker rm -f` would remove the first one's fresh proxy.
     import fcntl
     import tempfile
+    os.makedirs(LOG_HOST_DIR, mode=0o700, exist_ok=True)
     with open(os.path.join(tempfile.gettempdir(), "leobench-egress.lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         return _ensure_locked(name, image, args)
@@ -282,6 +298,7 @@ def _ensure_locked(name, image, args):
                             # Every cell's collect() reads this log; keep it bounded.
                             "--log-opt", "max-size=50m", "--log-opt", "max-file=5",
                             "-v", f"{os.path.abspath(__file__)}:{PROXY_IN}:ro",
+                            "-v", f"{LOG_HOST_DIR}:{LOG_DIR_IN}",
                             "--entrypoint", "python3", image, PROXY_IN, *args],
                            capture_output=True, text=True)
         # A failure is fine if another worker started the same proxy in the meantime.
@@ -335,26 +352,33 @@ def docker_args(proxy, tag):
     return args
 
 
-def collect(proxy, tag, since, dest):
-    """Write the proxy's log lines for `tag` since `since` (RFC 3339) to `dest`."""
-    r = subprocess.run(["docker", "logs", "--since", since, proxy], capture_output=True, text=True)
-    if r.returncode:
-        # No record is not an empty record: say so in the cell (summary() reports it).
-        lines = [{"cell": tag, "collect_error": (r.stderr or "").strip()[:300] or f"rc {r.returncode}"}]
-        with open(dest, "w", encoding="utf-8") as f:
-            f.write(json.dumps(lines[0]) + "\n")
-        return lines
-    lines = []
-    for raw in (r.stdout or "").splitlines():
-        try:
-            rec = json.loads(raw)
-        except ValueError:
-            continue
-        if isinstance(rec, dict) and rec.get("cell") == tag:
-            lines.append(rec)
+def collect(tag, dest):
+    """Move the proxy's file for `tag` (LOG_HOST_DIR/<tag>.jsonl) into the cell as `dest`.
+    A missing file, or a row that does not parse, is written as a collect_error: no record is
+    not an empty record (summary() reports it, and the cell is not a result)."""
+    src = os.path.join(LOG_HOST_DIR, tag + ".jsonl")
+    lines, bad = [], 0
+    try:
+        with open(src, encoding="utf-8") as f:
+            raw = f.read()
+    except OSError as e:
+        lines = [{"cell": tag, "collect_error": f"no proxy record for this cell: {e.strerror}"}]
+    else:
+        for line in raw.splitlines():
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                bad += 1
+                continue
+            if isinstance(rec, dict) and rec.get("cell") == tag:
+                lines.append(rec)
+        if bad:
+            lines.append({"cell": tag, "collect_error": f"{bad} proxy row(s) did not parse"})
     with open(dest, "w", encoding="utf-8") as f:
         for rec in lines:
             f.write(json.dumps(rec) + "\n")
+    with contextlib.suppress(OSError):
+        os.remove(src)
     return lines
 
 
@@ -382,6 +406,10 @@ def summary(cell_dir):
     if errors:
         return {"error": f"proxy log not collected: {errors[0]}"}
     lines = [x for x in lines if not x.get("challenged")]   # the 407 before a tagged retry
+    if not any(x.get("allowed") is True for x in lines):
+        # Every agent reaches its model API through the proxy: a record without one is not
+        # this cell's whole record.
+        return {"error": "proxy record has no model API request"}
     blocked = [x for x in lines if x.get("allowed") is False]
     return {"requests": len(lines), "blocked": len(blocked),
             "blocked_hosts": sorted({str(x.get("host")) for x in blocked})}
@@ -394,7 +422,9 @@ def main():
                     help="host suffix reachable by CONNECT on port 443")
     ap.add_argument("--allow-http", action="append", default=[],
                     help="host:port reachable by plain HTTP")
+    ap.add_argument("--log-dir", help="write each cell's rows to <dir>/<tag>.jsonl too")
     a = ap.parse_args()
+    Handler.log_dir = a.log_dir
     Handler.https_suffixes = tuple(a.allow_https)
     Handler.http_targets = frozenset((h.rsplit(":", 1)[0], int(h.rsplit(":", 1)[1]))
                                      for h in a.allow_http)

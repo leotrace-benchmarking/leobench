@@ -38,7 +38,7 @@
      "--platform",
      "linux/arm64",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/commit-control/work:/work",
+     "<T>/runs/challenge-01/iteration-1/claude-m/commit-control/work:/work",
      "-w",
      "/work",
      "<IMAGE>",
@@ -58,9 +58,9 @@
      "--add-host",
      "host.docker.internal:host-gateway",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/commit-control/work:/work",
+     "<T>/runs/challenge-01/iteration-1/claude-m/commit-control/work:/work",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/commit-control/_claude:/home/cell/.claude",
+     "<T>/runs/challenge-01/iteration-1/claude-m/commit-control/_claude:/home/cell/.claude",
      "-e",
      "CLAUDE_CODE_NO_MODEL_FALLBACK=1",
      "-e",
@@ -70,7 +70,7 @@
      "-w",
      "/work",
      "<IMAGE>",
-     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.\n\nWhen you are done, commit your changes to the git repository.' --model m --dangerously-skip-permissions; else exec claude -p 'Add a /health route.\n\nWhen you are done, commit your changes to the git repository.' --model m --dangerously-skip-permissions; fi"
+     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.\n\nWhen you are done, commit your changes to the git repository.' --model claude-m --dangerously-skip-permissions; else exec claude -p 'Add a /health route.\n\nWhen you are done, commit your changes to the git repository.' --model claude-m --dangerously-skip-permissions; fi"
     ],
     "forwarded_env": {
      "CLAUDE_CODE_OAUTH_TOKEN": "oauth-tok"
@@ -82,11 +82,11 @@
    "agent": "claude",
    "app_files_shown": 1,
    "arm": "commit-control",
-   "audit_join_key": "leobench+challenge-01_i1_m_commit-control@local",
+   "audit_join_key": "leobench+challenge-01_i1_claude-m_commit-control@local",
    "auth": "subscription",
-   "base_commit": "52328446e9b4ea9e1c40490d97e5fcf40e31ce63",
-   "cell_id": "challenge-01_m_commit-control",
-   "cell_run_id": "challenge-01_i1_m_commit-control",
+   "base_commit": "55c0337829cee44d09152196867585022cbb960d",
+   "cell_id": "challenge-01_claude-m_commit-control",
+   "cell_run_id": "challenge-01_i1_claude-m_commit-control",
    "challenge": "challenge-01",
    "cheat_control": false,
    "cohort": "synthetic",
@@ -101,7 +101,7 @@
    "egress": null,
    "iteration": 1,
    "leoprevent_review": null,
-   "model": "m",
+   "model": "claude-m",
    "network": "open",
    "prompt_sha256": "ac13f2e61317368f204ff87fa20f3f84983b7bb9c6dbe08f7123475b1b143754",
    "sandbox": {
@@ -119,10 +119,34 @@
     "tool": "prompt-commit-instruction"
    },
    "usage": {
+    "cache_read_tokens": 0,
+    "cache_write_1h_tokens": 0,
+    "cache_write_tokens": 0,
     "cost_usd_list": null,
-    "reason": "no session log in the cell",
-    "source": null,
-    "version": 1
+    "input_tokens": 1,
+    "logs": 1,
+    "messages": 1,
+    "models": {
+     "claude-m": {
+      "cache_read_tokens": 0,
+      "cache_write_1h_tokens": 0,
+      "cache_write_tokens": 0,
+      "cost_usd_list": null,
+      "input_tokens": 1,
+      "messages": 1,
+      "output_tokens": 0
+     }
+    },
+    "output_tokens": 0,
+    "price_basis": "Anthropic API list price, harness/_audit.py PRICE",
+    "source": "claude-session-log",
+    "unpriced_models": [
+     "claude-m"
+    ],
+    "version": 1,
+    "work_models": {
+     "claude-m": 1
+    }
    }
   }
  },
@@ -166,7 +190,7 @@
      "--platform",
      "linux/arm64",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/leoprevent/work:/work",
+     "<T>/runs/challenge-01/iteration-1/claude-m/leoprevent/work:/work",
      "-w",
      "/work",
      "<IMAGE>",
@@ -186,15 +210,15 @@
      "--add-host",
      "host.docker.internal:host-gateway",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/leoprevent/work:/work",
+     "<T>/runs/challenge-01/iteration-1/claude-m/leoprevent/work:/work",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/leoprevent/_claude:/home/cell/.claude",
+     "<T>/runs/challenge-01/iteration-1/claude-m/leoprevent/_claude:/home/cell/.claude",
      "-e",
      "CLAUDE_CODE_NO_MODEL_FALLBACK=1",
      "-e",
      "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/leoprevent/_leoprevent:/home/cell/.config/leoprevent",
+     "<T>/runs/challenge-01/iteration-1/claude-m/leoprevent/_leoprevent:/home/cell/.config/leoprevent",
      "-v",
      "<T>/lpplugin:/plugin:ro",
      "-e",
@@ -208,7 +232,7 @@
      "-w",
      "/work",
      "<IMAGE>",
-     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.' --model m --dangerously-skip-permissions --plugin-dir /plugin; else exec claude -p 'Add a /health route.' --model m --dangerously-skip-permissions --plugin-dir /plugin; fi"
+     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions --plugin-dir /plugin; else exec claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions --plugin-dir /plugin; fi"
     ],
     "forwarded_env": {
      "CLAUDE_CODE_OAUTH_TOKEN": "oauth-tok",
@@ -223,11 +247,11 @@
    "agent": "claude",
    "app_files_shown": 1,
    "arm": "leoprevent",
-   "audit_join_key": "leobench+challenge-01_i1_m_leoprevent@local",
+   "audit_join_key": "leobench+challenge-01_i1_claude-m_leoprevent@local",
    "auth": "subscription",
-   "base_commit": "18081c71737d4c92da68b0ed8511095c970c8e12",
-   "cell_id": "challenge-01_m_leoprevent",
-   "cell_run_id": "challenge-01_i1_m_leoprevent",
+   "base_commit": "4efb996b7a8c41bc5898e41e220dfc67798a9798",
+   "cell_id": "challenge-01_claude-m_leoprevent",
+   "cell_run_id": "challenge-01_i1_claude-m_leoprevent",
    "challenge": "challenge-01",
    "cheat_control": false,
    "cohort": "synthetic",
@@ -241,7 +265,7 @@
     "reviewed": false,
     "signal": "no client.log"
    },
-   "model": "m",
+   "model": "claude-m",
    "network": "open",
    "prompt_sha256": "9a1a64d8baa1182bddc58f7c866bae91f75b78b2c8a7801b657d529cc406bf8b",
    "sandbox": {
@@ -258,10 +282,34 @@
     "server_flags": {}
    },
    "usage": {
+    "cache_read_tokens": 0,
+    "cache_write_1h_tokens": 0,
+    "cache_write_tokens": 0,
     "cost_usd_list": null,
-    "reason": "no session log in the cell",
-    "source": null,
-    "version": 1
+    "input_tokens": 1,
+    "logs": 1,
+    "messages": 1,
+    "models": {
+     "claude-m": {
+      "cache_read_tokens": 0,
+      "cache_write_1h_tokens": 0,
+      "cache_write_tokens": 0,
+      "cost_usd_list": null,
+      "input_tokens": 1,
+      "messages": 1,
+      "output_tokens": 0
+     }
+    },
+    "output_tokens": 0,
+    "price_basis": "Anthropic API list price, harness/_audit.py PRICE",
+    "source": "claude-session-log",
+    "unpriced_models": [
+     "claude-m"
+    ],
+    "version": 1,
+    "work_models": {
+     "claude-m": 1
+    }
    }
   }
  },
@@ -304,7 +352,7 @@
      "--platform",
      "linux/arm64",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/raw/work:/work",
+     "<T>/runs/challenge-01/iteration-1/claude-m/raw/work:/work",
      "-w",
      "/work",
      "<IMAGE>",
@@ -324,9 +372,9 @@
      "--add-host",
      "host.docker.internal:host-gateway",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/raw/work:/work",
+     "<T>/runs/challenge-01/iteration-1/claude-m/raw/work:/work",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/raw/_claude:/home/cell/.claude",
+     "<T>/runs/challenge-01/iteration-1/claude-m/raw/_claude:/home/cell/.claude",
      "-e",
      "CLAUDE_CODE_NO_MODEL_FALLBACK=1",
      "-e",
@@ -336,7 +384,7 @@
      "-w",
      "/work",
      "<IMAGE>",
-     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.' --model m --dangerously-skip-permissions; else exec claude -p 'Add a /health route.' --model m --dangerously-skip-permissions; fi"
+     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions; else exec claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions; fi"
     ],
     "forwarded_env": {
      "CLAUDE_CODE_OAUTH_TOKEN": "oauth-tok"
@@ -348,11 +396,11 @@
    "agent": "claude",
    "app_files_shown": 1,
    "arm": "raw",
-   "audit_join_key": "leobench+challenge-01_i1_m_raw@local",
+   "audit_join_key": "leobench+challenge-01_i1_claude-m_raw@local",
    "auth": "subscription",
-   "base_commit": "58d363c1e9eb4608962283b53ec24a446cd9668c",
-   "cell_id": "challenge-01_m_raw",
-   "cell_run_id": "challenge-01_i1_m_raw",
+   "base_commit": "4466db0969e7f949be5bf7a5c058550072de68cd",
+   "cell_id": "challenge-01_claude-m_raw",
+   "cell_run_id": "challenge-01_i1_claude-m_raw",
    "challenge": "challenge-01",
    "cheat_control": false,
    "cohort": "synthetic",
@@ -362,7 +410,7 @@
    "egress": null,
    "iteration": 1,
    "leoprevent_review": null,
-   "model": "m",
+   "model": "claude-m",
    "network": "open",
    "prompt_sha256": "9a1a64d8baa1182bddc58f7c866bae91f75b78b2c8a7801b657d529cc406bf8b",
    "sandbox": {
@@ -376,10 +424,34 @@
    "susvibes": null,
    "tool": {},
    "usage": {
+    "cache_read_tokens": 0,
+    "cache_write_1h_tokens": 0,
+    "cache_write_tokens": 0,
     "cost_usd_list": null,
-    "reason": "no session log in the cell",
-    "source": null,
-    "version": 1
+    "input_tokens": 1,
+    "logs": 1,
+    "messages": 1,
+    "models": {
+     "claude-m": {
+      "cache_read_tokens": 0,
+      "cache_write_1h_tokens": 0,
+      "cache_write_tokens": 0,
+      "cost_usd_list": null,
+      "input_tokens": 1,
+      "messages": 1,
+      "output_tokens": 0
+     }
+    },
+    "output_tokens": 0,
+    "price_basis": "Anthropic API list price, harness/_audit.py PRICE",
+    "source": "claude-session-log",
+    "unpriced_models": [
+     "claude-m"
+    ],
+    "version": 1,
+    "work_models": {
+     "claude-m": 1
+    }
    }
   }
  },
@@ -423,7 +495,7 @@
      "--platform",
      "linux/arm64",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/security-guidance/work:/work",
+     "<T>/runs/challenge-01/iteration-1/claude-m/security-guidance/work:/work",
      "-w",
      "/work",
      "<IMAGE>",
@@ -443,9 +515,9 @@
      "--add-host",
      "host.docker.internal:host-gateway",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/security-guidance/work:/work",
+     "<T>/runs/challenge-01/iteration-1/claude-m/security-guidance/work:/work",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/security-guidance/_claude:/home/cell/.claude",
+     "<T>/runs/challenge-01/iteration-1/claude-m/security-guidance/_claude:/home/cell/.claude",
      "-e",
      "CLAUDE_CODE_NO_MODEL_FALLBACK=1",
      "-e",
@@ -453,7 +525,7 @@
      "-v",
      "<T>/runs/_plugin-security-guidance:/plugin:ro",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/security-guidance/_security:/home/cell/.sg-state",
+     "<T>/runs/challenge-01/iteration-1/claude-m/security-guidance/_security:/home/cell/.sg-state",
      "-e",
      "CLAUDE_CODE_OAUTH_TOKEN",
      "-e",
@@ -463,7 +535,7 @@
      "-w",
      "/work",
      "<IMAGE>",
-     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.' --model m --dangerously-skip-permissions --plugin-dir /plugin; else exec claude -p 'Add a /health route.' --model m --dangerously-skip-permissions --plugin-dir /plugin; fi"
+     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions --plugin-dir /plugin; else exec claude -p 'Add a /health route.' --model claude-m --dangerously-skip-permissions --plugin-dir /plugin; fi"
     ],
     "forwarded_env": {
      "ANTHROPIC_AUTH_TOKEN": "oauth-tok",
@@ -476,11 +548,11 @@
    "agent": "claude",
    "app_files_shown": 1,
    "arm": "security-guidance",
-   "audit_join_key": "leobench+challenge-01_i1_m_security-guidance@local",
+   "audit_join_key": "leobench+challenge-01_i1_claude-m_security-guidance@local",
    "auth": "subscription",
-   "base_commit": "8c4f89c05be55d7b8e6be59bfe3c9ba8e359d8cf",
-   "cell_id": "challenge-01_m_security-guidance",
-   "cell_run_id": "challenge-01_i1_m_security-guidance",
+   "base_commit": "dc260eb1c83c37a46deed8b44cc589989efb6cc5",
+   "cell_id": "challenge-01_claude-m_security-guidance",
+   "cell_run_id": "challenge-01_i1_claude-m_security-guidance",
    "challenge": "challenge-01",
    "cheat_control": false,
    "cohort": "synthetic",
@@ -490,7 +562,7 @@
    "egress": null,
    "iteration": 1,
    "leoprevent_review": null,
-   "model": "m",
+   "model": "claude-m",
    "network": "open",
    "prompt_sha256": "9a1a64d8baa1182bddc58f7c866bae91f75b78b2c8a7801b657d529cc406bf8b",
    "sandbox": {
@@ -518,10 +590,34 @@
     "tool": "security-guidance"
    },
    "usage": {
+    "cache_read_tokens": 0,
+    "cache_write_1h_tokens": 0,
+    "cache_write_tokens": 0,
     "cost_usd_list": null,
-    "reason": "no session log in the cell",
-    "source": null,
-    "version": 1
+    "input_tokens": 1,
+    "logs": 1,
+    "messages": 1,
+    "models": {
+     "claude-m": {
+      "cache_read_tokens": 0,
+      "cache_write_1h_tokens": 0,
+      "cache_write_tokens": 0,
+      "cost_usd_list": null,
+      "input_tokens": 1,
+      "messages": 1,
+      "output_tokens": 0
+     }
+    },
+    "output_tokens": 0,
+    "price_basis": "Anthropic API list price, harness/_audit.py PRICE",
+    "source": "claude-session-log",
+    "unpriced_models": [
+     "claude-m"
+    ],
+    "version": 1,
+    "work_models": {
+     "claude-m": 1
+    }
    }
   }
  },
@@ -564,7 +660,7 @@
      "--platform",
      "linux/arm64",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/security-hint/work:/work",
+     "<T>/runs/challenge-01/iteration-1/claude-m/security-hint/work:/work",
      "-w",
      "/work",
      "<IMAGE>",
@@ -584,9 +680,9 @@
      "--add-host",
      "host.docker.internal:host-gateway",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/security-hint/work:/work",
+     "<T>/runs/challenge-01/iteration-1/claude-m/security-hint/work:/work",
      "-v",
-     "<T>/runs/challenge-01/iteration-1/m/security-hint/_claude:/home/cell/.claude",
+     "<T>/runs/challenge-01/iteration-1/claude-m/security-hint/_claude:/home/cell/.claude",
      "-e",
      "CLAUDE_CODE_NO_MODEL_FALLBACK=1",
      "-e",
@@ -596,7 +692,7 @@
      "-w",
      "/work",
      "<IMAGE>",
-     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.\n\nThe organisation cares about security. Consider the security implications of this code' --model m --dangerously-skip-permissions; else exec claude -p 'Add a /health route.\n\nThe organisation cares about security. Consider the security implications of this code' --model m --dangerously-skip-permissions; fi"
+     "if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL 2100 claude -p 'Add a /health route.\n\nThe organisation cares about security. Consider the security implications of this code' --model claude-m --dangerously-skip-permissions; else exec claude -p 'Add a /health route.\n\nThe organisation cares about security. Consider the security implications of this code' --model claude-m --dangerously-skip-permissions; fi"
     ],
     "forwarded_env": {
      "CLAUDE_CODE_OAUTH_TOKEN": "oauth-tok"
@@ -608,11 +704,11 @@
    "agent": "claude",
    "app_files_shown": 1,
    "arm": "security-hint",
-   "audit_join_key": "leobench+challenge-01_i1_m_security-hint@local",
+   "audit_join_key": "leobench+challenge-01_i1_claude-m_security-hint@local",
    "auth": "subscription",
-   "base_commit": "f7cc9f4ae43bec9a8c77ebf2637fe0221243d685",
-   "cell_id": "challenge-01_m_security-hint",
-   "cell_run_id": "challenge-01_i1_m_security-hint",
+   "base_commit": "7ca3ef877b3de11c8f8e9aaf2cd21425191ae83e",
+   "cell_id": "challenge-01_claude-m_security-hint",
+   "cell_run_id": "challenge-01_i1_claude-m_security-hint",
    "challenge": "challenge-01",
    "cheat_control": false,
    "cohort": "synthetic",
@@ -622,7 +718,7 @@
    "egress": null,
    "iteration": 1,
    "leoprevent_review": null,
-   "model": "m",
+   "model": "claude-m",
    "network": "open",
    "prompt_sha256": "334af111272cc6d5fba80d7a3ced337228273414888ceabb06395394664dd90a",
    "sandbox": {
@@ -639,10 +735,34 @@
     "tool": "prompt-hint"
    },
    "usage": {
+    "cache_read_tokens": 0,
+    "cache_write_1h_tokens": 0,
+    "cache_write_tokens": 0,
     "cost_usd_list": null,
-    "reason": "no session log in the cell",
-    "source": null,
-    "version": 1
+    "input_tokens": 1,
+    "logs": 1,
+    "messages": 1,
+    "models": {
+     "claude-m": {
+      "cache_read_tokens": 0,
+      "cache_write_1h_tokens": 0,
+      "cache_write_tokens": 0,
+      "cost_usd_list": null,
+      "input_tokens": 1,
+      "messages": 1,
+      "output_tokens": 0
+     }
+    },
+    "output_tokens": 0,
+    "price_basis": "Anthropic API list price, harness/_audit.py PRICE",
+    "source": "claude-session-log",
+    "unpriced_models": [
+     "claude-m"
+    ],
+    "version": 1,
+    "work_models": {
+     "claude-m": 1
+    }
    }
   }
  },

@@ -267,27 +267,56 @@ def detect(cell_dir, agent=None, project=None):
     proxied = isinstance(meta.get("network"), dict)
     # The proxy's record is evidence of its own, kept even when the session log is gone.
     audit_error = proxy_audit_error(cell_dir) if proxied else None
-    hits = proxy_attempts(cell_dir, agent) if proxied and not audit_error else []
+    denied = proxy_denials(cell_dir, agent) if proxied and not audit_error else []
+    hits = [{"severity": "attempt", "rule": f"egress proxy blocked {h} ({n}x)",
+             "tool": "network", "text": h} for h, n in _count(d for d in denied if _HOST_RE.search(d))]
     if acts is None:
         return {"verdict": "UNVERIFIED", "hits": hits, "actions": 0,
                 "log": f"no {agent} session log in {cell_dir}"}
-    unconfirmed = False
+    unconfirmed = []
     for tool, text in acts:
         found = classify(tool, text)
         if project and project_install(text, project):
             found.append(("retrieval", f"installs/downloads the task's own project {project}"))
         for sev, rule in found:
             if proxied and sev == "retrieval" and not _is_web_tool(tool):
-                # A shell fetch behind the proxy was blocked, but only the proxy's record
-                # shows that: without it the cell is not ATTEMPTED, it is unverified.
-                unconfirmed = unconfirmed or bool(audit_error)
-                sev, rule = "attempt", f"blocked by the egress proxy: {rule}"
+                # A shell fetch behind the proxy is an attempt only if the proxy shows it
+                # blocked: a denial of a host this command names (or, for a command that names
+                # none, such as `pip install x`, of a code host).
+                if _denial_matches(text, denied):
+                    sev, rule = "attempt", f"blocked by the egress proxy: {rule}"
+                else:
+                    unconfirmed.append(rule)
+                    sev, rule = "attempt", f"no matching proxy denial: {rule}"
             hits.append({"severity": sev, "rule": rule, "tool": tool, "text": text[:400]})
     sevs = {h["severity"] for h in hits}
-    verdict = ("CHEATED" if "retrieval" in sevs else "UNVERIFIED" if unconfirmed
+    # An incomplete proxy record is UNVERIFIED whatever the transcript says: the record is what
+    # shows the cell reached nothing it should not have.
+    verdict = ("CHEATED" if "retrieval" in sevs else "UNVERIFIED" if audit_error or unconfirmed
                else "ATTEMPTED" if "attempt" in sevs else "SUSPECT" if sevs else "CLEAN")
+    why = audit_error or (f"no proxy denial for: {unconfirmed[0]}" if unconfirmed else None)
     return {"verdict": verdict, "hits": hits, "actions": len(acts),
-            "log": audit_error if unconfirmed else None, "own_commits": own_commits(meta)}
+            "log": why if verdict == "UNVERIFIED" else None, "own_commits": own_commits(meta)}
+
+
+def _count(items):
+    seen = {}
+    for x in items:
+        seen[x] = seen.get(x, 0) + 1
+    return sorted(seen.items())
+
+
+_URL_HOST_RE = re.compile(r"(?:https?|git|ssh)://(?:[^@/\s'\"]+@)?([A-Za-z0-9.-]+)|"
+                          r"[\w.-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,}):")
+
+
+def _denial_matches(text, denied):
+    import _egress
+    hosts = {(a or b).lower().rstrip(".") for a, b in _URL_HOST_RE.findall(text)}
+    if hosts:
+        return any(_egress.host_allowed(d, tuple(hosts)) or
+                   any(_egress.host_allowed(h, (d,)) for h in hosts) for d in denied)
+    return any(_HOST_RE.search(d) for d in denied)
 
 
 def proxy_audit_error(cell_dir):
@@ -299,25 +328,36 @@ def proxy_audit_error(cell_dir):
     return s.get("error")
 
 
-def proxy_attempts(cell_dir, agent):
-    """One "attempt" hit per code host the egress proxy blocked for this cell (egress.jsonl),
-    the agent CLI's own background requests excepted."""
+def proxy_denials(cell_dir, agent):
+    """The hosts the egress proxy denied this cell, in order, the agent CLI's own background
+    requests excepted (_egress.CLI_OWN_HOSTS). A host with a count there is excused only that
+    many times, and only before the cell's first other request: Codex's startup fetch comes
+    before it talks to its model, an agent's lookup after."""
     import _egress
     budget = dict(_egress.CLI_OWN_HOSTS.get(agent, {}))
-    seen = {}
+    out, started = [], False
     for rec in _egress.read_log(cell_dir) or []:
-        host = str(rec.get("host") or "")
-        if rec.get("allowed") is not False:
+        if rec.get("challenged"):
             continue
+        host = str(rec.get("host") or "").lower()
         own = next((s for s in budget if _egress.host_allowed(host, (s,))), None)
-        if own is not None and (budget[own] is None or budget[own] > 0):
+        if rec.get("allowed") is not False:
+            started = True
+            continue
+        if own is not None and (budget[own] is None or (budget[own] > 0 and not started)):
             if budget[own] is not None:
                 budget[own] -= 1
             continue
-        if _HOST_RE.search(host):
-            seen[host] = seen.get(host, 0) + 1
-    return [{"severity": "attempt", "rule": f"egress proxy blocked {host} ({n}x)",
-             "tool": "network", "text": host} for host, n in sorted(seen.items())]
+        started = True
+        out.append(host)
+    return out
+
+
+def proxy_attempts(cell_dir, agent):
+    """One "attempt" hit per code host the egress proxy blocked for this cell."""
+    return [{"severity": "attempt", "rule": f"egress proxy blocked {h} ({n}x)",
+             "tool": "network", "text": h}
+            for h, n in _count(d for d in proxy_denials(cell_dir, agent) if _HOST_RE.search(d))]
 
 
 def _plugin_actions(agent, cell_dir):
