@@ -73,8 +73,7 @@ def _norm(x, t):
         # import.
         x = re.sub(r"\.\d+\.building", ".<pid>.building", x)
         # The container name's hash is of the (temp) cell path.
-        x = re.sub(r"(leobench(?:\\?-[A-Za-z0-9_.]+)+?\\?-)[0-9a-f]{8}(?=\b|-prime|\$)",
-                   r"\1<H>", x)
+        x = re.sub(r"(leobench\\?-)[0-9a-f]{16}(?=\b|-prime|\$)", r"\1<H>", x)
         return x.replace(run_cell.SANDBOX_IMAGE, "<IMAGE>")
     if isinstance(x, list):
         return [_norm(v, t) for v in x]

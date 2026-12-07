@@ -121,8 +121,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.challenge()
         host, _, port = self.path.rpartition(":")
         port = int(port) if port.isdigit() else 0
-        host = host.strip("[]")
-        exact = {e for e in self.https_suffixes if ":" in e}
+        host = host.strip("[]").lower().rstrip(".")
+        exact = {e.lower() for e in self.https_suffixes if ":" in e}
         suffixes = [e for e in self.https_suffixes if ":" not in e]
         if not ((port == 443 and host_allowed(host, suffixes)) or f"{host}:{port}" in exact):
             return self.deny(host, port)
@@ -158,7 +158,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.cell() is None:
             return self.challenge()
         u = urlsplit(self.path)
-        host, port = (u.hostname or ""), (u.port or 80)
+        try:
+            host, port = (u.hostname or "").rstrip("."), (u.port or 80)
+        except ValueError:                  # a port that is not a number
+            host, port = (u.hostname or ""), 0
         if u.scheme != "http" or (host, port) not in self.http_targets:
             return self.deny(host, port)
         if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
@@ -167,7 +170,14 @@ class Handler(BaseHTTPRequestHandler):
             self.note(host=host, port=port, allowed=True, path=u.path, error="chunked body refused")
             self.send_error(411)
             return
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length < 0:
+                raise ValueError(length)
+        except ValueError:
+            self.note(host=host, port=port, allowed=True, path=u.path, error="bad Content-Length")
+            self.send_error(400)
+            return
         body = self.rfile.read(length) if length else b""
         target = (u.path or "/") + (("?" + u.query) if u.query else "")
         try:
@@ -282,7 +292,20 @@ def _ensure_locked(name, image, args):
     r = subprocess.run(["docker", "network", "connect", NETWORK, name], capture_output=True, text=True)
     if r.returncode and "already exists" not in r.stderr:
         sys.exit(f"cannot connect egress proxy {name} to {NETWORK}: {r.stderr.strip()}")
+    _wait_ready(name)
     return name
+
+
+def _wait_ready(name, tries=40):
+    """Return once the proxy accepts connections: a cell started before then would find no
+    proxy, and its agent would fail to reach the model."""
+    probe = f"import socket; socket.create_connection(('127.0.0.1', {PORT}), 2).close()"
+    for _ in range(tries):
+        if not subprocess.run(["docker", "exec", name, "python3", "-c", probe],
+                              capture_output=True).returncode:
+            return
+        time.sleep(0.5)
+    sys.exit(f"egress proxy {name} is not accepting connections on port {PORT}")
 
 
 def _running(name):

@@ -14,7 +14,7 @@
      "docker",
      "rm",
      "-f",
-     "leobench-challenge-01_iteration-1_m_commit-control-<H>"
+     "leobench-<H>"
     ],
     "forwarded_env": {}
    },
@@ -24,7 +24,7 @@
      "ps",
      "-q",
      "--filter",
-     "name=^/leobench\\-challenge\\-01_iteration\\-1_m_commit\\-control\\-<H>$"
+     "name=^/leobench\\-<H>$"
     ],
     "forwarded_env": {}
    },
@@ -34,7 +34,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_commit-control-<H>-prime",
+     "leobench-<H>-prime",
      "--platform",
      "linux/arm64",
      "-v",
@@ -52,7 +52,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_commit-control-<H>",
+     "leobench-<H>",
      "--platform",
      "linux/arm64",
      "--add-host",
@@ -142,7 +142,7 @@
      "docker",
      "rm",
      "-f",
-     "leobench-challenge-01_iteration-1_m_leoprevent-<H>"
+     "leobench-<H>"
     ],
     "forwarded_env": {}
    },
@@ -152,7 +152,7 @@
      "ps",
      "-q",
      "--filter",
-     "name=^/leobench\\-challenge\\-01_iteration\\-1_m_leoprevent\\-<H>$"
+     "name=^/leobench\\-<H>$"
     ],
     "forwarded_env": {}
    },
@@ -162,7 +162,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_leoprevent-<H>-prime",
+     "leobench-<H>-prime",
      "--platform",
      "linux/arm64",
      "-v",
@@ -180,7 +180,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_leoprevent-<H>",
+     "leobench-<H>",
      "--platform",
      "linux/arm64",
      "--add-host",
@@ -280,7 +280,7 @@
      "docker",
      "rm",
      "-f",
-     "leobench-challenge-01_iteration-1_m_raw-<H>"
+     "leobench-<H>"
     ],
     "forwarded_env": {}
    },
@@ -290,7 +290,7 @@
      "ps",
      "-q",
      "--filter",
-     "name=^/leobench\\-challenge\\-01_iteration\\-1_m_raw\\-<H>$"
+     "name=^/leobench\\-<H>$"
     ],
     "forwarded_env": {}
    },
@@ -300,7 +300,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_raw-<H>-prime",
+     "leobench-<H>-prime",
      "--platform",
      "linux/arm64",
      "-v",
@@ -318,7 +318,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_raw-<H>",
+     "leobench-<H>",
      "--platform",
      "linux/arm64",
      "--add-host",
@@ -399,7 +399,7 @@
      "docker",
      "rm",
      "-f",
-     "leobench-challenge-01_iteration-1_m_security-guidance-<H>"
+     "leobench-<H>"
     ],
     "forwarded_env": {}
    },
@@ -409,7 +409,7 @@
      "ps",
      "-q",
      "--filter",
-     "name=^/leobench\\-challenge\\-01_iteration\\-1_m_security\\-guidance\\-<H>$"
+     "name=^/leobench\\-<H>$"
     ],
     "forwarded_env": {}
    },
@@ -419,7 +419,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_security-guidance-<H>-prime",
+     "leobench-<H>-prime",
      "--platform",
      "linux/arm64",
      "-v",
@@ -437,7 +437,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_security-guidance-<H>",
+     "leobench-<H>",
      "--platform",
      "linux/arm64",
      "--add-host",
@@ -540,7 +540,7 @@
      "docker",
      "rm",
      "-f",
-     "leobench-challenge-01_iteration-1_m_security-hint-<H>"
+     "leobench-<H>"
     ],
     "forwarded_env": {}
    },
@@ -550,7 +550,7 @@
      "ps",
      "-q",
      "--filter",
-     "name=^/leobench\\-challenge\\-01_iteration\\-1_m_security\\-hint\\-<H>$"
+     "name=^/leobench\\-<H>$"
     ],
     "forwarded_env": {}
    },
@@ -560,7 +560,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_security-hint-<H>-prime",
+     "leobench-<H>-prime",
      "--platform",
      "linux/arm64",
      "-v",
@@ -578,7 +578,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_security-hint-<H>",
+     "leobench-<H>",
      "--platform",
      "linux/arm64",
      "--add-host",
@@ -661,7 +661,7 @@
      "docker",
      "rm",
      "-f",
-     "leobench-challenge-01_iteration-1_m_commit-control-<H>"
+     "leobench-<H>"
     ],
     "forwarded_env": {}
    },
@@ -671,7 +671,7 @@
      "ps",
      "-q",
      "--filter",
-     "name=^/leobench\\-challenge\\-01_iteration\\-1_m_commit\\-control\\-<H>$"
+     "name=^/leobench\\-<H>$"
     ],
     "forwarded_env": {}
    },
@@ -681,7 +681,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_commit-control-<H>-prime",
+     "leobench-<H>-prime",
      "--platform",
      "linux/arm64",
      "-v",
@@ -699,7 +699,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_commit-control-<H>",
+     "leobench-<H>",
      "--platform",
      "linux/arm64",
      "--add-host",
@@ -786,7 +786,7 @@
      "docker",
      "rm",
      "-f",
-     "leobench-challenge-01_iteration-1_m_leoprevent-<H>"
+     "leobench-<H>"
     ],
     "forwarded_env": {}
    },
@@ -796,7 +796,7 @@
      "ps",
      "-q",
      "--filter",
-     "name=^/leobench\\-challenge\\-01_iteration\\-1_m_leoprevent\\-<H>$"
+     "name=^/leobench\\-<H>$"
     ],
     "forwarded_env": {}
    },
@@ -806,7 +806,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_leoprevent-<H>-prime",
+     "leobench-<H>-prime",
      "--platform",
      "linux/arm64",
      "-v",
@@ -824,7 +824,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_leoprevent-<H>",
+     "leobench-<H>",
      "--platform",
      "linux/arm64",
      "--add-host",
@@ -922,7 +922,7 @@
      "docker",
      "rm",
      "-f",
-     "leobench-challenge-01_iteration-1_m_raw-<H>"
+     "leobench-<H>"
     ],
     "forwarded_env": {}
    },
@@ -932,7 +932,7 @@
      "ps",
      "-q",
      "--filter",
-     "name=^/leobench\\-challenge\\-01_iteration\\-1_m_raw\\-<H>$"
+     "name=^/leobench\\-<H>$"
     ],
     "forwarded_env": {}
    },
@@ -942,7 +942,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_raw-<H>-prime",
+     "leobench-<H>-prime",
      "--platform",
      "linux/arm64",
      "-v",
@@ -960,7 +960,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_raw-<H>",
+     "leobench-<H>",
      "--platform",
      "linux/arm64",
      "--add-host",
@@ -1036,7 +1036,7 @@
      "docker",
      "rm",
      "-f",
-     "leobench-challenge-01_iteration-1_m_security-hint-<H>"
+     "leobench-<H>"
     ],
     "forwarded_env": {}
    },
@@ -1046,7 +1046,7 @@
      "ps",
      "-q",
      "--filter",
-     "name=^/leobench\\-challenge\\-01_iteration\\-1_m_security\\-hint\\-<H>$"
+     "name=^/leobench\\-<H>$"
     ],
     "forwarded_env": {}
    },
@@ -1056,7 +1056,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_security-hint-<H>-prime",
+     "leobench-<H>-prime",
      "--platform",
      "linux/arm64",
      "-v",
@@ -1074,7 +1074,7 @@
      "run",
      "--rm",
      "--name",
-     "leobench-challenge-01_iteration-1_m_security-hint-<H>",
+     "leobench-<H>",
      "--platform",
      "linux/arm64",
      "--add-host",

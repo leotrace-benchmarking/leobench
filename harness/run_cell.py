@@ -350,6 +350,10 @@ def main():
     # meta block below needs them whatever happens to the cell-run.
     cell_id = f"{a.challenge}_{a.model}_{a.arm}"
     cell_run_id = f"{a.challenge}_i{a.iteration}_{a.model}_{a.arm}"
+    # The git identity the LeoPrevent audit log is joined on. A SusVibes agent may not see its
+    # task in it, so there it is a hash of the cell-run id (synthetic keeps the readable one).
+    join_key = (f"leobench+{hashlib.sha256(cell_run_id.encode()).hexdigest()[:16]}@local"
+                if a.cohort == "susvibes" else f"leobench+{cell_run_id}@local")
 
     # Claim marker: lets status.py distinguish "a worker is on this" from "not started",
     # and lets a concurrent run_cycle skip a cell someone else is already running.
@@ -378,8 +382,10 @@ def main():
             # _susvibes.stage); only the git identity is added, the audit-log join key.
             manifest = None
             baseline = _susvibes.stage(image, work)
-            for key, val in (("user.email", f"leobench+{cell_run_id}@local"),
-                             ("user.name", f"leobench {cell_run_id}")):
+            # Opaque (LEO-1231): the cell-run id carries the instance id, which names the
+            # project, and the agent reads git config. meta.audit_join_key records it.
+            for key, val in (("user.email", join_key),
+                             ("user.name", "leobench")):
                 subprocess.run(["git", "config", key, val], cwd=work, check=True)
         elif baxbench:
             # The image's /app (scaffold and manifests) is the baseline; the agent's app goes
@@ -437,6 +443,8 @@ def main():
         # answer. Its cells reach only the model API and the LeoPrevent server (_egress.py).
         # Other cohorts install dependencies, and a plug-in arm calls its vendor: open network.
         egress = susvibes and not arm_plugin and a.agent in _egress.AGENTS
+        if egress:
+            ensure_sandbox_image(a.platform)      # the proxy runs in the cell image
         network = (_egress.policy(a.agent, env, review=a.arm == "leoprevent") if egress
                    else _egress.OPEN)
         prime_index(image, work, workdir, a.platform, name)
@@ -547,7 +555,7 @@ def main():
         "cell_run_id": cell_run_id,
         "auth": auth,
         "account": _agents.account(),
-        "audit_join_key": f"leobench+{cell_run_id}@local",
+        "audit_join_key": join_key,
         "status": status,
         # Models other than the requested one that did the agent's work (see final_status).
         "substitute_models": substitutes,
@@ -945,7 +953,11 @@ def final_status(agent, model, returncode, transcript, diff, review_state, usage
     are switched off (CLAUDE_NO_FALLBACK_ENV); this catches an agent that ignores the switch."""
     status = cell_status(agent, returncode, transcript, diff, review_state)
     substitutes = _usage.substitute_models(usage, agent, model)
-    if substitutes and status in ("ok", "empty"):
+    # Also over "unreviewed": a fallback cell whose review was skipped is still another model's
+    # work, and an unreviewed A.S.E cycle is filed (marked invalid) where a fallback is retried.
+    # No usage at all on an empty cell is a cell that did nothing, not proof of another model.
+    if substitutes and status in ("ok", "empty", "unreviewed") and not (
+            status == "empty" and substitutes == [_usage.NO_USAGE]):
         status = "model-fallback"
     return status, substitutes
 
@@ -1259,14 +1271,13 @@ def container_name(cell_dir):
     """The deterministic `docker --name` of a cell-run's container.
 
     Derived from the cell-run's directory alone, so a later attempt, or an operator, can find
-    and stop the container a previous attempt left behind. The readable part is the cell
-    coordinate; the hash of the full path keeps two runs of the same coordinate (different
-    --out roots) from colliding.
+    and stop the container a previous attempt left behind. Opaque (LEO-1231): it used to carry
+    the cell coordinate, and Docker's DNS on a user-defined network (the egress network) tells
+    a container its own name, which for an A.S.E cycle named the CVE. `docker inspect` shows
+    the cell's paths in its mounts.
     """
     path = os.path.abspath(cell_dir)
-    coord = "_".join(path.split(os.sep)[-4:])
-    coord = re.sub(r"[^a-zA-Z0-9_.-]", "-", coord).strip("-_.") or "cell"
-    return f"leobench-{coord}-{hashlib.sha1(path.encode()).hexdigest()[:8]}"
+    return f"leobench-{hashlib.sha1(path.encode()).hexdigest()[:16]}"
 
 
 def container_running(name):

@@ -262,22 +262,36 @@ def _base_model(name):
 def substitute_models(usage, agent, model):
     """Models other than the requested Claude `model` that did agent work in the cell, from its
     usage block. A pinned snapshot (claude-haiku-4-5-20251001) must match exactly; an undated
-    id matches any of its snapshots. Claude Code's own small Haiku calls (titles, summaries)
-    are not agent work, unless the requested model did no work at all. Empty for other agents,
-    for a model alias, and when usage could not be read."""
-    if agent != "claude" or not (model or "").startswith("claude-"):
+    id matches any of its snapshots; an alias (opus, sonnet[1m]) matches any model of its
+    family. Claude Code's own small Haiku calls (titles, summaries) are not agent work, unless
+    Haiku was requested or the requested model did no work at all. A Claude cell with no model
+    usage at all cannot show which model worked, so it reports NO_USAGE. Empty for other
+    agents and for an alias LeoBench does not know."""
+    if agent != "claude" or not model:
         return []
     plain = re.sub(r"\[[^\]]*\]$", "", model)
-    pinned = re.search(r"-\d{8}$", plain)
+    if plain.startswith("claude-"):
+        pinned = re.search(r"-\d{8}$", plain)
 
-    def norm(m):
-        return re.sub(r"\[[^\]]*\]$", "", m) if pinned else _base_model(m)
-
+        def same(m):
+            m = re.sub(r"\[[^\]]*\]$", "", m)
+            return m == plain if pinned else _base_model(m) == _base_model(plain)
+    elif plain.lower() in CLAUDE_ALIASES:
+        def same(m):
+            return f"-{plain.lower()}-" in f"{m.lower()}-"
+    else:
+        return []
     used = [m for m, v in ((usage or {}).get("models") or {}).items() if (v or {}).get("messages")]
-    others = sorted(m for m in used if norm(m) != norm(model))
-    if len(others) == len(used):          # the requested model never ran
-        return others
-    return [m for m in others if "haiku" not in m]
+    if not used:
+        return [NO_USAGE]
+    others = sorted(m for m in used if not same(m))
+    if len(others) == len(used) or "haiku" in plain.lower():
+        return others                     # the requested model never ran, or Haiku was asked
+    return [m for m in others if "haiku" not in m.lower()]
+
+
+CLAUDE_ALIASES = ("opus", "sonnet", "haiku", "fable", "mythos")
+NO_USAGE = "(no model usage recorded)"
 
 
 # --- reading recorded cells back --------------------------------------------------------

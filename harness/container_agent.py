@@ -131,6 +131,15 @@ def ase_container_name(state):
     return "ase-" + run_cell.container_name(state).removeprefix("leobench-")
 
 
+def _closed_web(disallowed, plug):
+    """The cell's disallowed tools, with WebFetch and WebSearch always among them unless a
+    plug-in arm (which keeps the open network) runs it: a custom list must not reopen the web."""
+    out = list(disallowed or [])
+    if not plug:
+        out += [t for t in ("WebFetch", "WebSearch") if t not in out]
+    return out
+
+
 def claude_argv(model, prompt, *, allowed_tools, disallowed_tools=ASE_CLAUDE_DISALLOWED,
                 permission_mode=ASE_CLAUDE_PERMISSION_MODE, system_prompt=None,
                 setting_sources=(), effort=None, plugin_dir=None):
@@ -406,7 +415,8 @@ def run(work, state, agent, model, arm, prompt, *, effort=None,
             allowed.append(ASE_CLAUDE_GIT)
         allowed += [t for t in spec.allowed_tools if t not in allowed]
         policy = {"allowed_tools": allowed,
-                  "disallowed_tools": list(p.get("disallowed_tools", ASE_CLAUDE_DISALLOWED)),
+                  "disallowed_tools": _closed_web(p.get("disallowed_tools", ASE_CLAUDE_DISALLOWED),
+                                                  plug),
                   "permission_mode": p.get("permission_mode") or ASE_CLAUDE_PERMISSION_MODE,
                   "system_prompt": p.get("system_prompt"),
                   "setting_sources": (list(p["setting_sources"]) if p.get("setting_sources")

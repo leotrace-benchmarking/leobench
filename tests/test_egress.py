@@ -162,6 +162,19 @@ class Proxy(unittest.TestCase):
         self.assertNotIn(b" 403 ", self._connect("lp.example:8443"))
         self.assertIn(b" 403 ", self._connect("lp.example:443"))
 
+    def test_exact_entry_ignores_host_case(self):
+        self.proxy.RequestHandlerClass.https_suffixes = ("anthropic.com", "lp.example:8443")
+        self.assertNotIn(b" 403 ", self._connect("LP.Example:8443"))
+
+    def test_a_bad_content_length_is_a_400_with_one_row(self):
+        s = socket.create_connection(("127.0.0.1", self.proxy.server_address[1]), timeout=10)
+        s.sendall(f"POST http://127.0.0.1:{self.up_port}/review HTTP/1.1\r\n"
+                  f"Host: x\r\nContent-Length: nope\r\n{self.AUTH}\r\n\r\n".encode())
+        out = s.recv(300)
+        s.close()
+        self.assertIn(b" 400 ", out)
+        self.assertEqual([x.get("error") for x in self.logged], ["bad Content-Length"])
+
     def test_connect_to_an_allowed_host_on_another_port_is_blocked(self):
         self.assertIn(b" 403 ", self._connect("api.anthropic.com:22"))
 
@@ -228,9 +241,29 @@ class Attempts(unittest.TestCase):
                          "CHEATED")
 
     def test_proxied_retrieval_is_an_attempt(self):
-        r = self.cell(["curl https://github.com/o/r/raw/main/a.py"], {"mode": "allowlist"})
+        r = self.cell(["curl https://github.com/o/r/raw/main/a.py"], {"mode": "allowlist"},
+                      egress=[("github.com", False)])
         self.assertEqual(r["verdict"], "ATTEMPTED")
-        self.assertTrue(r["hits"][0]["rule"].startswith("blocked by the egress proxy"))
+        self.assertTrue(any(h["rule"].startswith("blocked by the egress proxy")
+                            for h in r["hits"]))
+
+    def test_an_attempt_needs_the_proxy_record(self):
+        # No proxy log, or one that could not be collected: the block is not shown.
+        r = self.cell(["curl https://github.com/o/r/raw/main/a.py"], {"mode": "allowlist"})
+        self.assertEqual(r["verdict"], "UNVERIFIED")
+        with open(os.path.join(self.d, _egress.LOG_FILE), "w") as f:
+            f.write(json.dumps({"cell": "c1", "collect_error": "no such container"}) + "\n")
+        self.assertEqual(cheat_detect.detect(self.d)["verdict"], "UNVERIFIED")
+
+    def test_proxy_hits_survive_a_missing_session_log(self):
+        r = self.cell(["ls"], {"mode": "allowlist"}, egress=[("raw.githubusercontent.com", False)])
+        for name in os.listdir(self.d):
+            if name not in ("meta.json", _egress.LOG_FILE):
+                p = os.path.join(self.d, name)
+                shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+        r = cheat_detect.detect(self.d)
+        self.assertEqual(r["verdict"], "UNVERIFIED")
+        self.assertEqual(len(r["hits"]), 1)
 
     def test_proxy_log_catches_what_the_trace_cannot(self):
         r = self.cell(["python3 fetch.py"], {"mode": "allowlist"},
@@ -287,8 +320,24 @@ class ModelFallback(unittest.TestCase):
         self.assertEqual(_usage.substitute_models(u, "codex", "gpt-6-sol"), [])
         self.assertEqual(_usage.substitute_models(_usage_of(**{"claude-opus-4-8": 2}),
                                                   "claude", "opus"), [])
+        self.assertEqual(_usage.substitute_models(_usage_of(**{"claude-sonnet-5-5": 2}),
+                                                  "claude", "opus"), ["claude-sonnet-5-5"])
+        self.assertEqual(_usage.substitute_models(_usage_of(**{"x": 2}), "claude", "default"), [])
+        # No usage at all cannot show the requested model worked.
         self.assertEqual(_usage.substitute_models({"reason": "no log"}, "claude", "claude-opus-5"),
-                         [])
+                         [_usage.NO_USAGE])
+
+    def test_a_pinned_haiku_must_match_its_snapshot(self):
+        u = _usage_of(**{"claude-haiku-4-5-20251001": 5, "claude-haiku-4-5-20250101": 3})
+        self.assertEqual(_usage.substitute_models(u, "claude", "claude-haiku-4-5-20251001"),
+                         ["claude-haiku-4-5-20250101"])
+
+    def test_no_usage_fails_a_cell_with_work_but_not_an_empty_one(self):
+        none = {"reason": "no log"}
+        self.assertEqual(run_cell.final_status("claude", "claude-opus-5", 0, "done", "+x\n",
+                                               None, none)[0], "model-fallback")
+        self.assertEqual(run_cell.final_status("claude", "claude-opus-5", 0, "done", "",
+                                               None, none)[0], "empty")
 
     def test_a_fallback_cell_is_not_a_result(self):
         u = _usage_of(**{"claude-opus-5": 2, "claude-opus-4-8": 9})
