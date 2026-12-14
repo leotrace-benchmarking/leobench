@@ -79,6 +79,10 @@ on the day you run it, not the exact build behind a published result.
 `--auth` selects the route and **defaults to `subscription`**: the agent uses
 `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) and its tokens are not billed per token.
 `--auth api-key` opts in to per-token billing with `ANTHROPIC_API_KEY`.
+For a container LeoPrevent arm, Claude can also use this explicit API-key route. The default
+subscription route still removes billed keys from the agent container, even when the shared
+LeoPrevent server env file contains one. The API-key route forwards only the selected Claude
+key. Codex's LeoPrevent container arm remains subscription-only.
 
 **Neither route falls back to the other.** A missing credential stops the benchmark-run before
 any cell-run is dispatched, because asking for one route and silently getting the other runs

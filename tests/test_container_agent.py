@@ -281,6 +281,19 @@ class RunFakeDocker(unittest.TestCase):
         for secret in (TOKEN, API_KEY, OPENAI_KEY):
             self.assertNotIn(secret, on_disk)
 
+    def test_leoprevent_claude_explicit_api_key(self):
+        res, cmd, env, _staged, _src = self.lp(auth="api-key", events=self.REVIEWED)
+        joined = " ".join(cmd)
+        self.assertIn("ANTHROPIC_API_KEY", cmd)
+        self.assertEqual(env["ANTHROPIC_API_KEY"], API_KEY)
+        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", cmd)
+        self.assertNotIn("OPENAI_API_KEY", env)
+        self.assertNotIn("OPENAI_API_KEY", cmd)
+        self.assertNotIn(API_KEY, joined)
+        with open(os.path.join(self.state, "container_agent.json")) as f:
+            self.assertNotIn(API_KEY, f.read())
+        self.assertTrue(res["leoprevent_review"]["valid"])
+
     def test_leoprevent_codex_marketplace(self):
         res, cmd, env, staged, _src = self.lp(agent="codex", events=self.REVIEWED)
         joined = " ".join(cmd)
@@ -318,11 +331,16 @@ class RunFakeDocker(unittest.TestCase):
         base = {"LEOPREVENT_PLUGIN_DIR": src}
         for extra, kw in (({"LEOPREVENT_SERVER_URL": "http://127.0.0.1:8787"}, {}),
                           ({"LEOPREVENT_TIER": "local"}, {}),
-                          ({}, {"auth": "api-key"}),
                           ({"LEOPREVENT_PLUGIN_DIR": os.path.join(self.tmp, "other")}, {})):
             with self.subTest(extra=extra, kw=kw), self.assertRaises(ca.ContainerAgentError):
                 self.go(arm="leoprevent", leoprevent_plugin=staged, extra_env={**base, **extra},
                         **kw)
+        with self.assertRaises(ca.ContainerAgentError):  # Codex's billed route is not enabled here
+            self.go(agent="codex", arm="leoprevent", leoprevent_plugin=staged,
+                    extra_env=base, auth="api-key")
+        with self.assertRaises(ca.ContainerAgentError):  # explicit API route has no key
+            self.go(arm="leoprevent", leoprevent_plugin=staged,
+                    extra_env=base, auth="api-key")
         with self.assertRaises(ca.ContainerAgentError):        # not staged
             self.go(arm="leoprevent", leoprevent_plugin=src, extra_env=base)
         with self.assertRaises(ca.ContainerAgentError):        # staged for another arch

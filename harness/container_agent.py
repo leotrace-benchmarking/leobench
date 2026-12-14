@@ -50,9 +50,11 @@ What differs from a synthetic cell, and why:
                tier. The client log lands in the cycle's state dir (`_leoprevent/client.log`,
                not the batch dir the repo sits in) and is classified into leoprevent_review.json
                (run_cell.classify_review): a cycle the plugin never reviewed is not valid. Agent
-               auth is the subscription only, and ANTHROPIC_API_KEY / OPENAI_API_KEY are removed
-               from the docker client's environment: the env file this arm shares with the
-               LeoPrevent server holds the server's API key.
+               auth defaults to the subscription. Claude can explicitly choose --auth api-key
+               for a billed run; that route forwards only ANTHROPIC_API_KEY to the agent. Other
+               billed keys are removed from the docker client's environment. A subscription
+               run removes all billed keys, including one in the env file shared with the
+               LeoPrevent server.
 
 Usage (the fork's container runtime calls `run`; run25_gen.sh calls `stage-leoprevent` once
 per run):
@@ -63,8 +65,8 @@ per run):
       [--claude-system-prompt-file f] [--claude-allowed-tools Read,Write,Edit,Grep,...] ...
   container_agent.py stage-leoprevent <LEOPREVENT_PLUGIN_DIR> <run output dir>
 
-Secrets: CLAUDE_CODE_OAUTH_TOKEN comes from the environment or --env-file,
-cross into the container by name only (`-e NAME`), and are never on an argv, in a log or in a
+Secrets: the selected agent credential comes from the environment or --env-file,
+crosses into the container by name only (`-e NAME`), and is never on an argv, in a log or in a
 result. The result JSON holds no env values.
 """
 import argparse
@@ -420,11 +422,13 @@ def _run(work, state, agent, model, arm, prompt, *, effort=None,
     image = image or run_cell.agent_image(agent)
     lp_source = None
     if arm == "leoprevent":
-        required_auth = "vertex" if agent == "gemini" else "subscription"
-        if auth != required_auth:
-            # A LeoPrevent cell uses the agent's approved route. The server env file
-            # must never be used as an API-key fallback for the coding agent.
-            raise ContainerAgentError(f"arm=leoprevent with {agent} needs --auth {required_auth}")
+        allowed_auth = ("vertex",) if agent == "gemini" else (
+            ("subscription", "api-key") if agent == "claude" else ("subscription",))
+        if auth not in allowed_auth:
+            # A LeoPrevent cell uses only the explicitly selected agent route. The server env
+            # file must never become an implicit API-key fallback for the coding agent.
+            raise ContainerAgentError(f"arm=leoprevent with {agent} needs --auth "
+                                      f"{' or '.join(allowed_auth)}")
         lp_source = check_staged_plugin(leoprevent_plugin, platform,
                                         os.environ.get("LEOPREVENT_PLUGIN_DIR"))
         leoprevent_plugin = os.path.abspath(leoprevent_plugin)
@@ -455,7 +459,8 @@ def _run(work, state, agent, model, arm, prompt, *, effort=None,
         raise ContainerAgentError(str(e.code)) from None
     if arm == "leoprevent":
         for k in _BILLED_KEYS:
-            env.pop(k, None)
+            if k not in cred["env_names"]:
+                env.pop(k, None)
         leoprevent_server_env(env, env_file)
 
     if arm == "commit-control" and not project_repo:
