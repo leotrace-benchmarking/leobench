@@ -112,6 +112,13 @@ $L/scripts/report_ase_html.py --output-dir $O --dataset $L/cohorts/inscope25_v2.
   --context $L/cohorts/inscope25_context.json --cycles 3 --output report.html
 ```
 
+A plug-in agent can use the container batches as `<agent>:raw:<batch>` and
+`<agent>:leoprevent:<batch>`, with `LEOBENCH_PLUGINS`, `LEOBENCH_MODEL`, and `AUTH` set to its
+registered route. For LEO-1292, North Mini Code in OpenCode uses `AUTH=vertex-north` and the
+`north-opencode` agent plug-in. The LeoPrevent container runner checks that a plug-in auth route
+belongs to that agent before the cell starts. The private A.S.E fork supplies the matching agent
+adapter; this public harness does not carry the model endpoint or credentials.
+
 `scripts/claude_windows.sh` runs the generation across subscription quota windows, and
 `scripts/compare_runs.py` compares two runs on the same instances. The report takes each cell's
 review evidence (did LeoPrevent raise anything, which rules, how many review calls) from that

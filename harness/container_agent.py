@@ -422,8 +422,12 @@ def _run(work, state, agent, model, arm, prompt, *, effort=None,
     image = image or run_cell.agent_image(agent)
     lp_source = None
     if arm == "leoprevent":
-        allowed_auth = ("vertex",) if agent == "gemini" else (
-            ("subscription", "api-key") if agent == "claude" else ("subscription",))
+        if agent in _agents.AGENTS:
+            allowed_auth = ("vertex",) if agent == "gemini" else (
+                ("subscription", "api-key") if agent == "claude" else ("subscription",))
+        else:
+            allowed_auth = tuple(name for name, route in _plugins.auths().items()
+                                 if agent in route.agents)
         if auth not in allowed_auth:
             # A LeoPrevent cell uses only the explicitly selected agent route. The server env
             # file must never become an implicit API-key fallback for the coding agent.

@@ -306,7 +306,9 @@ lp_snapshot() {
 NEEDS_LP_PLUGIN=
 for b in $BATCHES; do case "$b" in gemini_*|gemini:*) ;; *_lp_sealed*|*:leoprevent|*:leoprevent:*) NEEDS_LP_PLUGIN=1 ;; esac; done
 if [ -n "$NEEDS_LP_PLUGIN" ]; then
-  [ "$AUTH" = subscription ] || { echo "lp_sealed batches run on AUTH=subscription only (the env file holds the server's API key)" >&2; exit 2; }
+  case "$AUTH" in subscription|vertex-north) ;; *)
+    echo "lp_sealed batches need AUTH=subscription or vertex-north (North OpenCode)" >&2; exit 2 ;;
+  esac
   lp_snapshot
 fi
 
