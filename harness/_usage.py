@@ -98,11 +98,16 @@ def _lines(path):
         return []
 
 
+def _claude_logs(cell_dir):
+    """The cell's Claude session logs: the main conversation's and every subagent's."""
+    return sorted(glob.glob(os.path.join(cell_dir, "_claude", "projects", "**", "*.jsonl"),
+                            recursive=True))
+
+
 def claude_calls(cell_dir):
     """(log files, [(model, tokens)]) from a cell's Claude session logs, one entry per message
     id. Unparseable lines (a log torn by a kill) are skipped, not fatal."""
-    logs = sorted(glob.glob(os.path.join(cell_dir, "_claude", "projects", "**", "*.jsonl"),
-                            recursive=True))
+    logs = _claude_logs(cell_dir)
     seen, calls = set(), []
     for path in logs:
         for line in _lines(path):
@@ -135,13 +140,11 @@ def claude_work_models(cell_dir):
     worked: a log that cannot be read, a line that does not parse, a message with no role, an
     assistant message with no model, an assistant or user record with no message or with a
     role that contradicts its type, or one message id logged with two models."""
-    logs = sorted(glob.glob(os.path.join(cell_dir, "_claude", "projects", "**", "*.jsonl"),
-                            recursive=True))
     model_of, out = {}, {}
 
     def torn():
         out[TORN_LOG] = out.get(TORN_LOG, 0) + 1
-    for path in logs:
+    for path in _claude_logs(cell_dir):
         try:
             with open(path, encoding="utf-8") as f:
                 lines = f.readlines()
@@ -187,6 +190,34 @@ def claude_work_models(cell_dir):
                 model_of[mid] = model
             out[model] = out.get(model, 0) + 1
     return out
+
+
+def claude_safety_stops(cell_dir):
+    """How many of the cell's Claude replies a safety classifier stopped, the main conversation's
+    and every subagent's.
+
+    Only the session log shows them: `claude -p` prints its last message alone, so a stop the
+    agent carried on after leaves no trace in conversation.txt. The log has the stopped reply
+    itself (`stop_reason` "refusal") only when part of it had arrived. What Claude Code put after
+    it names that reply in `refusedMessageId` (seen in 2.1.301 and 2.1.322), so a stop is counted
+    once, by the reply's id. Only a stop it answered by switching model can be missed; that is off
+    in every cell, and a cell where it still happened is "model-fallback"."""
+    stopped = set()
+    for path in _claude_logs(cell_dir):
+        for line in _lines(path):
+            if "refus" not in line:
+                continue
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            # The conversation's own entries only, as in claude_work_models.
+            if not isinstance(e, dict) or e.get("type") not in (None, "assistant", "user"):
+                continue
+            msg = e.get("message") if isinstance(e.get("message"), dict) else {}
+            if e.get("refusedMessageId") or msg.get("stop_reason") == "refusal":
+                stopped.add(e.get("refusedMessageId") or msg.get("id") or line)
+    return len(stopped)
 
 
 def codex_calls(cell_dir, model):
@@ -308,6 +339,7 @@ def cell_usage(cell_dir, agent, model=None):
     usage = summarise(calls, source, len(logs))
     if agent == "claude":
         usage["work_models"] = claude_work_models(cell_dir)
+        usage["safety_stops"] = claude_safety_stops(cell_dir)
     return usage
 
 

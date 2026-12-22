@@ -142,16 +142,17 @@ class RunFakeDocker(unittest.TestCase):
     def fake_run(self, cmd, *a, **kw):
         if isinstance(cmd, list) and cmd and cmd[0] == "docker":
             self.calls.append((list(cmd), dict(kw.get("env") or {})))
+            rc = 0
             if cmd[:2] == ["docker", "run"] and "--name" in cmd \
                     and not _side_container(cmd[cmd.index("--name") + 1]):
                 fake_agent_traces(cmd, "m")
                 if getattr(self, "docker_hook", None):
-                    self.docker_hook(cmd)
+                    rc = self.docker_hook(cmd) or 0         # the agent's exit code
             # `docker inspect -f ...` / `docker network inspect -f ...` (the egress proxy's
             # checks): answer "true", a running proxy on an internal network.
             text = "true" if "inspect" in cmd and "-f" in cmd else ""
             out = text if kw.get("text") else text.encode()
-            return subprocess.CompletedProcess(cmd, 0, out, out)
+            return subprocess.CompletedProcess(cmd, rc, out, out)
         return _real_run(cmd, *a, **kw)
 
     def go(self, agent="claude", arm="raw", extra_env=None, docker_hook=None, **kw):
@@ -208,6 +209,38 @@ class RunFakeDocker(unittest.TestCase):
         with open(os.path.join(self.state, "container_agent.json")) as f:
             on_disk = f.read()
         self.assertNotIn(TOKEN, on_disk)
+
+    def stopped(self, rc, mode="a"):
+        """An agent with a reply a safety classifier stopped in its session log, after its other
+        messages (mode "a") or as its first reply (mode "w"), that exits `rc`."""
+        def agent(cmd):
+            home = next(x for x in cmd if x.endswith(":/home/cell/.claude")).rsplit(":", 1)[0]
+            with open(os.path.join(home, "projects", "p", "s.jsonl"), mode) as f:
+                f.write(json.dumps({"type": "assistant", "refusedMessageId": "m2", "message": {
+                    "role": "assistant", "id": "x", "model": "<synthetic>",
+                    "stop_reason": "refusal"}}) + "\n")
+            return rc
+        return agent
+
+    def test_a_cell_that_ends_on_a_safety_stop_is_refused(self):
+        # LEO-1231: only the session log says so; the exit code alone reads as a crash.
+        for mode in ("a", "w"):
+            with self.subTest(mode=mode):
+                self.calls = []
+                res, *_ = self.go(docker_hook=self.stopped(1, mode))
+                self.assertEqual((res["status"], res["returncode"], res["usage"]["safety_stops"]),
+                                 ("refused", 1, 1))
+
+    def test_a_cell_that_carried_on_after_a_safety_stop_counts_and_says_so(self):
+        # LEO-1231: Claude Code's retry on the same model stays on, as customers get it.
+        def agent(cmd):
+            with open(os.path.join(self.work, "a.py"), "w") as f:
+                f.write("def f():\n    return 1\n")
+            return self.stopped(0)(cmd)
+        res, cmd, _env = self.go(docker_hook=agent)
+        self.assertEqual((res["status"], res["substitute_models"], res["usage"]["safety_stops"]),
+                         ("ok", [], 1))
+        self.assertNotIn("CLAUDE_CODE_DISABLE_REFUSAL_RETRY", " ".join(cmd))
 
     def test_commit_control_gets_git_and_origin(self):
         res, cmd, _env = self.go(arm="commit-control")

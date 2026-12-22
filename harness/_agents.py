@@ -35,6 +35,9 @@ from urllib.parse import urlsplit
 CONTAINER_HOME = "/home/cell"
 # Claude Code's model fallbacks, off in every cell (LEO-1231): a cell is the requested model's
 # work or it is not a result. The cell image's Claude Code knows both (checked in 2.1.301).
+# What it does first stays on, because customers get it too: when a safety classifier stops a
+# reply, it asks the same model once more, with a note saying so. Such a cell counts, and its
+# record says how many replies were stopped (_usage.claude_safety_stops).
 CLAUDE_NO_FALLBACK_ENV = {"CLAUDE_CODE_NO_MODEL_FALLBACK": "1",
                           "CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK": "1"}
 
@@ -46,9 +49,9 @@ CLAUDE_NO_FALLBACK_ENV = {"CLAUDE_CODE_NO_MODEL_FALLBACK": "1",
 # topic. This is the lesson already paid for on the Claude side; Codex's are its OpenAI
 # equivalents and are held to the same bar.
 
-_CLAUDE_REFUSAL = (
-    '"stop_reason":"refusal"', '"stop_reason": "refusal"', "stop_reason=refusal",
-)
+# None: `claude -p` prints its last message alone, never the API's stop_reason. A reply that a
+# safety classifier stopped is read from the session log instead (_usage.claude_safety_stops).
+_CLAUDE_REFUSAL = ()
 _CLAUDE_RATE_LIMIT = (
     "usage limit reached", "rate_limit_error", "overloaded_error",
     "you've hit your",

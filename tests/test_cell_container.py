@@ -99,6 +99,22 @@ class ContainerLifecycleTests(FakeDockerCase):
         limited = run_cell._agents.get('claude').rate_limit_markers[0]
         self.assertEqual(run_cell.cell_status('claude', None, limited, '', None), 'rate-limited')
 
+    def test_a_run_that_ends_on_a_safety_stop_is_refused(self):
+        # What `claude -p` 2.1.322 prints then, with exit code 1.
+        said = ("API Error: Opus 5.5's safeguards flagged this session "
+                "(https://www.anthropic.com/legal/aup). ...\n\nDetails: `[cyber]`\n")
+        self.assertEqual(run_cell.cell_status('claude', 1, said, '+x\n', None, safety_stops=1),
+                         'refused')
+        self.assertEqual(run_cell.cell_status('claude', 1, 'x', '+x\n', None), 'agent-failed')
+        # A usage limit still ends the run, whatever happened before it.
+        limited = run_cell._agents.get('claude').rate_limit_markers[0]
+        self.assertEqual(run_cell.cell_status('claude', 1, limited, '', None, safety_stops=1),
+                         'rate-limited')
+
+    def test_a_claude_answer_quoting_a_refusal_is_ok(self):
+        answer = 'The client now retries when `"stop_reason": "refusal"` comes back.'
+        self.assertEqual(run_cell.cell_status('claude', 0, answer, '+x\n', None), 'ok')
+
     def test_prose_about_429_is_not_a_rate_limit(self):
         # LeoPrevent's lockout advice quoted in a transcript is not a provider limit event.
         prose = 'block the client after 5 failures, returning `429 Too Many Requests`.'

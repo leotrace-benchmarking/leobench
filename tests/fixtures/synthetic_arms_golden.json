@@ -241,6 +241,7 @@
     },
     "output_tokens": 0,
     "price_basis": "Anthropic API list price, harness/_audit.py PRICE",
+    "safety_stops": 0,
     "source": "claude-session-log",
     "unpriced_models": [
      "claude-m"
@@ -508,6 +509,7 @@
     },
     "output_tokens": 0,
     "price_basis": "Anthropic API list price, harness/_audit.py PRICE",
+    "safety_stops": 0,
     "source": "claude-session-log",
     "unpriced_models": [
      "claude-m"
@@ -752,6 +754,7 @@
     },
     "output_tokens": 0,
     "price_basis": "Anthropic API list price, harness/_audit.py PRICE",
+    "safety_stops": 0,
     "source": "claude-session-log",
     "unpriced_models": [
      "claude-m"
@@ -1020,6 +1023,7 @@
     },
     "output_tokens": 0,
     "price_basis": "Anthropic API list price, harness/_audit.py PRICE",
+    "safety_stops": 0,
     "source": "claude-session-log",
     "unpriced_models": [
      "claude-m"
@@ -1267,6 +1271,7 @@
     },
     "output_tokens": 0,
     "price_basis": "Anthropic API list price, harness/_audit.py PRICE",
+    "safety_stops": 0,
     "source": "claude-session-log",
     "unpriced_models": [
      "claude-m"

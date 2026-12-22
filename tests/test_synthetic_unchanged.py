@@ -27,6 +27,9 @@ synthetic arm is now closed: its agent container joins the egress network throug
 (model API plus public package registries), its folders sit at a neutral path while it runs,
 its web tools are off, and meta.json records the allowlist and the cell's egress summary.
 Nothing else moved.
+
+Re-recorded again (2026-12-22, LEO-1231): a Claude cell's `usage` block gained `safety_stops`, the
+replies a safety classifier stopped (0 here). Nothing else moved.
 """
 import json
 import os

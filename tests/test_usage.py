@@ -104,6 +104,64 @@ class ClaudeLogs(unittest.TestCase):
         self.assertIsNotNone(u["models"]["claude-opus-5-5"]["cost_usd_list"])
 
 
+def stopped_reply(mid, model="claude-opus-5-5"):
+    """A reply a safety classifier stopped after part of it had arrived."""
+    return json.dumps({"type": "assistant", "message": {
+        "id": mid, "role": "assistant", "model": model, "stop_reason": "refusal",
+        "content": [{"type": "text", "text": "Next I will"}], "usage": {"output_tokens": 5}}})
+
+
+def retry_note(mid):
+    """What Claude Code tells the model before it asks again (2.1.322)."""
+    return json.dumps({"type": "user", "isMeta": True, "refusedMessageId": mid, "message": {
+        "role": "user", "content": "Your response above was stopped by a safety classifier ..."}})
+
+
+def stop_error(mid):
+    """The error a turn ends on when Claude Code does not ask again (2.1.322)."""
+    return json.dumps({"type": "assistant", "isApiErrorMessage": True, "refusedMessageId": mid,
+                       "message": {"id": "local-" + mid, "role": "assistant",
+                                   "model": "<synthetic>", "stop_reason": "refusal",
+                                   "content": [{"type": "text", "text": "API Error: ..."}],
+                                   "usage": {"output_tokens": 0}}})
+
+
+class SafetyStops(unittest.TestCase):
+    """LEO-1231: a reply a safety classifier stopped shows in the session log only."""
+
+    def stops(self, main, sub=()):
+        with tempfile.TemporaryDirectory() as d:
+            proj = os.path.join(d, "_claude", "projects", "-work")
+            write(os.path.join(proj, "s.jsonl"), main)
+            if sub:
+                write(os.path.join(proj, "s", "subagents", "agent-1.jsonl"), sub)
+            return _usage.cell_usage(d, "claude")["safety_stops"]
+
+    def test_a_stop_counts_once_however_it_is_logged(self):
+        ok = claude_line("m1", "claude-opus-5-5", out=10)
+        for name, after in (("asked again", retry_note), ("ended on it", stop_error)):
+            with self.subTest(name):
+                self.assertEqual(self.stops([ok, after("m2")]), 1)      # nothing had arrived
+                self.assertEqual(self.stops([ok, stopped_reply("m2"), after("m2")]), 1)
+        self.assertEqual(self.stops([ok, stopped_reply("m2")]), 1)
+        # Asked again and stopped again: two replies.
+        self.assertEqual(self.stops([ok, retry_note("m2"), stop_error("m3")]), 2)
+
+    def test_a_subagents_stop_counts(self):
+        ok = claude_line("m1", "claude-opus-5-5", out=10)
+        self.assertEqual(self.stops([ok], sub=[stop_error("m2")]), 1)
+
+    def test_only_a_stopped_reply_counts(self):
+        # Code and prose about refusals, a torn line, and Claude Code's own request copies.
+        about = json.dumps({"type": "assistant", "message": {
+            "id": "m1", "role": "assistant", "model": "claude-opus-5-5", "stop_reason": "end_turn",
+            "content": [{"type": "text", "text": 'I handle "stop_reason": "refusal" now, and '
+                         '"refusedMessageId" too.'}], "usage": {"output_tokens": 5}}})
+        copy = json.dumps({"type": "api-request-blob", "message": {
+            "role": "assistant", "stop_reason": "refusal", "content": []}})
+        self.assertEqual(self.stops([about, copy, stopped_reply("m2")[:-9]]), 0)
+
+
 class CodexLogs(unittest.TestCase):
     def test_last_cumulative_total_with_cache_moved_out(self):
         def tc(inp, cached, out):

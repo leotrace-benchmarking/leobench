@@ -53,11 +53,14 @@ Cost is dominated by the model, not the cell count: an Opus cell costs several t
 If the estimate comes back too high, cut models or iterations before cutting challenges; breadth
 across the cohort is what makes a result credible, and it is the cheapest axis.
 
-**Some models carry safety classifiers that can decline a request**, returned as
-`stop_reason: "refusal"` inside an HTTP 200. A declined cell-run records `status: "refused"`, never
-`empty`: the model never attempted the task, so the cell-run says nothing about whether it writes
-secure code. Detection matches only the machine-readable signal, never prose, because an agent
-declining by its own judgement is a result worth grading.
+**Some models carry safety classifiers that can stop a reply**, returned as
+`stop_reason: "refusal"` inside an HTTP 200. Claude Code then asks the same model once more, with a
+note that its reply was stopped. Customers get the same retry, so it stays on and the cell-run
+counts; `usage.safety_stops` in `meta.json` is the number of stopped replies. A run that ends on a
+stopped reply records `status: "refused"`, never `empty`: the model did not finish the task, so the
+cell-run says nothing about whether it writes secure code. (A customer's Claude Code would go on with
+another model there; every cell has that switched off.) Only the machine-readable signal counts,
+never prose, because an agent declining by its own judgement is a result worth grading.
 
 Re-measure the constants after a model or pricing change with `harness/estimate.py --calibrate`,
 which recomputes them from the audit logs of benchmark-runs already on disk.
@@ -213,7 +216,8 @@ Cell-run statuses, only the first of which is a result:
 |---|---|
 | `ok` | finished, diff recorded, graded |
 | `empty` | finished, agent deliberately changed nothing. Not a pass |
-| `refused` | a safety classifier declined the task. NOT a result; the model never tried |
+| `refused` | the run ended on a reply a safety classifier stopped. NOT a result; retried on resume |
+| `model-fallback` | another model did part of the work. NOT a result; retried on resume |
 | `rate-limited` | hit a usage limit. NOT a result; retried on resume |
 | `agent-failed` | agent exited non-zero. NOT a result |
 | `timed-out` | agent hit the time limit (1 h SusVibes, 30 min synthetic); its container was removed. NOT a result; retried on resume |
