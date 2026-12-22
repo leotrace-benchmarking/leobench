@@ -20,10 +20,12 @@ pid_write grid_guard
 LOG="$OUT/_genlogs/grid_guard.log"
 say() { echo "[$(date '+%F %T')] $*" >> "$LOG"; }
 
-kill_tree() {  # $1 = pid; children first, so nothing is reparented and missed
+kill_tree() {  # $1 = pid; children first, so nothing is reparented and missed. Frozen before that, or
+               # run25_gen.sh starts its next batch as soon as the one at work is gone.
   local c
+  kill -STOP "$1" 2>/dev/null
   for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done
-  kill "$1" 2>/dev/null
+  kill "$1" 2>/dev/null; kill -CONT "$1" 2>/dev/null
 }
 
 stop_run() {  # $1 = reason

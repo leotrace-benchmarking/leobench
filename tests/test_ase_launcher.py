@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import select
 import shutil
 import signal
 import subprocess
@@ -28,9 +29,10 @@ import report_ase  # noqa: E402
 HOST = ('claude_raw', 'claude_lp', 'claude_sg', 'codex_raw', 'codex_lp')
 SEALED = ['claude_raw_sealed', 'claude_lp_sealed', 'codex_raw_sealed', 'codex_lp_sealed']
 # A.S.E's python. invoke.py: note the call, then do what the next entry of `outcomes` says: "ok" (also
-# when the file is used up) finishes the one task, a list is what it logs before it ends the run early.
+# when the file is used up) finishes the one task, "at work" does that after a minute, and a list is what
+# it logs before it ends the run early.
 ASE_PYTHON = '''
-import json, os, sys
+import json, os, sys, time
 args, tmp = sys.argv[1:], os.environ["STUB_DIR"]
 if args[:1] != ["invoke.py"]:
     sys.exit(0)
@@ -40,7 +42,9 @@ path = os.path.join(tmp, "outcomes")
 outcomes = json.load(open(path)) if os.path.exists(path) else []
 outcome = outcomes.pop(0) if outcomes else "ok"
 json.dump(outcomes, open(path, "w"))
-if outcome != "ok":
+if outcome == "at work":
+    time.sleep(60)
+elif outcome != "ok":
     print(*outcome, "LEOBENCH STOP: the run ended early", sep="\\n")
     sys.exit(75)
 get = lambda name: args[args.index(name) + 1]
@@ -101,7 +105,7 @@ class Scripts(unittest.TestCase):
         path.write_text('#!/bin/sh\n' + body)
         path.chmod(0o755)
 
-    def run_script(self, name, *args, cwd=None, **env):
+    def env(self, **env):
         base = {k: v for k, v in os.environ.items()
                 if not k.startswith(('LEOPREVENT_', 'LEOBENCH_', 'WINDOW_STOP_AT', 'CLAUDE_', 'CODEX_'))
                 and k not in ('BATCHES', 'DS', 'CTX', 'OUT', 'CYCLES', 'AUTH')}
@@ -109,7 +113,10 @@ class Scripts(unittest.TestCase):
                     ASE_HOME=str(self.ase), DS=str(self.tmp / 'ds.json'), OUT=str(self.out),
                     LEOPREVENT_HOME=str(self.tmp / 'lp'), LEOPREVENT_SKIP_SERVER_CHECK='1',
                     LEOPREVENT_PLUGIN_STAGED=str(self.tmp), CODEX_MODEL='gpt-x', CLAUDE_CODE_OAUTH_TOKEN='x')
-        return subprocess.run(['bash', str(SCRIPTS / name), *args], env={**base, **env}, timeout=60, cwd=cwd,
+        return {**base, **env}
+
+    def run_script(self, name, *args, cwd=None, **env):
+        return subprocess.run(['bash', str(SCRIPTS / name), *args], env=self.env(**env), timeout=60, cwd=cwd,
                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
 
     def active(self, script):
@@ -316,6 +323,33 @@ class ClaudeWindowsTests(Scripts):
         pid.unlink()
         r = self.run_script('claude_windows.sh', AUTH='api-key', BATCHES='claude_raw_sealed')
         self.assertEqual((r.returncode, self.calls()), (0, [self.PAIR[0]]), r.stdout + r.stderr)
+
+
+class GridGuardTests(Scripts):
+    @unittest.skipUnless(shutil.which('ps') and shutil.which('pgrep'), 'it finds what to stop with ps and pgrep')
+    def test_at_a_floor_it_stops_the_whole_run_and_no_later_batch_starts(self):
+        spent = {'type': 'rate_limit_event', 'rate_limit_info': {'unifiedWindows': {'seven_day': {'utilization': 0.96}}}}
+        self.stub('bin/claude', f"echo '{json.dumps(spent)}'\n")
+        (self.tmp / 'login').write_text('CLAUDE_CODE_OAUTH_TOKEN=x\n')
+        (self.tmp / 'outcomes').write_text('["at work", "at work"]')
+        batch = self.out / 'generated_code' / 'claude_code__claude_raw_sealed'
+        batch.mkdir(parents=True)                             # with a finished cell: the launcher goes on after it
+        (batch / 'processed_instances.json').write_text('{"t": {"success": true}}')
+        left, held = os.pipe()                                # every process of the run holds one end
+        self.addCleanup(os.close, left)
+        run = subprocess.Popen(['bash', str(SCRIPTS / 'claude_windows.sh')], env=self.env(), start_new_session=True,
+                               pass_fds=[held], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        os.close(held)
+        self.addCleanup(run.wait)
+        self.addCleanup(lambda: select.select([left], [], [], 0)[0] or os.killpg(run.pid, signal.SIGKILL))
+        while not self.calls():
+            self.assertIsNone(run.poll())
+            time.sleep(0.05)
+        r = self.run_script('grid_guard.sh', AGENT='claude', ENV_FILE=str(self.tmp / 'login'))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('claude quota at floor', (self.out / '_genlogs' / 'STOPPED_BY_GUARD').read_text())
+        self.assertTrue(select.select([left], [], [], 10)[0], 'a part of the run goes on')
+        self.assertEqual(self.calls(), [('claude_raw_sealed', 'container')])
 
 
 @unittest.skipUnless(shutil.which('rsync'), 'verify_host.sh needs rsync')
