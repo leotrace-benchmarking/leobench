@@ -7,8 +7,7 @@
 #
 # TWO HARD CONSTRAINTS:
 #  1. Batches must never run concurrently. They share per-instance repo clones and race on
-#     os.makedirs(raw_repo_dir) in invoke.py. So run25_gen.sh waits for a run that is already active
-#     in this output directory.
+#     os.makedirs(raw_repo_dir) in invoke.py. So wait for any running orchestrator to exit first.
 #  2. run25_gen.sh's zero-success guard exits 1 when a batch records no successes. During a spent
 #     window that is EXPECTED, not fatal -- so a non-zero exit here means "wait", and only a
 #     genuine auth failure is treated as fatal.
@@ -22,7 +21,7 @@ DS=${DS:-data/inscope_v2.json}
 CTX=${CTX:-data/inscope_context.json}
 OUT=${OUT:-outputs/inscope}
 LOG="$OUT/_genlogs/claude_windows.log"
-ATTEMPT="$OUT/_genlogs/claude_windows.attempt"  # touched when an attempt starts
+ATTEMPT="$OUT/_genlogs/claude_windows.attempt"  # run25_gen.sh writes it when it is ready to start cells
 # A.S.E records one entry per instance PER CYCLE, so the completion target scales with
 # CYCLES. Without this the scheduler declares victory at 67 of 201 and stops early.
 CYCLES=${CYCLES:-1}
@@ -55,13 +54,6 @@ import json
 try: d=json.load(open('$f'))
 except Exception: print(0); raise SystemExit
 print(sum(1 for v in d.values() if v.get('success')))" 2>/dev/null || echo 0
-}
-
-window_wait() {  # seconds until the spent window resets; 0 when none is spent, or unknown
-  [ "$AUTH" = subscription ] || { echo 0; return; }
-  # The cells' account, from the env file that run25_gen.sh gives them (none on a raw run without one).
-  LEOPREVENT_ENV_FILE="${LEOPREVENT_ENV_FILE:-${LEOPREVENT_HOME:+$LEOPREVENT_HOME/server/.env}}" \
-    python3 "$HERE"/_window_wait.py 2>/dev/null || echo 0
 }
 
 auth_broken() {  # this attempt ended on a refused login, as distinct from a spent quota
@@ -100,22 +92,21 @@ while :; do
     exit 0
   fi
 
-  # Don't burn a pass through the cohort against a window we already know is spent.
-  w=$(window_wait)
-  if [ "${w:-0}" -gt 0 ]; then
-    say "current window still spent; sleeping $((w/60)) min (until $(date -r $(( $(date +%s) + w )) '+%F %T'))"
-    sleep "$w"
-    continue
+  # Constraint 1: never overlap with another orchestrator.
+  if pid_alive run25_gen run25_gen.sh; then
+    say "another batch run is active; waiting for it to finish before touching Claude"
+    sleep 120
+    continue                                # it may be finishing these very batches
   fi
 
   attempt=$((attempt+1))
   # A log of its own for every attempt: an earlier scheduler may have left some.
   while [ -e "$OUT/_genlogs/gen_claude_w${attempt}.log" ]; do attempt=$((attempt+1)); done
   say "--- window attempt $attempt: running $BATCHES ---"
-  touch "$ATTEMPT"
   genlog="$OUT/_genlogs/gen_claude_w${attempt}.log"
+  rm -f "$ATTEMPT"
   BATCHES="$BATCHES" DS="$DS" CTX="$CTX" OUT="$OUT" \
-    AUTH="$AUTH" CLAUDE_MODEL="$CLAUDE_MODEL" \
+    AUTH="$AUTH" CLAUDE_MODEL="$CLAUDE_MODEL" ATTEMPT_FILE="$ATTEMPT" \
     "$HERE"/run25_gen.sh >> "$genlog" 2>&1
   rc=$?
   why=$(grep -a 'LEOBENCH STOP: ' "$genlog" | tail -1)          # why A.S.E ended a batch early, or
@@ -130,11 +121,10 @@ while :; do
 
   if all_done; then continue; fi
 
-  wait_s=$(window_wait)
-  if [ "${wait_s:-0}" -le 0 ]; then
-    wait_s=1800                             # not a spent window, or an unknown one: re-check in 30 min
-    say "no spent window to wait for; backing off ${wait_s}s"
-  fi
+  # A window at its floor started nothing: wait for its reset. Whatever else ended the attempt (a limit
+  # reached on the way, Docker down): look again in 30 min.
+  wait_s=$(cat "$ATTEMPT" 2>/dev/null)
+  [ "${wait_s:-0}" -gt 0 ] || wait_s=1800
   say "sleeping $((wait_s/60)) min until $(date -r $(( $(date +%s) + wait_s )) '+%F %T')"
   sleep "$wait_s"
 done

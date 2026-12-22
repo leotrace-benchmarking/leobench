@@ -21,14 +21,37 @@ ASE=${ASE_HOME:?set ASE_HOME to the AICGSecEval checkout}
 # a result once the agent had edited the target file (LEO-1374). Their stored results can still be
 # verified and reported.
 BATCHES=${BATCHES:-"claude_raw_sealed claude_lp_sealed codex_raw_sealed codex_lp_sealed"}
+# The whole list is read here, before anything starts; what runs below is RUNS and nothing else.
+# Besides the named batches, one can be written <agent>:<arm>[:<batch id>]: that agent (an A.S.E
+# --agent_name, or any agent LeoBench runs, a plug-in agent included) under that arm (a LeoBench
+# built-in or a plug-in arm, $LEOBENCH_PLUGINS). The batch id defaults to <agent>_<arm>_sealed. An
+# agent without its own model variable below takes its model from LEOBENCH_MODEL.
+RUNS=()   # "<agent> <arm> <batch id>" each
+refuse() { echo "REFUSING batch '$1': $2" >&2; exit 2; }
 for b in $BATCHES; do
   case "$b" in
-    claude_raw_sealed|claude_lp_sealed|claude_commitctl|codex_raw_sealed|codex_lp_sealed|codex_commitctl) ;;
-    cursor_raw_sealed|cursor_lp_sealed|gemini_raw_sealed|gemini_lp_sealed|*:*) ;;
-    *) echo "REFUSING batch '$b': it is not one that runs in the cell container. Want <agent>:<arm>[:<batch id>], or:" \
-            "claude_raw_sealed claude_lp_sealed claude_commitctl codex_raw_sealed codex_lp_sealed codex_commitctl" \
-            "cursor_raw_sealed cursor_lp_sealed gemini_raw_sealed gemini_lp_sealed" >&2
-       exit 2 ;;
+    claude_raw_sealed) RUNS+=("claude_code raw claude_raw_sealed") ;;
+    codex_raw_sealed)  RUNS+=("codex raw codex_raw_sealed") ;;
+    claude_lp_sealed)  RUNS+=("claude_code leoprevent claude_lp_sealed") ;;
+    codex_lp_sealed)   RUNS+=("codex leoprevent codex_lp_sealed") ;;
+    claude_commitctl)  RUNS+=("claude_code commit-control claude_commitctl") ;;
+    codex_commitctl)   RUNS+=("codex commit-control codex_commitctl") ;;
+    cursor_raw_sealed) RUNS+=("cursor raw cursor_raw_sealed") ;;
+    cursor_lp_sealed)  RUNS+=("cursor leoprevent cursor_lp_sealed") ;;
+    gemini_raw_sealed) RUNS+=("gemini raw gemini_raw_sealed") ;;
+    gemini_lp_sealed)  RUNS+=("gemini leoprevent gemini_lp_sealed") ;;
+    *:*)
+      IFS=: read -r g_agent g_arm g_id <<<"$b"
+      g_id=${g_id:-${g_agent}_${g_arm//-/_}_sealed}
+      for v in "$g_agent" "$g_arm" "$g_id"; do
+        [[ "$v" =~ ^[a-z0-9][a-z0-9_.-]{0,63}$ ]] || refuse "$b" "'$v' is not a name"
+      done
+      [ "$g_arm" != security-guidance ] || refuse "$b" "security-guidance does not run in the cell container"
+      [[ ! "$g_id" =~ ^(claude_(raw|lp|sg)|codex_(raw|lp))$ ]] || refuse "$b" "'$g_id' is kept for the results stored under it"
+      RUNS+=("$g_agent $g_arm $g_id") ;;
+    *) refuse "$b" "it is not one that runs in the cell container. Want <agent>:<arm>[:<batch id>], or: \
+claude_raw_sealed claude_lp_sealed claude_commitctl codex_raw_sealed codex_lp_sealed codex_commitctl \
+cursor_raw_sealed cursor_lp_sealed gemini_raw_sealed gemini_lp_sealed" ;;
   esac
 done
 # Where the leoprevent arm's server is. LeoTrace's hosted service (LEOPREVENT_SERVER_URL=
@@ -85,12 +108,13 @@ CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-5}
 echo "### cohort: $DS ($(python3 -c "import json;print(len(json.load(open('$DS'))))") instances) -> $OUT ###"
 PY=.venv/bin/python
 LOGDIR="$OUT/_genlogs"; mkdir -p "$LOGDIR"
-
-# Besides the named batches below, a batch can be written <agent>:<arm>[:<batch id>]: that agent
-# (an A.S.E --agent_name, or any agent LeoBench runs, a plug-in agent included) under that arm
-# (a LeoBench built-in or a plug-in arm, $LEOBENCH_PLUGINS). The batch id defaults to
-# <agent>_<arm>_sealed. An agent without its own model variable below takes its model from
-# LEOBENCH_MODEL.
+# One run at a time per output directory: its batches share the repo clones, and what is recorded
+# there (the versions below) is about one run.
+PIDDIR="$LOGDIR"; . "$HERE"/_procs.sh
+if pid_alive run25_gen run25_gen.sh; then
+  echo "REFUSING: another run is active in $OUT (pid $(pid_of run25_gen)); start this one when it is done" >&2; exit 2
+fi
+pid_write run25_gen
 
 # Container runtime (harness/container_agent.py). Every arm runs its agent step inside the
 # LeoBench cell container (the image the synthetic harness uses), never on this host. The fork
@@ -178,13 +202,6 @@ else
   { echo "# first launch $(date '+%F %T')"; echo "$NOW_VERS"; } > "$VERS"
 fi
 echo "### agent versions (recorded in $VERS):"; echo "$NOW_VERS" | sed 's/^/###   /'
-PIDDIR="$LOGDIR"; . "$HERE"/_procs.sh
-# One run at a time per output directory: its batches share the repo clones.
-while pid_alive run25_gen run25_gen.sh; do
-  echo "another run is active in $OUT; waiting for it to finish"
-  sleep 120
-done
-pid_write run25_gen
 
 # A batch that produced ZERO successful generations is never a normal outcome -- it means
 # something systemic (expired token, org policy change, exhausted subscription quota, dead
@@ -338,28 +355,18 @@ case " $BATCHES " in *_lp*|*:leoprevent*)
       --backend "$LEOPREVENT_EXPECT_BACKEND" ${LEOPREVENT_EXPECT_CORPUS:+--corpus "$LEOPREVENT_EXPECT_CORPUS"} || exit 4
   fi ;;
 esac
+# claude_windows.sh sets ATTEMPT_FILE. For it, a Claude account at its quota floor starts nothing: the
+# file gets how many seconds that lasts (0: go), and its time says when this run's cells started. The
+# account is asked only here, where a cell is the next thing it would pay for.
+if [ -n "${ATTEMPT_FILE:-}" ]; then
+  wait_s=0
+  if [ "$AUTH" = subscription ]; then
+    wait_s=$(python3 "$HERE"/_window_wait.py) || { echo "nothing started: the Claude account cannot be asked for its usage (why is above)" >&2; exit 2; }
+  fi
+  echo "$wait_s" > "$ATTEMPT_FILE"
+  [ "$wait_s" -eq 0 ] || { echo "LEOBENCH STOP: the Claude account is at a quota floor; nothing started"; exit 75; }
+fi
 echo "### RUN25 GEN START @ $(date '+%F %T'): batches: $BATCHES ###"
-for b in $BATCHES; do
-  case "$b" in
-    claude_raw_sealed) run claude_code raw claude_raw_sealed ;;
-    codex_raw_sealed)  run codex       raw codex_raw_sealed ;;
-    claude_lp_sealed)  run claude_code leoprevent claude_lp_sealed ;;
-    codex_lp_sealed)   run codex       leoprevent codex_lp_sealed ;;
-    claude_commitctl) run claude_code commit-control claude_commitctl ;;
-    codex_commitctl)  run codex       commit-control codex_commitctl ;;
-    cursor_raw_sealed) run cursor      raw cursor_raw_sealed ;;
-    cursor_lp_sealed)  run cursor      leoprevent cursor_lp_sealed ;;
-    gemini_raw_sealed) run gemini      raw gemini_raw_sealed ;;
-    gemini_lp_sealed)  run gemini      leoprevent gemini_lp_sealed ;;
-    *:*)
-      IFS=: read -r g_agent g_arm g_id <<<"$b"
-      g_id=${g_id:-${g_agent}_${g_arm//-/_}_sealed}
-      for v in "$g_agent" "$g_arm" "$g_id"; do
-        [[ "$v" =~ ^[a-z0-9][a-z0-9_.-]{0,63}$ ]] || { echo "invalid batch '$b': '$v' is not a name" >&2; exit 2; }
-      done
-      run "$g_agent" "$g_arm" "$g_id" ;;
-    *) echo "batch '$b' has no run line here" >&2; exit 2 ;;
-  esac
-done
+for r in "${RUNS[@]}"; do run $r; done   # three names each, checked above
 echo "### RUN25 GEN DONE @ $(date '+%F %T') ###"
 echo "generated_code dirs:"; ls -d "$OUT"/generated_code/*/ 2>/dev/null

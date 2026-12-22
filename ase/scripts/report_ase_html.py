@@ -524,9 +524,8 @@ def arm_text(arm: str) -> dict:
 AGENT_NAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 # The raw batch and its leoprevent counterpart, host (claude_raw/claude_lp) or sealed.
 _RAW_BATCH = re.compile(r"^(?P<stem>[a-z0-9][a-z0-9_.-]*?)_raw(?P<sealed>_sealed)?$")
-# The older batches that ran the agent on the host (claude_raw/claude_lp, codex_raw/codex_lp): nothing
-# checked how a Claude run ended there (LEO-1374), so they are reported only when --spec names them.
-_HOST_RAW = ("claude_raw", "codex_raw")
+# What run25_gen.sh called its batches when the agent still ran on the host.
+_HOST_BATCHES = ("claude_raw", "claude_lp", "codex_raw", "codex_lp")
 
 
 def cell_model(output_dir: str, agent: str, batch: str, instance: str, cycle: int) -> str | None:
@@ -567,6 +566,17 @@ def check_same_model(output_dir: str, agent: str, batches, instances, cycles,
     return next(iter(every))
 
 
+def ran_on_host(batch_dir: str) -> bool:
+    """Whether a batch ran its agent on the host: by its batch.json, or by its name when it is from
+    before that file. Nothing checked there how a Claude run ended (LEO-1374), so such a batch is
+    reported only when --spec names it."""
+    try:
+        with open(os.path.join(batch_dir, "batch.json"), encoding="utf-8") as fh:
+            return json.load(fh)["agent_runtime"] == "host"
+    except (OSError, ValueError, KeyError, TypeError):
+        return os.path.basename(batch_dir).partition("__")[2] in _HOST_BATCHES
+
+
 def default_specs(output_dir: str) -> list[tuple]:
     """Every raw/leoprevent pair of batch dirs under output_dir but the host ones, as --spec tuples."""
     root = os.path.join(output_dir, "generated_code")
@@ -575,10 +585,12 @@ def default_specs(output_dir: str) -> list[tuple]:
     for d in sorted(dirs):
         agent, _, batch = d.partition("__")
         m = _RAW_BATCH.match(batch)
-        if not (m and AGENT_NAME.match(agent)) or batch in _HOST_RAW:
+        if not (m and AGENT_NAME.match(agent)):
             continue
         lp = f"{m['stem']}_lp{m['sealed'] or ''}"
         if f"{agent}__{lp}" not in dirs:
+            continue
+        if any(ran_on_host(os.path.join(root, f"{agent}__{b}")) for b in (batch, lp)):
             continue
         label = agent  # the model replaces it once the compared cells are known
         specs.append((agent, label, batch, lp, output_dir, None, []))

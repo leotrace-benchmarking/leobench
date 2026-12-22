@@ -97,16 +97,13 @@ def probe_prompt(sender):
     return f"{label} quota check from {sender}, reply ok"
 
 
-def claude_limit_events(token=None):
-    """The rate_limit_info of each rate_limit_event of one trivial `claude -p` ([]: it gave none),
-    for this process's Claude credential, or for `token` (an OAuth token) when given."""
-    env, isolate = None, []
+def claude_reading(token=None):
+    """{'5h': (used%, reset_epoch), 'week': (used%, reset_epoch)} or None, for this process's
+    Claude credential, or for `token` (an OAuth token) when given."""
+    env = None
     if token:
-        # Nothing on this machine may name another credential or provider than this token: not its
-        # environment, and not its Claude settings.
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC_", "CLAUDE_CODE_USE_"))}
+        env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
         env["CLAUDE_CODE_OAUTH_TOKEN"] = token
-        isolate = ["--setting-sources", ""]
     try:
         out = subprocess.run(
             # --no-session-persistence: a probe must leave no Claude Code session on disk. The
@@ -114,25 +111,18 @@ def claude_limit_events(token=None):
             # /tmp were turning up as chats in the operator's ChatGPT workspace (2026-10-23).
             ["claude", "-p", probe_prompt("harness/_limits.py claude_reading"),
              "--no-session-persistence", "--model", "claude-haiku-4-5-20251001",
-             "--output-format", "stream-json", "--verbose", *isolate],
+             "--output-format", "stream-json", "--verbose"],
             capture_output=True, text=True, timeout=120, cwd="/tmp", env=env).stdout
     except (OSError, subprocess.TimeoutExpired):
-        return []
-    events = []
+        return None
     for line in out.splitlines():
         try:
             ev = json.loads(line)
         except ValueError:
             continue
-        if ev.get("type") == "rate_limit_event":
-            events.append(ev.get("rate_limit_info") or {})
-    return events
-
-
-def claude_reading(token=None):
-    """{'5h': (used%, reset_epoch), 'week': (used%, reset_epoch)} or None, from claude_limit_events."""
-    for info in claude_limit_events(token):
-        w = info.get("unifiedWindows") or {}
+        if ev.get("type") != "rate_limit_event":
+            continue
+        w = (ev.get("rate_limit_info") or {}).get("unifiedWindows") or {}
         # The weekly window is always there. The 5-hour one is not: a verified Ultra account
         # has none (seen 2026-11-11), and requiring it left the reading None, which
         # holds every cell forever. A missing 5-hour window is a plan property, not a failure.

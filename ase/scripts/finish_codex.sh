@@ -29,6 +29,11 @@ for pass in 1 2 3; do
   gaps=0
   for b in codex_raw_sealed codex_lp_sealed; do m=$(missing "$b"); gaps=$((gaps+m)); done
   if [ "$gaps" -eq 0 ]; then say "no gaps remain - done"; exit 0; fi
+  # Not for a claude_windows.sh that sleeps between its attempts: it holds nothing, maybe for days.
+  while pid_alive run25_gen run25_gen.sh; do
+    say "another run holds the repo clones; waiting"
+    sleep 300
+  done
   say "--- pass $pass: $gaps cell(s) missing, re-running codex batches ---"
   # AUTH is how Claude's cells log in. One left over from a Claude run would only refuse the leoprevent batch.
   AUTH=subscription \

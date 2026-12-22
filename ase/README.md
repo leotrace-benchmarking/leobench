@@ -89,7 +89,7 @@ left out are different in kind and should not be conflated:
 Every batch runs its agent in the cell container: `<agent>_raw_sealed`, `<agent>_lp_sealed`,
 `<agent>_commitctl`, or `<agent>:<arm>[:<batch id>]` for any other agent or arm. Without `BATCHES`,
 `run25_gen.sh` runs both arms of Claude and Codex. An output directory takes one run at a time: a
-second one waits for the first to finish.
+second one is refused.
 
 The older batches that ran the agent on this machine (`claude_raw`, `claude_lp`, `claude_sg`,
 `codex_raw`, `codex_lp`) are refused, because a Claude run that failed there could be filed as a
@@ -126,8 +126,10 @@ $L/scripts/report_ase_html.py --output-dir $O --dataset $L/cohorts/inscope25_v2.
   --context $L/cohorts/inscope25_context.json --cycles 3 --output report.html
 ```
 
-For results stored under the older names, name the batches. With `D` the dataset of that run and `C`
-its context:
+`report_ase_html.py` finds every pair with such names by itself, `report_ase.py` those of Claude
+and Codex. Other pairs have to be named: the older batches, and one started as
+`<agent>:leoprevent`, which is stored as `<agent>_leoprevent_sealed`. With `D` the dataset of the
+run and `C` its context:
 
 ```bash
 DS=$D OUT=$O CYCLES=3 $L/scripts/verify_local.sh claude_raw claude_lp
@@ -136,8 +138,15 @@ $L/scripts/report_ase_html.py --output-dir $O --dataset $D --context $C --cycles
   --spec "claude_code:<label>:claude_raw:claude_lp" --output report.html
 ```
 
-`scripts/verify_host.sh`, which verifies on another machine, takes them too (`--batch claude_raw`; its
-header has the usage).
+`scripts/verify_host.sh` verifies one batch on another machine, an older one too. Run it from the
+A.S.E checkout, with the dataset in there: it goes to the same place in the checkout on the other
+machine.
+
+```bash
+cd $ASE_HOME && cp $D data/run.json
+$L/scripts/verify_host.sh --host user@1.2.3.4 --agent claude_code --batch claude_raw \
+  --dataset data/run.json --output-dir $O --num-cycles 3
+```
 
 `scripts/claude_windows.sh` runs the generation across subscription quota windows, and
 `scripts/compare_runs.py` compares two runs on the same instances. The report takes each cell's
@@ -148,15 +157,19 @@ cells all record their model.
 
 ## Quota floors
 
-Before and after each attempt, `claude_windows.sh` asks the Claude account the cells run on for its
-live usage. At 5% of the five-hour window or 25% of the weekly window remaining it waits for that
-window to reset (`WINDOW_STOP_AT_5H` / `WINDOW_STOP_AT_7D`, or `WINDOW_STOP_AT` for both, e.g. 0.98 to
-use more of them). When the account refuses requests or serves them as paid overage, it waits for the
-reset that comes with that answer.
+`claude_windows.sh` starts no attempt while the Claude account is near its plan limits. When
+everything else is ready and the first cell would be next, it asks the account for its live usage.
+At 5% of the five-hour window or 25% of the weekly window remaining it waits for that window to reset
+(`WINDOW_STOP_AT_5H` / `WINDOW_STOP_AT_7D`, or `WINDOW_STOP_AT` for both, e.g. 0.98 to use more of
+them). When the account refuses requests or serves them as paid overage, it waits for the reset that
+comes with that answer.
 
-Asking takes one short request to Claude Haiku on that account, so an account with overage switched
-on pays for it once a window is spent. It needs the `claude` command on this machine; without it, an
-attempt runs until the limit stops it and is retried every 30 minutes.
+Asking takes one short request to Claude Haiku, in the cell image and on the cells' login. On an
+account with overage switched on, that request is paid once a window is spent, instead of the cells.
+
+An attempt that has started is not held to these floors. It runs until the account refuses, and the
+next attempt comes 30 minutes later. With overage switched on the account does not refuse, and the
+cells go on as paid usage: `grid_guard.sh` beside it stops a run at a floor.
 
 A 3-cycle Claude-only run on the 25-task cohort costs roughly 9 points of weekly quota and about
 5.5 hours.

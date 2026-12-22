@@ -38,7 +38,7 @@ while :; do
     exit 0
   fi
   if ! pid_alive claude_windows claude_windows.sh; then
-    # Do not start while another orchestrator holds the repo clones; run25_gen.sh has the
+    # Do not start while another orchestrator holds the repo clones; claude_windows.sh has the
     # same guard, but starting it into a race and relying on its internal wait is sloppier.
     if pid_alive run25_gen run25_gen.sh; then
       say "scheduler absent but another batch run is active - holding off"

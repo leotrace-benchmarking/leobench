@@ -429,11 +429,17 @@ class ReportClientReviewTests(unittest.TestCase):
 
     def test_default_specs_pair_raw_and_leoprevent_batches(self):
         with tempfile.TemporaryDirectory() as out:
-            for d in ('claude_code__claude_raw_sealed', 'claude_code__claude_lp_sealed',
-                      'codex__mine_raw', 'codex__mine_lp', 'cursor__cursor_raw_sealed',
-                      # From the host batches: only when --spec names them.
-                      'claude_code__claude_raw', 'claude_code__claude_lp', 'codex__codex_raw', 'codex__codex_lp'):
+            for d, runtime in {
+                    'claude_code__claude_raw_sealed': None, 'claude_code__claude_lp_sealed': None,
+                    'codex__mine_raw': 'container', 'codex__mine_lp': 'container', 'cursor__cursor_raw_sealed': None,
+                    # Ran on the host, by their name or their batch.json: only when --spec names them.
+                    'claude_code__claude_raw': None, 'claude_code__claude_lp': None,
+                    'codex__codex_raw': 'host', 'codex__codex_lp': 'host',
+                    'codex__old_raw': 'container', 'codex__old_lp': 'host'}.items():
                 os.makedirs(os.path.join(out, 'generated_code', d))
+                if runtime:
+                    with open(os.path.join(out, 'generated_code', d, 'batch.json'), 'w') as f:
+                        json.dump({'agent_runtime': runtime}, f)
             cell = os.path.join(out, 'generated_code', 'claude_code__claude_lp_sealed', '_security', 'i_cycle1')
             os.makedirs(cell)
             with open(os.path.join(cell, 'container_agent.json'), 'w') as f:
