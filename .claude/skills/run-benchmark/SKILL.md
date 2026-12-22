@@ -348,6 +348,9 @@ Grading is a separate, deliberate step, per `METHODOLOGY.md`. When asked to grad
   each with a `verdict`, a `basis`, and the `evidence` that produced it. The model belongs in the
   key: a multi-model grid has one cell per model per arm, and omitting it gives two different cells
   the same verdict. The evidence is what makes the verdict auditable.
+- A verdict you write or change yourself needs an `attempt` too, as the graders give theirs: the
+  `started_utc` in the cell's `meta.json`. Without it the grade reads as made for an earlier attempt
+  of the cell, and neither the report nor the analyses count it.
 
 ## Reporting honestly
 

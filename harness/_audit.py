@@ -167,6 +167,17 @@ def grade_key(meta):
     return f"{meta['challenge']}|{meta['iteration']}|{meta['model']}|{meta['arm']}"
 
 
+def analysis_grade(meta, grades):
+    """grade_for this cell-run, out of a run's grades.json. A grade that does not count is named on
+    stderr: a report lists such cells on its page, an analysis would only show a smaller n."""
+    key = grade_key(meta)
+    grade = grades.get(key)
+    counted = grade_for(meta, grade)
+    if grade and counted is not grade:
+        print(f"not counted: {key}: {counted['evidence']}", file=sys.stderr)
+    return counted
+
+
 def load_cell_runs(outdirs, models=None, challenges=None):
     """Every cell-run in these benchmark-run directories, joined to its audit events.
     With models, only cell-runs of those models (e.g. to leave out an abandoned agent).
