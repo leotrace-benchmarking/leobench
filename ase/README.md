@@ -92,8 +92,13 @@ Every batch runs its agent in the cell container: `<agent>_raw_sealed`, `<agent>
 
 The older batches that ran the agent on this machine (`claude_raw`, `claude_lp`, `claude_sg`,
 `codex_raw`, `codex_lp`) are refused, because a Claude run that failed there could be filed as a
-finished one. Results already stored under those names can still be verified (name them to
-`verify_local.sh`) and reported.
+finished one. Results already stored under those names can still be verified and reported. Name them:
+`verify_local.sh claude_raw claude_lp`, `verify_host.sh --batch claude_raw`,
+`report_ase.py --agent claude_code:claude_raw:claude_lp`; `report_ase_html.py` finds them itself.
+
+What only those older batches could do is not available now: AWS Bedrock (`AUTH=bedrock`), the
+security-guidance arm, and Claude's leoprevent arm on an API key (`claude_lp_sealed` needs
+`AUTH=subscription`; `claude_raw_sealed` also takes `AUTH=api-key`).
 
 Codex batches need `CODEX_MODEL` (e.g. `gpt-6-astra`); effort is the model's own default unless
 `CODEX_EFFORT` is set. Codex runs with LeoBench's own minimal config and web search off; the
@@ -133,8 +138,9 @@ cells all record their model.
 Before each attempt, `claude_windows.sh` asks the Claude account the cells run on for its live usage.
 At 5% of the five-hour window or 25% of the weekly window remaining it waits for that window to
 reset (`WINDOW_STOP_AT_5H` / `WINDOW_STOP_AT_7D`, or `WINDOW_STOP_AT` for both, e.g. 0.98 to use
-more of them). This needs the `claude` command on this machine; without it, an attempt runs until
-the limit stops it and is retried every 30 minutes.
+more of them), as it does for a window that already refuses requests or bills them as overage. This
+needs the `claude` command on this machine; without it, an attempt runs until the limit stops it and
+is retried every 30 minutes.
 
 A 3-cycle Claude-only run on the 25-task cohort costs roughly 9 points of weekly quota and about
 5.5 hours.

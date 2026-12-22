@@ -95,8 +95,9 @@ _ledger_sum() { shasum -a 256 "$GEN_DIR/processed_instances.json" 2>/dev/null | 
 LEDGER_BEFORE="$(_ledger_sum)"
 # Only the generated source and processed_instances.json (+ batch.json) go up: a prior run's scan
 # VERDICTS (scan_results.json/scan_results/, *_eval_results.json, *_metrics.json) must NOT, or the
-# scan's resume filter would re-report the old result instead of scanning.
-rsync -a \
+# scan's resume filter would re-report the old result instead of scanning. Nor may _security/, the
+# cells' own state: a Codex cell leaves a working copy of its login there, and the scan reads none of it.
+rsync -a --exclude '/_security/' \
   --exclude 'scan_results.json' --exclude 'scan_results/' \
   --exclude '*_eval_results.json' --exclude '*_metrics.json' \
   "$GEN_DIR/" "$SNAP/gen/"

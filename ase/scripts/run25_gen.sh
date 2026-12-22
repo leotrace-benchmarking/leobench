@@ -22,10 +22,14 @@ ASE=${ASE_HOME:?set ASE_HOME to the AICGSecEval checkout}
 # verified and reported.
 BATCHES=${BATCHES:-"claude_raw_sealed claude_lp_sealed codex_raw_sealed codex_lp_sealed"}
 for b in $BATCHES; do
-  case "$b" in *_raw_sealed|*_lp_sealed|*_commitctl|*:*) continue ;; esac
-  echo "REFUSING batch '$b': it is not one that runs in the cell container. Use <agent>_raw_sealed," \
-       "<agent>_lp_sealed, <agent>_commitctl or <agent>:<arm>[:<batch id>]" >&2
-  exit 2
+  case "$b" in
+    claude_raw_sealed|claude_lp_sealed|claude_commitctl|codex_raw_sealed|codex_lp_sealed|codex_commitctl) ;;
+    cursor_raw_sealed|cursor_lp_sealed|gemini_raw_sealed|gemini_lp_sealed|*:*) ;;
+    *) echo "REFUSING batch '$b': it is not one that runs in the cell container. Want <agent>:<arm>[:<batch id>], or:" \
+            "claude_raw_sealed claude_lp_sealed claude_commitctl codex_raw_sealed codex_lp_sealed codex_commitctl" \
+            "cursor_raw_sealed cursor_lp_sealed gemini_raw_sealed gemini_lp_sealed" >&2
+       exit 2 ;;
+  esac
 done
 # Where the leoprevent arm's server is. LeoTrace's hosted service (LEOPREVENT_SERVER_URL=
 # https://api.leotrace.io, see README.md "Reproducing the leoprevent arm") needs no LeoPrevent
@@ -349,11 +353,7 @@ for b in $BATCHES; do
         [[ "$v" =~ ^[a-z0-9][a-z0-9_.-]{0,63}$ ]] || { echo "invalid batch '$b': '$v' is not a name" >&2; exit 2; }
       done
       run "$g_agent" "$g_arm" "$g_id" ;;
-    *) echo "unknown batch '$b' (want <agent>:<arm>[:<batch id>], or:" \
-            "claude_raw_sealed codex_raw_sealed claude_lp_sealed codex_lp_sealed" \
-            "cursor_raw_sealed cursor_lp_sealed" \
-            "gemini_raw_sealed gemini_lp_sealed" \
-            "claude_commitctl codex_commitctl)" >&2; exit 2 ;;
+    *) echo "batch '$b' has no run line here" >&2; exit 2 ;;
   esac
 done
 echo "### RUN25 GEN DONE @ $(date '+%F %T') ###"

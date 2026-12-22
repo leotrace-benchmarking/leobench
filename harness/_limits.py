@@ -102,7 +102,8 @@ def claude_reading(token=None):
     Claude credential, or for `token` (an OAuth token) when given."""
     env = None
     if token:
-        env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+        # Without what would point `claude` at another credential or provider than this token.
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC_", "CLAUDE_CODE_USE_"))}
         env["CLAUDE_CODE_OAUTH_TOKEN"] = token
     try:
         out = subprocess.run(
@@ -122,7 +123,8 @@ def claude_reading(token=None):
             continue
         if ev.get("type") != "rate_limit_event":
             continue
-        w = (ev.get("rate_limit_info") or {}).get("unifiedWindows") or {}
+        info = ev.get("rate_limit_info") or {}
+        w = info.get("unifiedWindows") or {}
         # The weekly window is always there. The 5-hour one is not: a verified Ultra account
         # has none (seen 2026-11-11), and requiring it left the reading None, which
         # holds every cell forever. A missing 5-hour window is a plan property, not a failure.
@@ -134,6 +136,11 @@ def claude_reading(token=None):
                 win = w.get(name)
                 util = win.get("utilization") if isinstance(win, dict) else None
                 used = 100 * util if isinstance(util, (int, float)) and not isinstance(util, bool) else None
+                # Spent, whatever its percentage says: a window that refuses requests, or serves
+                # them as paid overage (above 100).
+                if used is not None and (used > 100 or (
+                        info.get("status") == "rejected" and info.get("rateLimitType") == name)):
+                    used = 100.0
                 out[key] = _window(used, win.get("resetsAt") if isinstance(win, dict) else None)
             return out if all(out.values()) else None
     return None

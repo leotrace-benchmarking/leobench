@@ -9,8 +9,8 @@
 #  1. Batches must never run concurrently. They share per-instance repo clones and race on
 #     os.makedirs(raw_repo_dir) in invoke.py. So wait for any running orchestrator to exit first.
 #  2. run25_gen.sh's zero-success guard exits 1 when a batch records no successes. During a spent
-#     window that is EXPECTED, not fatal -- so a non-zero exit here means "wait". Only a genuine
-#     auth failure, or run25_gen.sh refusing the very first launch, is treated as fatal.
+#     window that is EXPECTED, not fatal -- so a non-zero exit here means "wait", and only a
+#     genuine auth failure is treated as fatal.
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # The A.S.E checkout to operate on. These scripts live in leobench; the benchmark itself
@@ -32,6 +32,10 @@ CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-5}
 # Which Claude batches to finish. This used to be hardcoded to raw and lp, so a caller's BATCHES
 # was silently ignored and asking for one arm regenerated both.
 BATCHES=${BATCHES:-"claude_raw_sealed claude_lp_sealed"}
+for b in $BATCHES; do
+  case "$b" in claude_raw_sealed|claude_lp_sealed|claude_commitctl) continue ;; esac
+  echo "claude_windows.sh finishes claude_raw_sealed, claude_lp_sealed and claude_commitctl, not '$b'" >&2; exit 2
+done
 export LEOBENCH_RUN="${LEOBENCH_RUN:-$(basename "$OUT")}"  # names the run in the usage probe
 TOTAL=$(python3 -c "import json;print(len(json.load(open('$DS'))) * $CYCLES)")
 
@@ -54,12 +58,14 @@ window_wait() {  # seconds until the spent window resets; 0 when none is spent, 
     python3 "$HERE"/_window_wait.py 2>/dev/null || echo 0
 }
 
-auth_broken() {  # a genuine auth failure in this attempt, as distinct from a spent quota
-  # A cell's own output is in its conversation.txt, not in the batch log.
-  local b; for b in $BATCHES; do
-    [ -n "$(find "$OUT/generated_code/claude_code__$b/_security" -name conversation.txt \
-      -newer "$ATTEMPT" -exec grep -la 'organization has disabled' {} + 2>/dev/null)" ] && return 0
-  done; return 1
+auth_broken() {  # this attempt ended on a refused login, as distinct from a spent quota
+  # What a cell's `claude -p` printed is in its conversation.txt, not in the batch log. Only the first
+  # line counts, since an answer can quote this text, and only the last cell: a login that was refused
+  # once and then worked is no reason to stop.
+  local last
+  last=$(find "$OUT"/generated_code/claude_code__*/_security -name conversation.txt -newer "$ATTEMPT" \
+    -exec ls -t {} + 2>/dev/null | head -1)
+  [ -n "$last" ] && head -1 "$last" | grep -qaE '^(Failed to authenticate|Your organization has disabled)'
 }
 
 progress() {  # "claude_raw_sealed 3/114, claude_lp_sealed 2/114"
@@ -78,7 +84,8 @@ while pid_alive run25_gen run25_gen.sh; do
   sleep 120
 done
 
-attempt=0
+# A restarted scheduler goes on counting, so that every attempt has a log of its own.
+attempt=$(find "$OUT/_genlogs" -name 'gen_claude_w*.log' | wc -l)
 while :; do
   say "progress: $(progress)"
 
@@ -101,20 +108,14 @@ while :; do
   attempt=$((attempt+1))
   say "--- window attempt $attempt: running $BATCHES ---"
   touch "$ATTEMPT"
+  genlog="$OUT/_genlogs/gen_claude_w${attempt}.log"
   BATCHES="$BATCHES" DS="$DS" CTX="$CTX" OUT="$OUT" \
     AUTH="$AUTH" CLAUDE_MODEL="$CLAUDE_MODEL" \
-    "$HERE"/run25_gen.sh >> "$OUT/_genlogs/gen_claude_w${attempt}.log" 2>&1
+    "$HERE"/run25_gen.sh >> "$genlog" 2>&1
   rc=$?
-  say "run25_gen.sh exited $rc"
-
-  # Exit 2 to 4 is a refusal to start: a batch name, Docker, other agent versions, the LeoPrevent
-  # server. On the first launch that is how the run was set up, and a retry gets the same answer.
-  # Later on it is something that changed under a run that did start, such as Docker restarting.
-  case "$attempt:$rc" in 1:[234])
-    say "!! run25_gen.sh refused to start this run -- stopping for a human: $(tail -1 "$OUT/_genlogs/gen_claude_w${attempt}.log")"
-    osascript -e 'display notification "run25_gen.sh refused to start the run" with title "A.S.E run STOPPED" sound name "Basso"' 2>/dev/null
-    exit 1 ;;
-  esac
+  why=$(grep -a 'LEOBENCH STOP: ' "$genlog" | tail -1)          # why A.S.E ended a batch early, or
+  [ -n "$why" ] || why=$(grep -av '^#*$' "$genlog" | tail -1)   # why the launcher refused to start
+  say "run25_gen.sh exited $rc: $why"
 
   if auth_broken; then
     say "!! AUTH FAILURE (org policy / bad token), not a quota wall -- stopping for a human"
