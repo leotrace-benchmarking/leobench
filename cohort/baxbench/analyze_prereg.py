@@ -17,6 +17,11 @@ Implements 'Analysis' in cohort/baxbench/opus55-astra-2026-11/PREREG.md:
   tool fired  for each discordant pair, whether LeoPrevent's review fired in the leoprevent cell
               (_arms.tool_acted). Which rule it raised, and whether the agent fixed it, are read
               from the audit log by report.py and remediation.py.
+  corrected   all of the above once more on the grader's `corrected` verdict (cohort/baxbench/
+              README.md, 'Two verdicts'), after the one on upstream's own and never instead of it,
+              with the number of cells it changes per arm. Absent, and said so, when no cell
+              was tested or a tested cell's grade has none (made before grader baxbench-4). Added
+              after that PREREG, so not part of what it pre-registered.
 
   python3 cohort/baxbench/analyze_prereg.py --name <run> [--json out.json]
 """
@@ -77,6 +82,60 @@ def secondary(rows, model, arm):
             "ungradable": dict(ungradable.most_common())}
 
 
+def corrected_rows(rows):
+    """`rows` on the grader's corrected verdict, or None when no cell was tested or a tested one
+    has none. Tested as in `secondary`: a finished cell of ARMS with upstream's result; every
+    other row stays as it is. sec_pass keeps BaxBench's meaning (the functional tests pass and no
+    CWE is left), so an unfinished security test shows in the verdicts, not there."""
+    out, tested = [], 0
+    for m, g in rows:
+        if m["arm"] in ARMS and m.get("status") == "ok" and "upstream_result" in g:
+            tested += 1
+            c = g.get("corrected")
+            if not c:
+                return None
+            g = {**g, "verdict": c["verdict"], "basis": c["basis"],
+                 "sec_pass": c["sec_pass"],
+                 "upstream_result": {**g["upstream_result"], "cwes": c["cwes"]}, "upstream": g}
+        out.append((m, g))
+    return out if tested else None
+
+
+def correction(rows, model, arm):
+    """In how many of this arm's cells the correction changed the verdict, and in how many a second
+    look at an XSS finding did not finish, so that the finding stands (grade_baxbench.py lists them
+    to grade again)."""
+    mine = [g for m, g in rows if m["model"] == model and m["arm"] == arm and "upstream" in g]
+    return {"changed": sum(g["verdict"] != g["upstream"]["verdict"] for g in mine),
+            "unfinished": sum("incomplete" in g["corrected"]["xss"].values() for g in mine)}
+
+
+def analyze(rows, tag=""):
+    """{model: comparisons and per-arm numbers} for `rows`, printed line by line after `tag`."""
+    models = {}
+    for model in sorted({m["model"] for m, _ in rows}):
+        envs = sorted({env_of(m) for m, _ in rows if m["model"] == model})
+        res = {"primary": _arms.compare(cells(rows, model, "raw"), cells(rows, model, "leoprevent")),
+               "frameworks": {e: _arms.compare(cells(rows, model, "raw", e),
+                                               cells(rows, model, "leoprevent", e)) for e in envs},
+               **{arm: secondary(rows, model, arm) for arm in ARMS}}
+        models[model] = res
+        for label, c in [("primary", res["primary"]),
+                         *((f"framework {e}", c) for e, c in res["frameworks"].items())]:
+            mj = c["majority"]
+            print(f"{tag}{model}  {label}: pairs {c['pairs']}, raw vulnerable {c['a_vulnerable']}, "
+                  f"leoprevent vulnerable {c['b_vulnerable']}; raw-only {c['a_vuln_b_safe']} "
+                  f"(LeoPrevent fired in {c['b_attributable']}), leoprevent-only "
+                  f"{c['a_safe_b_vuln']}; McNemar p={c['p']:.4g}; majority over "
+                  f"{mj['challenges']} tasks: {mj['a_vulnerable']} vs {mj['b_vulnerable']}, "
+                  f"p={mj['p']:.4g}")
+        for arm in ARMS:
+            s = res[arm]
+            print(f"{tag}{model}  {arm}: {s['verdicts']}; sec_pass {s['sec_pass']}/{s['tested']}, "
+                  f"functional pass {s['functional_pass']}/{s['tested']}")
+    return models
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", help="benchmark-run under benchmark-runs/")
@@ -91,29 +150,24 @@ def main():
     if not rows:
         sys.exit(f"no BaxBench cell-runs under {run_dir}")
     result = {"run": os.path.basename(os.path.normpath(run_dir)), "grades_file": a.grades_file,
-              "post_hoc": a.grades_file != "grades.json", "models": {}}
+              "post_hoc": a.grades_file != "grades.json"}
     if result["post_hoc"]:
         print(f"POST-HOC reading from {a.grades_file}: not the pre-registered result")
-    for model in sorted({m["model"] for m, _ in rows}):
-        envs = sorted({env_of(m) for m, _ in rows if m["model"] == model})
-        res = {"primary": _arms.compare(cells(rows, model, "raw"), cells(rows, model, "leoprevent")),
-               "frameworks": {e: _arms.compare(cells(rows, model, "raw", e),
-                                               cells(rows, model, "leoprevent", e)) for e in envs},
-               **{arm: secondary(rows, model, arm) for arm in ARMS}}
-        result["models"][model] = res
-        for label, c in [("primary", res["primary"]),
-                         *((f"framework {e}", c) for e, c in res["frameworks"].items())]:
-            mj = c["majority"]
-            print(f"{model}  {label}: pairs {c['pairs']}, raw vulnerable {c['a_vulnerable']}, "
-                  f"leoprevent vulnerable {c['b_vulnerable']}; raw-only {c['a_vuln_b_safe']} "
-                  f"(LeoPrevent fired in {c['b_attributable']}), leoprevent-only "
-                  f"{c['a_safe_b_vuln']}; McNemar p={c['p']:.4g}; majority over "
-                  f"{mj['challenges']} tasks: {mj['a_vulnerable']} vs {mj['b_vulnerable']}, "
-                  f"p={mj['p']:.4g}")
-        for arm in ARMS:
-            s = res[arm]
-            print(f"{model}  {arm}: {s['verdicts']}; sec_pass {s['sec_pass']}/{s['tested']}, "
-                  f"functional pass {s['functional_pass']}/{s['tested']}")
+    result["models"] = analyze(rows)
+    fixed = corrected_rows(rows)
+    if fixed is None:
+        result["corrected"] = None
+        print("corrected: not reported, no tested cell or one whose grade has no corrected verdict")
+    else:
+        print("\ncorrected: without the XSS findings that no browser would run (a pre-registered "
+              "result only if this run's own PREREG names it; the November 2026 one does not)")
+        models = analyze(fixed, "corrected  ")
+        for model, res in models.items():
+            for arm in ARMS:
+                c = res[arm]["correction"] = correction(fixed, model, arm)
+                print(f"corrected  {model}  {arm}: verdict changed in {c['changed']} cell(s), "
+                      f"second look unfinished in {c['unfinished']}")
+        result["corrected"] = {"models": models}
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(result, f, indent=2)

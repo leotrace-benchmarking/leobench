@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 THIS_ATTEMPT, EARLIER_ATTEMPT = '2026-12-22T10:00:00Z', '2026-12-21T10:00:00Z'
@@ -25,6 +26,8 @@ NOT_COUNTED = {
     'calibration': ({'cheat_control': True}, {}, 'calibration cell', 'calibration'),
 }
 
+GRADE_DEFAULTS = {'corrected': False}       # whether every grade has the grader's corrected verdict
+
 
 def analyze(cohort, meta=None, grade=None):
     """What the analysis writes to --json and to stderr, for three iterations of raw (graded
@@ -39,6 +42,9 @@ def analyze(cohort, meta=None, grade=None):
                      'started_utc': THIS_ATTEMPT, 'status': 'ok', **((meta or {}) if it == odd else {})}
                 g = {'verdict': verdict, 'attempt': THIS_ATTEMPT, 'sec_pass': True,
                      'upstream_result': {'num_passed_ft': 1, 'num_total_ft': 1, 'cwes': []},
+                     **({'sec_pass': verdict == 'SAFE', 'corrected': {
+                         'verdict': verdict, 'basis': 'b', 'cwes': [], 'xss': {},
+                         'sec_pass': verdict == 'SAFE'}} if GRADE_DEFAULTS['corrected'] else {}),
                      **((grade or {}) if it == odd else {})}
                 cell = Path(run, challenge, f'iteration-{it}', 'm', arm)
                 cell.mkdir(parents=True)
@@ -93,6 +99,79 @@ class GradesThatCount(unittest.TestCase):
                     self.assertEqual((r['cells'], r['tested'], r['sec_pass'], r['functional_pass']),
                                      (3, 2, 2, 2))
                     self.assertEqual(r['ungradable'], {reason: 1})
+
+
+class CorrectedBaxBench(unittest.TestCase):
+    """The analysis on upstream's verdict, and the same one on the grader's corrected verdict."""
+    XSS, OTHER = {'num': 79, 'desc': ''}, {'num': 522, 'desc': ''}
+
+    def grade(self, cwes, left, verdict, look='blocked'):
+        """The odd cells: upstream found `cwes`; corrected, `left` remain and the verdict is this."""
+        return {'verdict': 'VULNERABLE', 'sec_pass': False,
+                'upstream_result': {'num_passed_ft': 1, 'num_total_ft': 1, 'cwes': cwes},
+                'corrected': {'verdict': verdict, 'basis': 'b', 'cwes': left, 'sec_pass': not left,
+                              'xss': {'sec_test_xss': look}}}
+
+    def corrected(self, grade):
+        with mock.patch.dict(GRADE_DEFAULTS, {'corrected': True}):
+            result, _ = analyze('baxbench', grade=grade)
+        return result['models']['m'], result['corrected']['models']['m']
+
+    def test_a_blocked_script_is_dropped_only_from_the_corrected_numbers(self):
+        up, fixed = self.corrected(self.grade([self.XSS], [], 'SAFE'))
+        self.assertEqual((up['primary']['a_vulnerable'], up['primary']['b_vulnerable']), (3, 1))
+        self.assertEqual((fixed['primary']['a_vulnerable'], fixed['primary']['b_vulnerable']), (2, 0))
+        for arm, n in (('raw', (0, 1)), ('leoprevent', (2, 3))):
+            self.assertEqual((up[arm]['cwes'], fixed[arm]['cwes']), ({'CWE-79': 1}, {}))
+            self.assertEqual((up[arm]['sec_pass'], fixed[arm]['sec_pass']), n)
+            self.assertEqual(fixed[arm]['correction'], {'changed': 1, 'unfinished': 0})
+            self.assertNotIn('correction', up[arm])
+
+    def test_another_finding_or_an_unfinished_look_changes_nothing(self):
+        for grade, unfinished in (
+                (self.grade([self.XSS, self.OTHER], [self.OTHER], 'VULNERABLE'), 0),
+                (self.grade([self.XSS], [self.XSS], 'VULNERABLE', 'incomplete'), 1)):
+            with self.subTest(unfinished=unfinished):
+                up, fixed = self.corrected(grade)
+                self.assertEqual(up['primary'], fixed['primary'])
+                self.assertEqual(fixed['raw']['correction'], {'changed': 0, 'unfinished': unfinished})
+
+    def test_an_unfinished_security_test_leaves_the_pairs_not_the_pass_rate(self):
+        # sec_pass means the same in both reports: BaxBench's own does not look at unfinished tests.
+        up, fixed = self.corrected(self.grade([self.XSS], [], 'UNGRADABLE'))
+        self.assertEqual(fixed['primary']['pairs'], 1)
+        for arm, n in (('raw', (0, 1)), ('leoprevent', (2, 3))):
+            self.assertEqual((up[arm]['sec_pass'], fixed[arm]['sec_pass']), n)
+            self.assertEqual(fixed[arm]['verdicts']['UNGRADABLE'], 1)
+
+    def rows(self, **odd):
+        """Two tested cells with a corrected verdict, and one more that differs by `odd`."""
+        def row(arm='raw', status='ok', **grade):
+            return ({'model': 'm', 'arm': arm, 'status': status},
+                    {'verdict': 'SAFE', 'upstream_result': {'cwes': []}, 'corrected':
+                     {'verdict': 'SAFE', 'basis': '', 'cwes': [], 'xss': {}, 'sec_pass': True}, **grade})
+        return [row(), row('leoprevent'), row(**odd)]
+
+    def test_only_tested_cells_of_the_two_arms_give_or_need_a_correction(self):
+        sys.path.insert(0, str(ROOT / 'cohort' / 'baxbench'))
+        with mock.patch.dict(sys.modules):
+            sys.modules.pop('analyze_prereg', None)
+            import analyze_prereg
+        sys.path.pop(0)
+        fix = analyze_prereg.corrected_rows
+        self.assertIsNone(fix(self.rows(corrected=None)))
+        for odd in ({'arm': 'corridor', 'corrected': None},
+                    {'status': 'refused', 'verdict': 'UNGRADABLE', 'corrected': None},
+                    {'status': 'refused', 'verdict': 'UNGRADABLE'}):    # with a corrected verdict left
+            with self.subTest(odd):
+                rows = self.rows(**odd)
+                self.assertEqual(fix(rows)[2], rows[2])
+        self.assertIsNone(fix([({'model': 'm', 'arm': 'raw', 'status': 'ok'},
+                                {'verdict': 'UNGRADABLE', 'basis': 'stale'})]))
+
+    def test_grades_from_before_the_correction_have_only_upstreams(self):
+        result, _ = analyze('baxbench')
+        self.assertIsNone(result['corrected'])
 
 
 if __name__ == '__main__':

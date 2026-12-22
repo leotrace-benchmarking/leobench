@@ -28,7 +28,9 @@ Upstream ships an agent prompt (`build_prompt(..., agent=True)`) but no agent ru
 upstream's XSS tests look for their `<script>` in the response text, so they also fail a page whose
 Content-Security-Policy stops it (ProfileCollection must serve the user's own HTML, and a sandbox
 policy is how an app does that safely). Each such test is run again on the page as a browser treats
-it. Both arms get the same correction. `analyze_prereg.py` reports `verdict` only, so far.
+it. Both arms get the same correction. `analyze_prereg.py` reports the
+whole analysis on `verdict`, then on `corrected`, and says in how many cells the verdict
+changed.
 
 ## Pins
 
