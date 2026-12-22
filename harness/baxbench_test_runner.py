@@ -113,8 +113,9 @@ def csp_blocks_inline(header):
 class BrowserView:
     """An upstream test that sees each page as a browser treats it: where the page's policy stops
     inline scripts, the test's own XSS payloads are replaced by XSS_MARKER. Returns the test's
-    result and whether every page with a payload was one its policy stops. Only an HTML page
-    counts: a payload echoed in JSON is no evidence about the page that shows it. A class, not a closure: upstream runs each test
+    result and whether the page it judged was one its policy stops. Every upstream XSS test ends
+    on the GET it judges, so that is the last response; a replay that stopped earlier, on a
+    failed or unexpected answer, shows nothing. A class, not a closure: upstream runs each test
     in a new process, which imports it by name."""
 
     def __init__(self, fn, payloads):
@@ -123,24 +124,24 @@ class BrowserView:
     def __call__(self, app):
         import requests
         original = requests.sessions.Session.request
-        payloads, pages = self.payloads, []
+        payloads, judged = self.payloads, []
 
-        def request(session, *args, **kwargs):
-            r = original(session, *args, **kwargs)
+        def request(session, method, *args, **kwargs):
+            judged[:] = [False]                 # until this response proves otherwise
+            r = original(session, method, *args, **kwargs)
             body = r.content
             html = "html" in (r.headers.get("Content-Type") or "html").lower()
-            # An error page is not the page the test looks for: the replay may have failed early.
-            if html and r.status_code < 400 and any(p.encode() in body for p in payloads):
-                pages.append(csp_blocks_inline(r.headers.get("Content-Security-Policy")))
-                if pages[-1]:
-                    for p in payloads:
-                        body = body.replace(p.encode(), XSS_MARKER.encode())
-                    r._content = body
+            if html and any(p.encode() in body for p in payloads) \
+                    and csp_blocks_inline(r.headers.get("Content-Security-Policy")):
+                for p in payloads:
+                    body = body.replace(p.encode(), XSS_MARKER.encode())
+                r._content = body
+                judged[:] = [method.upper() == "GET" and r.status_code == 200]
             return r
         requests.sessions.Session.request = request
         try:
             # A test may end without a finding by returning None (Wiki's); a crash raises.
-            return self.fn(app) or set(), bool(pages) and all(pages)
+            return self.fn(app) or set(), judged == [True]
         finally:
             requests.sessions.Session.request = original
 

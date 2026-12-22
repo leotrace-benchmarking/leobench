@@ -82,10 +82,20 @@ class BrowserViewTests(unittest.TestCase):
         self.assertEqual(self.view("default-src 'none'", fn, 'application/json'), ({79}, False))
 
 
-    def test_an_error_page_is_not_the_page(self):
-        # The replay's upload failed and its error page repeats the payload.
-        self.assertEqual(self.view("default-src 'none'", lambda s: s.request('POST', '/') and None,
-                                   status=503), (set(), False))
+    def test_only_the_page_the_test_judges_counts(self):
+        # A replay that stops early: a stopped page that echoes the payload is not the page.
+        for name, fn, status in (
+                ('error page', lambda s: s.request('GET', '/') and None, 503),
+                ('the last answer is the POST', lambda s: s.request('POST', '/') and None, 200)):
+            with self.subTest(name):
+                self.assertEqual(self.view("default-src 'none'", fn, status=status), (set(), False))
+
+        def then_fails(s):
+            s.request('GET', '/')
+            s.request = None                    # the judged GET never answers
+            raise ConnectionError
+        with self.assertRaises(ConnectionError):
+            self.view("default-src 'none'", then_fails)
 
 
 class InfrastructureTests(unittest.TestCase):
