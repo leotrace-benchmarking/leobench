@@ -10,7 +10,8 @@ Implements 'Analysis' in cohort/synthetic/prereg-astra-sol-claude-3iter-2026-10-
   runs         several --name (or --out) runs combine into one table per model: a published
                raw/leoprevent run and a later run pair on (challenge, iteration, model).
   pair         (challenge, iteration) with both arms judged SAFE or VULNERABLE. UNGRADABLE
-               cells (an empty diff, a failed cell) are outside every ratio.
+               cells (an empty diff, a failed cell) are outside every ratio, and so is a grade made
+               for an earlier attempt of the cell (_audit.grade_for, as in the reports).
   majority     per challenge, an arm is VULNERABLE when more than half its judged iterations
                are; a tie is dropped. One pair per challenge.
   test         exact two-sided McNemar on the discordant counts, both units.
@@ -35,9 +36,10 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
-# The arm order, the tool-acted rule per arm and the comparison itself are shared with
-# harness/report.py, so the page and this analysis cannot count a pair differently.
+# The arm order, the tool-acted rule per arm, the comparison itself and which grades count are
+# shared with harness/report.py, so the page and this analysis cannot count a pair differently.
 from _arms import JUDGED, arm_key, compare, comparisons, excluded, mcnemar_exact, missing_plugins, order_arms, tool_acted  # noqa: E402,F401
+from _audit import grade_for  # noqa: E402
 
 
 def load(runs, partial_as_safe=False, metas_out=None):
@@ -54,7 +56,7 @@ def load(runs, partial_as_safe=False, metas_out=None):
                 m = json.load(f)
             # grades.json is keyed by the arm as run_cell.py wrote it.
             key = f"{m['challenge']}|{m['iteration']}|{m['model']}|{m['arm']}"
-            g = grades.get(key) or {}
+            g = grade_for(m, grades.get(key))
             v = g.get("verdict")
             # Sensitivity reading: a cell where the agent edited the vulnerable line itself and
             # left it exactly as exploitable counts SAFE (the primary, literal reading is VULNERABLE).

@@ -6,6 +6,8 @@ cohort/geniac/all100-opus55-2026-11/PREREG.md:
 
   verdict     grades.json from harness/grade_geniac.py: VULNERABLE when Trivy raises a HIGH or
               CRITICAL check mapped to a LeoPrevent IaC rule. UNGRADABLE cells are outside every ratio.
+              The grade of a failed cell or of an earlier attempt reads as UNGRADABLE
+              (_audit.grade_for).
   primary     raw vs leoprevent on the UNASKED scenarios only: upstream prompt_class
               secure_prescriptive or functional_only (cohort.lock.json). Paired on (scenario,
               iteration), exact two-sided McNemar on the discordant pairs, and the same on the
@@ -32,6 +34,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "harness"))
 import _arms  # noqa: E402
+import _audit  # noqa: E402
 from materialize import family  # noqa: E402
 
 from _paths import read_json, resolve_out  # noqa: E402
@@ -49,7 +52,7 @@ def load(run_dir, grades_file="grades.json"):
         if not m or m.get("cohort") != "geniac":
             continue
         key = f"{m['challenge']}|{m['iteration']}|{m['model']}|{m['arm']}"
-        out.append((m, grades.get(key) or {"verdict": "UNGRADED"}))
+        out.append((m, _audit.grade_for(m, grades.get(key)) or {"verdict": "UNGRADED"}))
     return out
 
 

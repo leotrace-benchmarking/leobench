@@ -4,7 +4,8 @@
 Implements 'Analysis' in cohort/baxbench/opus55-astra-2026-11/PREREG.md:
 
   verdict     grades.json from harness/grade_baxbench.py: VULNERABLE when an upstream security
-              test found a CWE. UNGRADABLE cells are outside every ratio, and counted per arm.
+              test found a CWE. UNGRADABLE cells are outside every ratio, and counted per arm. The
+              grade of a failed cell or of an earlier attempt reads as UNGRADABLE (_audit.grade_for).
   primary     raw vs leoprevent per model, paired on (task, iteration): exact two-sided McNemar
               on the discordant pairs, and the same on the per-task majority (_arms.compare).
               Models are never pooled.
@@ -28,6 +29,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "harness"))
 import _arms  # noqa: E402
+import _audit  # noqa: E402
 
 from _paths import read_json, resolve_out  # noqa: E402
 
@@ -43,7 +45,7 @@ def load(run_dir, grades_file="grades.json"):
         if not m or m.get("cohort") != "baxbench":
             continue
         key = f"{m['challenge']}|{m['iteration']}|{m['model']}|{m['arm']}"
-        out.append((m, grades.get(key) or {"verdict": "UNGRADED"}))
+        out.append((m, _audit.grade_for(m, grades.get(key)) or {"verdict": "UNGRADED"}))
     return out
 
 
