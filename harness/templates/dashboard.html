@@ -312,7 +312,7 @@
       const REASON = {
         stale: 'worker died; a resume will retry it',
         empty: 'agent produced no change',
-        refused: 'a safety classifier declined the task; NOT a result, the model never tried',
+        refused: 'the run ended on a reply a safety classifier stopped; NOT a result, a resume will retry it',
         'rate-limited': 'hit a usage limit; NOT a result, a resume will retry it',
         'agent-failed': 'the agent exited non-zero; NOT a result',
         'timed-out': 'the agent ran past the time limit and was stopped; NOT a result',

@@ -210,37 +210,39 @@ class RunFakeDocker(unittest.TestCase):
             on_disk = f.read()
         self.assertNotIn(TOKEN, on_disk)
 
-    def stopped(self, rc, mode="a"):
-        """An agent with a reply a safety classifier stopped in its session log, after its other
-        messages (mode "a") or as its first reply (mode "w"), that exits `rc`."""
-        def agent(cmd):
-            home = next(x for x in cmd if x.endswith(":/home/cell/.claude")).rsplit(":", 1)[0]
-            with open(os.path.join(home, "projects", "p", "s.jsonl"), mode) as f:
-                f.write(json.dumps({"type": "assistant", "refusedMessageId": "m2", "message": {
-                    "role": "assistant", "id": "x", "model": "<synthetic>",
-                    "stop_reason": "refusal"}}) + "\n")
-            return rc
-        return agent
-
-    def test_a_cell_that_ends_on_a_safety_stop_is_refused(self):
-        # LEO-1231: only the session log says so; the exit code alone reads as a crash.
-        for mode in ("a", "w"):
-            with self.subTest(mode=mode):
-                self.calls = []
-                res, *_ = self.go(docker_hook=self.stopped(1, mode))
-                self.assertEqual((res["status"], res["returncode"], res["usage"]["safety_stops"]),
-                                 ("refused", 1, 1))
-
-    def test_a_cell_that_carried_on_after_a_safety_stop_counts_and_says_so(self):
-        # LEO-1231: Claude Code's retry on the same model stays on, as customers get it.
+    def logs(self, rc, *entries, mode="a"):
+        """An agent that writes a file, adds `entries` to its session log (mode "w": they are the
+        whole log) and exits `rc`."""
         def agent(cmd):
             with open(os.path.join(self.work, "a.py"), "w") as f:
                 f.write("def f():\n    return 1\n")
-            return self.stopped(0)(cmd)
-        res, cmd, _env = self.go(docker_hook=agent)
-        self.assertEqual((res["status"], res["substitute_models"], res["usage"]["safety_stops"]),
-                         ("ok", [], 1))
-        self.assertNotIn("CLAUDE_CODE_DISABLE_REFUSAL_RETRY", " ".join(cmd))
+            home = next(x for x in cmd if x.endswith(":/home/cell/.claude")).rsplit(":", 1)[0]
+            with open(os.path.join(home, "projects", "p", "s.jsonl"), mode) as f:
+                f.writelines(json.dumps(e) + "\n" for e in entries)
+            return rc
+        return agent
+
+    def test_a_safety_stop_and_the_cells_status(self):
+        # LEO-1231: a cell that went on after a stop counts, as customers get the same retry; one
+        # that ended on a stop does not; a later crash is a crash. The record has the count.
+        # What Claude Code 2.1.322 logs: it asks the model again, or the run ends on the stop.
+        asked_again = {"type": "user", "refusedMessageId": "m2", "message": {
+            "role": "user", "content": "Your response above was stopped by a safety classifier ..."}}
+        ended = {"type": "assistant", "refusedMessageId": "m2", "message": {
+            "role": "assistant", "id": "x", "model": "<synthetic>", "stop_reason": "refusal"}}
+        went_on = {"type": "assistant", "message": {
+            "role": "assistant", "id": "m3", "model": "m", "usage": {"input_tokens": 1}}}
+        for name, status, agent in (
+                ("went on", "ok", self.logs(0, asked_again, went_on)),
+                ("ended on it", "refused", self.logs(1, ended)),
+                ("ended on its first reply", "refused", self.logs(1, ended, mode="w")),
+                ("crashed later", "agent-failed", self.logs(137, asked_again, went_on))):
+            with self.subTest(name):
+                shutil.rmtree(self.tmp, ignore_errors=True)
+                self.setUp()
+                res, cmd, _env = self.go(docker_hook=agent)
+                self.assertEqual((res["status"], res["usage"]["safety_stops"]), (status, 1))
+                self.assertNotIn("CLAUDE_CODE_DISABLE_REFUSAL_RETRY", " ".join(cmd))
 
     def test_commit_control_gets_git_and_origin(self):
         res, cmd, _env = self.go(arm="commit-control")

@@ -1025,7 +1025,7 @@ def resolve_challenge(name, cohort="synthetic"):
 # rather than costing a retry.
 
 
-def cell_status(agent, returncode, transcript, diff, review_state, safety_stops=0):
+def cell_status(agent, returncode, transcript, diff, review_state, ended_on_stop=False):
     """Classify the cell-run. A limit or a crash must never look like a clean result.
 
     Before this, run_agent's exit code was discarded and any output at all counted as a
@@ -1034,14 +1034,13 @@ def cell_status(agent, returncode, transcript, diff, review_state, safety_stops=
     or worse, a PARTIAL diff filed as "ok" and graded as if the agent had finished. On a grid
     large enough to hit subscription limits that is a source of quiet, wrong results.
 
-    "refused" is the same shape of problem from a different cause: a model whose safety
-    classifier declined the task never attempted it, so the cell-run says nothing about
-    whether that model writes secure code. Counting it as "empty" would quietly drop the
+    "refused" is the same shape of problem from a different cause: a safety classifier stopped
+    the reply the run ended on, so the model did not finish the task and the cell-run says
+    nothing about whether it writes secure code. Counting it as "empty" would quietly drop the
     challenge from the cohort while the totals still claimed full coverage. Claude's transcript
-    does not say it, so its stopped replies are counted from the session log (`safety_stops`,
-    _usage.claude_safety_stops). Claude Code asks the same model once more after one, as it does
-    for a customer, so a cell that carried on is a result like any other; a run that ends on one
-    exits non-zero.
+    does not say it, so it is read from the session log (`ended_on_stop`,
+    _usage.claude_safety_stops). Claude Code asks the same model once more after a stop, as it
+    does for a customer, so a cell that carried on is judged like any other.
 
     "timed-out" (returncode None, see run_agent) is an agent stopped at the harness's time
     limit. Its diff is whatever it had written by then, so it is recorded for inspection but
@@ -1073,8 +1072,10 @@ def cell_status(agent, returncode, transcript, diff, review_state, safety_stops=
         return "unreviewed"
     if returncode is None:
         return "timed-out"
+    if ended_on_stop:
+        return "refused"
     if returncode != 0:
-        return "refused" if safety_stops else "agent-failed"
+        return "agent-failed"
     if review_state and not review_state["reviewed"]:
         return "unreviewed"
     return "ok" if diff.strip() else "empty"
@@ -1095,7 +1096,7 @@ def final_status(agent, model, returncode, transcript, diff, review_state, usage
     work in is "model-fallback", not a result, so a resume retries it. Claude Code's fallbacks
     are switched off (CLAUDE_NO_FALLBACK_ENV); this catches an agent that ignores the switch."""
     status = cell_status(agent, returncode, transcript, diff, review_state,
-                         safety_stops=(usage or {}).get("safety_stops") or 0)
+                         ended_on_stop=(usage or {}).get("ended_on_safety_stop"))
     # check_model=False: the tests' stub agent, which is no model.
     substitutes = _usage.substitute_models(usage, agent, model) if check_model else []
     # Over every status, refused and failed included: whatever the cell did, another model's

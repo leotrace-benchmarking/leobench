@@ -129,27 +129,38 @@ def stop_error(mid):
 class SafetyStops(unittest.TestCase):
     """LEO-1231: a reply a safety classifier stopped shows in the session log only."""
 
-    def stops(self, main, sub=()):
+    def usage(self, main, sub=()):
         with tempfile.TemporaryDirectory() as d:
             proj = os.path.join(d, "_claude", "projects", "-work")
             write(os.path.join(proj, "s.jsonl"), main)
             if sub:
                 write(os.path.join(proj, "s", "subagents", "agent-1.jsonl"), sub)
-            return _usage.cell_usage(d, "claude")["safety_stops"]
+            return _usage.safe_cell_usage(d, "claude")
+
+    def check(self, count, ended, main, sub=()):
+        u = self.usage(main, sub)
+        self.assertEqual((u["safety_stops"], u["ended_on_safety_stop"]), (count, ended))
 
     def test_a_stop_counts_once_however_it_is_logged(self):
-        ok = claude_line("m1", "claude-opus-5-5", out=10)
-        for name, after in (("asked again", retry_note), ("ended on it", stop_error)):
-            with self.subTest(name):
-                self.assertEqual(self.stops([ok, after("m2")]), 1)      # nothing had arrived
-                self.assertEqual(self.stops([ok, stopped_reply("m2"), after("m2")]), 1)
-        self.assertEqual(self.stops([ok, stopped_reply("m2")]), 1)
+        ok, later = (claude_line(m, "claude-opus-5-5", out=10) for m in ("m1", "m9"))
+        for partial in ([], [stopped_reply("m2")]):         # nothing of the reply had arrived, or some
+            with self.subTest(partial=bool(partial)):
+                self.check(1, False, [ok, *partial, retry_note("m2"), later])
+                self.check(1, True, [ok, *partial, stop_error("m2")])
         # Asked again and stopped again: two replies.
-        self.assertEqual(self.stops([ok, retry_note("m2"), stop_error("m3")]), 2)
+        self.check(2, True, [ok, retry_note("m2"), stop_error("m3")])
 
-    def test_a_subagents_stop_counts(self):
+    def test_the_run_ended_on_a_stop_only_if_the_main_log_does(self):
         ok = claude_line("m1", "claude-opus-5-5", out=10)
-        self.assertEqual(self.stops([ok], sub=[stop_error("m2")]), 1)
+        # Claude Code can log the error and still go on (a stop right after a finished tool call).
+        self.check(1, False, [stop_error("m2"), ok])
+        # Killed on a stopped reply, before anything came after it.
+        self.check(1, True, [ok, stopped_reply("m2")])
+        # What it logs after the last message is no message.
+        self.check(1, True, [ok, stop_error("m2"), json.dumps({"type": "last-prompt"}),
+                             json.dumps({"type": "cost-state"})])
+        # A subagent's stop counts, but the main conversation goes on.
+        self.check(1, False, [ok], sub=[stop_error("m2")])
 
     def test_only_a_stopped_reply_counts(self):
         # Code and prose about refusals, a torn line, and Claude Code's own request copies.
@@ -159,7 +170,11 @@ class SafetyStops(unittest.TestCase):
                          '"refusedMessageId" too.'}], "usage": {"output_tokens": 5}}})
         copy = json.dumps({"type": "api-request-blob", "message": {
             "role": "assistant", "stop_reason": "refusal", "content": []}})
-        self.assertEqual(self.stops([about, copy, stopped_reply("m2")[:-9]]), 0)
+        self.check(0, False, [about, copy, stopped_reply("m2")[:-9]])
+
+    def test_a_malformed_stop_record_costs_no_other_usage(self):
+        u = self.usage([claude_line("m1", "claude-opus-5-5", out=10), retry_note({"id": ["m2"]})])
+        self.assertEqual((u["safety_stops"], u["output_tokens"]), (1, 10))
 
 
 class CodexLogs(unittest.TestCase):

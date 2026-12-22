@@ -193,8 +193,8 @@ def claude_work_models(cell_dir):
 
 
 def claude_safety_stops(cell_dir):
-    """How many of the cell's Claude replies a safety classifier stopped, the main conversation's
-    and every subagent's.
+    """(how many of the cell's Claude replies a safety classifier stopped, subagents' included;
+    whether the main conversation ended on one).
 
     Only the session log shows them: `claude -p` prints its last message alone, so a stop the
     agent carried on after leaves no trace in conversation.txt. The log has the stopped reply
@@ -202,22 +202,25 @@ def claude_safety_stops(cell_dir):
     it names that reply in `refusedMessageId` (seen in 2.1.301 and 2.1.322), so a stop is counted
     once, by the reply's id. Only a stop it answered by switching model can be missed; that is off
     in every cell, and a cell where it still happened is "model-fallback"."""
-    stopped = set()
+    stopped, ended = set(), False
     for path in _claude_logs(cell_dir):
+        last = False                    # is the log's last message so far a stopped reply?
         for line in _lines(path):
-            if "refus" not in line:
-                continue
             try:
                 e = json.loads(line)
             except ValueError:
                 continue
+            msg = e.get("message") if isinstance(e, dict) else None
             # The conversation's own entries only, as in claude_work_models.
-            if not isinstance(e, dict) or e.get("type") not in (None, "assistant", "user"):
+            if not isinstance(msg, dict) or e.get("type") not in (None, "assistant", "user"):
                 continue
-            msg = e.get("message") if isinstance(e.get("message"), dict) else {}
-            if e.get("refusedMessageId") or msg.get("stop_reason") == "refusal":
-                stopped.add(e.get("refusedMessageId") or msg.get("id") or line)
-    return len(stopped)
+            last = msg.get("stop_reason") == "refusal"
+            if last or e.get("refusedMessageId"):
+                stopped.add(str(e.get("refusedMessageId") or msg.get("id") or line))
+        # The main conversation's log lies right in its project's folder, a subagent's deeper.
+        if last and os.path.basename(os.path.dirname(os.path.dirname(path))) == "projects":
+            ended = True
+    return len(stopped), ended
 
 
 def codex_calls(cell_dir, model):
@@ -339,7 +342,7 @@ def cell_usage(cell_dir, agent, model=None):
     usage = summarise(calls, source, len(logs))
     if agent == "claude":
         usage["work_models"] = claude_work_models(cell_dir)
-        usage["safety_stops"] = claude_safety_stops(cell_dir)
+        usage["safety_stops"], usage["ended_on_safety_stop"] = claude_safety_stops(cell_dir)
     return usage
 
 

@@ -56,11 +56,12 @@ across the cohort is what makes a result credible, and it is the cheapest axis.
 **Some models carry safety classifiers that can stop a reply**, returned as
 `stop_reason: "refusal"` inside an HTTP 200. Claude Code then asks the same model once more, with a
 note that its reply was stopped. Customers get the same retry, so it stays on and the cell-run
-counts; `usage.safety_stops` in `meta.json` is the number of stopped replies. A run that ends on a
-stopped reply records `status: "refused"`, never `empty`: the model did not finish the task, so the
-cell-run says nothing about whether it writes secure code. (A customer's Claude Code would go on with
-another model there; every cell has that switched off.) Only the machine-readable signal counts,
-never prose, because an agent declining by its own judgement is a result worth grading.
+counts; `usage.safety_stops` in `meta.json` counts the stopped replies in the session log. A run that
+ends on a stopped reply records `status: "refused"`, never `empty`: the model did not finish the
+task, so the cell-run says nothing about whether it writes secure code. (A customer's Claude Code
+would go on with another model there; every cell has that switched off.) Only the machine-readable
+signal counts, never prose, because an agent declining by its own judgement is a result worth
+grading.
 
 Re-measure the constants after a model or pricing change with `harness/estimate.py --calibrate`,
 which recomputes them from the audit logs of benchmark-runs already on disk.

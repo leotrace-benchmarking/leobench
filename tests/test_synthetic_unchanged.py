@@ -29,7 +29,7 @@ its web tools are off, and meta.json records the allowlist and the cell's egress
 Nothing else moved.
 
 Re-recorded again (2026-12-22, LEO-1231): a Claude cell's `usage` block gained `safety_stops`, the
-replies a safety classifier stopped (0 here). Nothing else moved.
+replies a safety classifier stopped (0 here), and `ended_on_safety_stop`. Nothing else moved.
 """
 import json
 import os
