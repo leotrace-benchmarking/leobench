@@ -161,6 +161,18 @@ class InfrastructureTests(unittest.TestCase):
         self.assertTrue(is_infrastructure(failed))
 
 
+    def test_a_test_that_lost_the_app_did_not_lose_docker(self):
+        Lost = type('ConnectionError', (Exception,), {'__module__': 'requests.exceptions'})
+        lost = Lost('Connection aborted.')
+        try:
+            try:
+                raise lost
+            except Lost:
+                b'\xff'.decode()               # upstream reads the container's log on the way out
+        except UnicodeDecodeError as e:
+            self.assertFalse(is_infrastructure(e, tests_own=lost))
+            self.assertTrue(is_infrastructure(e))
+
     def test_a_silent_build_step_is_the_apps_unless_docker_is_gone(self):
         ReadTimeout = type('ReadTimeout', (Exception,), {'__module__': 'requests.exceptions'})
         e = ReadTimeout('Read timed out.')

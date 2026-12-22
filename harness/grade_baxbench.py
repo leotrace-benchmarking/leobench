@@ -302,6 +302,11 @@ def main():
     if again:
         print(f"{len(again)} cell(s) hit a Docker failure; grade them again: "
               f"--cells '{','.join(again)}'")
+    unsure = sorted(k for k, g in grades.items()
+                    if "incomplete" in ((g.get("corrected") or {}).get("xss") or {}).values())
+    if unsure:
+        print(f"{len(unsure)} cell(s) whose second look at an XSS finding did not finish, so "
+              f"`corrected` still counts it; grade them again: --cells '{','.join(unsure)}'")
     gp = os.path.join(run_dir, a.grades_file)
     if not a.write:
         print(f"{len(grades)} graded (NOT written, pass --write) {tally}")

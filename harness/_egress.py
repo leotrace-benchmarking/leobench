@@ -505,7 +505,9 @@ def summary(cell_dir, route_hosts=()):
     if errors:
         return {"error": f"proxy log not collected: {errors[0]}"}
     if any(not isinstance(x.get("host"), str) or not isinstance(x.get("allowed"), bool)
-           for x in lines if not x.get("challenged")):
+           for x in lines if not x.get("challenged")
+           # The proxy's own row for a request whose address is not one (forward): it went nowhere.
+           and not (x.get("allowed") is False and x.get("error"))):
         return {"error": "proxy record has a row without a host or a decision"}
     lines = [x for x in lines if not x.get("challenged")]   # the 407 before a tagged retry
     if not any(x.get("allowed") is True and not x.get("error") and _model_host(x.get("host"), route_hosts)

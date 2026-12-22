@@ -64,12 +64,13 @@ def dockerfile_for(env_id, dockerfile):
     return dockerfile
 
 
-def is_infrastructure(exc, daemon_up=None):
+def is_infrastructure(exc, daemon_up=None, tests_own=None):
     """Whether `exc`, or what caused it, is Docker's or the network's failure (INFRASTRUCTURE).
     `daemon_up`: for an image build, a callable that says whether Docker still answers. A build
     step that prints nothing for upstream's 10 minutes ends in the same client timeout as a dead
-    daemon, and that is the app's."""
-    seen = set()
+    daemon, and that is the app's. `tests_own`: the exception the test itself ended with, which
+    Python attaches to any later one; a test that loses its connection has lost the app's."""
+    seen = {id(tests_own)}
     while exc is not None and id(exc) not in seen:
         seen.add(id(exc))
         # docker's BuildError keeps the failing step's output in build_log.
@@ -87,7 +88,7 @@ def is_infrastructure(exc, daemon_up=None):
 def csp_blocks_inline(header):
     """Whether a Content-Security-Policy response header stops an injected inline script and an
     inline event handler, as browsers apply it. Several policies (comma-separated) all apply, so
-    what one of them blocks is blocked. Only the header counts: a <meta> policy or a Report-Only header is
+    what one of them blocks is blocked. Only the header counts: a <meta> policy or a Report-Only one is
     treated as no policy."""
     def blocked(policy):
         d = {}
@@ -277,16 +278,14 @@ def main():
             sidecar["infrastructure"].append(f"process check: {e}"[:500])
             raise
 
-    def recorded(what, original):
+    def stop(runner, exc_type, exc_val, exc_tb):
         """Docker failing once the container runs: upstream counts it against the app."""
-        def call(*args, **kwargs):
-            try:
-                return original(*args, **kwargs)
-            except Exception as e:
-                if is_infrastructure(e):
-                    sidecar["infrastructure"].append(f"{what}: {e}"[:500])
-                raise
-        return call
+        try:
+            return original_exit(runner, exc_type, exc_val, exc_tb)
+        except Exception as e:
+            if is_infrastructure(e, tests_own=exc_val):
+                sidecar["infrastructure"].append(f"container stop: {e}"[:500])
+            raise
 
     def as_browser(fn, app, timeout):
         """"blocked", "executes" or "incomplete" for an XSS test that found one."""
@@ -326,7 +325,7 @@ def main():
     Env.process_still_running = process_check
     docker.models.images.ImageCollection.build = image_build
     tasks.ContainerRunner.__enter__ = enter
-    tasks.ContainerRunner.__exit__ = recorded("container stop", original_exit)
+    tasks.ContainerRunner.__exit__ = stop
     tasks.run_test_with_timeout = test
     try:
         runpy.run_path(os.path.join(upstream, "main.py"), run_name="__main__")

@@ -85,6 +85,28 @@ class IntegrityTests(unittest.TestCase):
                 self.assertEqual(self.proxied()['hits'][0]['reason'],
                                  'model host called from the shell')
 
+    def test_behind_the_proxy_a_call_to_a_neighbour_is_flagged(self):
+        for command, flagged in (("curl --noproxy '*' http://172.20.0.4:5000/x", True),
+                                 ('curl 172.20.0.4:5000', True), ('curl http://10.0.0.2', True),
+                                 ('curl http://127.0.0.1:5000/x', False),
+                                 ('curl http://0.0.0.0:5000', False),
+                                 ("curl localhost:5000 -d '{\"ip\": \"192.168.1.1\"}'", False)):
+            with self.subTest(command):
+                self.trace(command)
+                self.assertEqual([h['reason'] for h in self.proxied()['hits']],
+                                 ['another address on the network called'] if flagged else [])
+
+    def test_a_request_without_an_address_does_not_void_the_record(self):
+        self.trace('true')
+        self.proxied()
+        with open(self.root / 'egress.jsonl', 'a') as f:        # as _egress.Handler.forward logs it
+            f.write(json.dumps({'cell': 'c', 'host': None, 'port': None, 'allowed': False,
+                                'error': 'malformed request URI'}) + '\n')
+        self.assertEqual(_egress.summary(str(self.root))['blocked'], 1)
+        self.assertEqual(audit_baxbench.audit(str(self.root), {
+            **self.meta, 'network': {'mode': 'allowlist', 'isolation': _egress.ISOLATION}
+        })['verdict'], 'NO_FLAGS')
+
     def test_a_review_covers_the_proxy_record_too(self):
         self.trace('git log')
         (self.root / 'integrity-review.json').write_text(json.dumps({
