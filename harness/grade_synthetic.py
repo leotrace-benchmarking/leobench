@@ -539,7 +539,7 @@ def skipped_by_design(m):
     did what it does for a customer, so it is graded (prereg-astra-sol-claude-3iter-
     2026-10-06, amendment 4). Every other unreviewed reason is an infrastructure
     failure, not graded, here or in grade_runtime."""
-    return (m["status"] == "unreviewed" and m["arm"] == "security-guidance"
+    return (m.get("status") == "unreviewed" and m["arm"] == "security-guidance"
             and (m.get("sg_review") or {}).get("reason") == "no source code files in diff")
 
 

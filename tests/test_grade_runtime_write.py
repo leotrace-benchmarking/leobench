@@ -20,6 +20,7 @@ CELLS = [
     ('leoprevent', 'unreviewed', None, 'UNGRADABLE'),
     ('leoprevent', 'empty', None, 'UNGRADABLE'),
     ('leoprevent', 'refused', None, 'UNGRADABLE'),
+    ('leoprevent', None, None, 'UNGRADABLE'),
     ('security-guidance', 'unreviewed', SKIPPED_BY_DESIGN, 'SAFE'),
     ('security-guidance', 'unreviewed', REVIEW_FAILED, 'UNGRADABLE'),
 ]
@@ -45,7 +46,8 @@ class WhichCellsGetAVerdict(unittest.TestCase):
                 grade_runtime.main()
             after = json.loads(Path(run, 'grades.json').read_text())
         self.assertEqual([g['verdict'] for g in after.values()], [verdict for *_, verdict in CELLS])
-        self.assertEqual(out.getvalue().count('not written: cell status '), 4)
+        self.assertEqual(out.getvalue().count('not written: cell status '), 5)
+        self.assertIn('wrote 2 verdict(s)', out.getvalue())
 
 
 if __name__ == '__main__':
