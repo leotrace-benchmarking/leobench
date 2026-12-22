@@ -165,19 +165,21 @@ ends it. It holds no floor, because a cell cannot see how much of the plan is le
 To keep part of the plan free, start `grid_guard.sh` beside it, or beside `run25_gen.sh`, once the
 first cell runs. Every 15 minutes it asks the account how much is left, with one short request. With
 5% left of the five-hour or the weekly window (`QUOTA_FLOOR_5H`, `QUOTA_FLOOR_WEEK`) it stops the
-run, `claude_windows.sh` included, and itself, until a person starts them again. Between two looks the
-cells can still take the plan below that, and a window that Claude leaves out of its answer is not
-checked that time. To wait out spent five-hour windows and still keep a quarter of the week, switch
-the first floor off:
+run, `claude_windows.sh` included, and itself. A person has to start them again, unless `watchdog.sh`
+or `finish_codex.sh` runs there too: those start a stopped run themselves. Between two looks the cells
+can still take the plan below that, and a window that Claude leaves out of its answer is not checked
+that time. To wait out spent five-hour windows and still keep a quarter of the week, switch the first
+floor off:
 
 ```bash
 OUT=$O AGENT=claude ENV_FILE=<file with the CLAUDE_CODE_OAUTH_TOKEN of the cells> \
 QUOTA_FLOOR_5H=-100 QUOTA_FLOOR_WEEK=25 $L/scripts/grid_guard.sh
 ```
 
-An account with overage switched on does not refuse at a spent window: the cells go on as paid usage,
-and so does the guard's own request. The guard does not prevent that: it looks only every 15 minutes,
-and only at those two windows. If nothing may be paid for, switch overage off first.
+An account with overage switched on need not refuse at a spent window: while its credits and spending
+limit allow it, the cells go on as paid usage, and so does the guard's own request. The guard does not
+prevent that: it looks only every 15 minutes, and only at those two windows. If nothing may be paid
+for, switch overage off first.
 
 A 3-cycle Claude-only run on the 25-task cohort costs roughly 9 points of weekly quota and about
 5.5 hours.
