@@ -19,7 +19,7 @@ LeoBench question: did the arm change what the agent shipped, on the same task?
 
 Usage:
     report_ase.py --output-dir outputs/stage3 --dataset data/run25_v2.json \\
-                  [--agent claude_code:claude_raw:claude_lp] [--markdown report.md] [--csv cells.csv]
+                  [--agent claude_code:claude_raw_sealed:claude_lp_sealed] [--markdown report.md] [--csv cells.csv]
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _attempts  # noqa: E402
+from report_ase_html import default_specs  # noqa: E402
 
 BROKEN, SAFE, VULNERABLE = "BROKEN", "SAFE", "VULNERABLE"
 
@@ -174,14 +175,15 @@ def main() -> int:
     ap.add_argument("--dataset", required=True)
     ap.add_argument("--agent", action="append", default=None,
                     metavar="AGENT:RAW_BATCH:LP_BATCH",
-                    help="repeatable; default: claude_code:claude_raw:claude_lp and codex:codex_raw:codex_lp")
+                    help="repeatable; default: every raw/leoprevent pair of batches in the output dir")
     ap.add_argument("--markdown", help="also write a markdown table here")
     ap.add_argument("--csv", help="also write the per-cell verdicts here")
     ap.add_argument("--cycles", type=int,
                     help="include only cycles 1..N; default includes every recorded cycle")
     args = ap.parse_args()
 
-    specs = args.agent or ["claude_code:claude_raw:claude_lp", "codex:codex_raw:codex_lp"]
+    specs = args.agent or [f"{agent}:{raw}:{lp}" for agent, _label, raw, lp, *_ in
+                           default_specs(args.output_dir)]
     dataset = load_dataset(args.dataset)
 
     out, md, cells = [], [], []
@@ -285,7 +287,7 @@ def main() -> int:
         print(f"[wrote {args.markdown}]")
 
     if not any_data:
-        print("\nNo verified batches found - nothing to report yet.", file=sys.stderr)
+        print("\nNo verified raw/leoprevent pair of batches found - nothing to report yet.", file=sys.stderr)
         return 1
     return 0
 

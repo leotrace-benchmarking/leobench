@@ -19,7 +19,8 @@ TOTAL=$(python3 -c "import json;print(len(json.load(open('$DS'))) * $CYCLES)")
 msg=$(python3 -c "
 import json,os
 out=[]
-for b in ['claude_code__claude_raw','claude_code__claude_lp','codex__codex_raw','codex__codex_lp']:
+for b in ['claude_code__claude_raw_sealed','claude_code__claude_lp_sealed',
+          'codex__codex_raw_sealed','codex__codex_lp_sealed']:
     f=os.path.join('$OUT','generated_code',b,'processed_instances.json')
     try: d=json.load(open(f)); ok=sum(1 for v in d.values() if v.get('success'))
     except Exception: ok=0

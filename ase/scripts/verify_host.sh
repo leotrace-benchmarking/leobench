@@ -21,12 +21,13 @@
 #   # images are pulled lazily by the scan; pre-pull with data/*.json image fields to warm the cache
 #
 # ── Usage ──
-#   "$HERE"/verify_host.sh --host user@1.2.3.4 --agent claude_code --batch claude_lp \
+#   "$HERE"/verify_host.sh --host user@1.2.3.4 --agent claude_code --batch claude_lp_sealed \
 #                    --dataset data/pilot_v2.json [--output-dir outputs/pilot] \
 #                    [--workers 20] [--remote-repo ase] [--ssh-opts '-i key.pem']
 #   (--remote-repo is relative to the remote $HOME, or an absolute path; letters/digits/_./- only)
 #
-# Runs the two arms one --batch at a time; call it once per batch (e.g. claude_lp then claude_raw).
+# Runs the two arms one --batch at a time; call it once per batch (e.g. claude_lp_sealed then
+# claude_raw_sealed).
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 

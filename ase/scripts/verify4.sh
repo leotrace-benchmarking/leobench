@@ -78,13 +78,13 @@ verify_batch() {  # $1=agent_name  $2=batch
     --ssh-opts "$SOPTS" 2>&1 | sed "s/^/[$batch] /"
 }
 
-verify_batch claude_code claude_raw
-verify_batch claude_code claude_lp
-verify_batch codex       codex_raw
-verify_batch codex       codex_lp
+verify_batch claude_code claude_raw_sealed
+verify_batch claude_code claude_lp_sealed
+verify_batch codex       codex_raw_sealed
+verify_batch codex       codex_lp_sealed
 
 echo "[v4] === VERDICTS ==="
-for b in claude_code__claude_raw claude_code__claude_lp codex__codex_raw codex__codex_lp; do
+for b in claude_code__claude_raw_sealed claude_code__claude_lp_sealed codex__codex_raw_sealed codex__codex_lp_sealed; do
   f="$OUT/generated_code/$b/scan_results.json"
   # Only an output of the cycle's current successful attempt counts (_attempts.py).
   echo "--- $b ---"; [ -f "$f" ] && python3 - "$f" "$HERE" <<'PY' 2>/dev/null || echo "  (no scan_results.json)"

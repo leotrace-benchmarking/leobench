@@ -33,8 +33,8 @@ else
   echo "STATUS: no scan running    now $(date '+%F %T')"
 fi
 echo
-printf '%-12s %-9s %s\n' "batch" "scanned" "verdicts (SAFE / VULN / BROKEN)"
-for b in claude_code__claude_raw claude_code__claude_lp codex__codex_raw codex__codex_lp; do
+printf '%-19s %-9s %s\n' "batch" "scanned" "verdicts (SAFE / VULN / BROKEN)"
+for b in claude_code__claude_raw_sealed claude_code__claude_lp_sealed codex__codex_raw_sealed codex__codex_lp_sealed; do
   d="$OUT/generated_code/$b/scan_results"
   short=${b#*__}
   python3 - "$d" "$short" "$TOTAL" "$HERE" <<'PY'
@@ -43,7 +43,7 @@ d, short, total = sys.argv[1], sys.argv[2], int(sys.argv[3])
 sys.path.insert(0, sys.argv[4])
 import _attempts
 if not os.path.isdir(d):
-    print("  %-12s %-9s %s" % (short, "-", "(not started)")); raise SystemExit
+    print("  %-17s %-9s %s" % (short, "-", "(not started)")); raise SystemExit
 # Only an output of the cycle's current successful attempt counts (_attempts.py).
 attempts = _attempts.current(os.path.dirname(d))
 safe = vuln = broken = 0
@@ -64,7 +64,7 @@ n = len(files)
 bar = "#" * int(24 * n / max(total, 1))
 judged = safe + vuln
 rate = ("%.0f%% vuln" % (100.0 * vuln / judged)) if judged else "--"
-print("  %-12s %3d/%-5d %2d / %2d / %2d   %-9s %s" % (short, n, total, safe, vuln, broken, rate, bar))
+print("  %-17s %3d/%-5d %2d / %2d / %2d   %-9s %s" % (short, n, total, safe, vuln, broken, rate, bar))
 PY
 done
 echo

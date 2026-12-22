@@ -22,8 +22,8 @@ CHECK = str(ROOT / 'harness' / 'check_server.py')
 
 
 def _server_block(env):
-    """Run the launcher's server-selection block on its own; print the variables it sets."""
-    block = re.search(r'^HOSTED=\n.*?^fi\n', GEN, re.S | re.M).group(0)
+    """Run the launcher's batch and server selection on its own; print the variables it sets."""
+    block = re.search(r'^BATCHES=.*?^fi\n', GEN, re.S | re.M).group(0)
     script = (f'HERE={ROOT}/ase/scripts\n{block}'
               'echo "HOSTED=$HOSTED LP=$LP URL=${LEOPREVENT_SERVER_URL:-} PLUGIN=${LEOPREVENT_PLUGIN_DIR:-}"')
     base = {k: v for k, v in os.environ.items() if not k.startswith('LEOPREVENT_')}
@@ -79,7 +79,10 @@ class LauncherServerTests(unittest.TestCase):
         self.assertNotIn('run-451eeea', GEN)
 
     def test_host_lp_batches_are_refused_on_the_hosted_service(self):
-        self.assertIn('a hosted run uses the sealed batches', GEN)
+        r = _server_block({'BATCHES': 'claude_lp', 'LEOPREVENT_SERVER_URL': 'https://api.leotrace.io',
+                           'LEOPREVENT_PLUGIN_DIR': '/p', 'LEOPREVENT_ENV_FILE': '/e'})
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("REFUSING batch 'claude_lp'", r.stderr)
         self.assertIn('--hosted "$HOSTED" --env-file "$LEOPREVENT_ENV_FILE"', GEN)
         self.assertIn('LEOPREVENT_SERVER_URL=${HOSTED:-', GEN)
 

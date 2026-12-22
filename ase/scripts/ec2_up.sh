@@ -144,7 +144,7 @@ echo "  Provisioning (Docker + venv + clone) runs via user-data; wait for it:"
 echo "    ssh -i $KEY_FILE ec2-user@$IP 'while [ ! -f PROVISIONED ]; do sleep 5; done; echo ready'"
 echo
 echo "  Then verify a batch (image pull happens on first scan):"
-echo "    "$HERE"/verify_host.sh --host ec2-user@$IP --agent claude_code --batch claude_lp \\"
+echo "    "$HERE"/verify_host.sh --host ec2-user@$IP --agent claude_code --batch claude_lp_sealed \\"
 echo "        --dataset data/pilot_v2.json --workers 20 --ssh-opts '-i $KEY_FILE'"
 echo
 echo "  When done:  "$HERE"/ec2_down.sh    # terminates + deletes instance, 500GB volume, SG, key"

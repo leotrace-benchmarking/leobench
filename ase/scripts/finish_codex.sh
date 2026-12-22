@@ -27,15 +27,15 @@ print(max(0, $TARGET - n))" 2>/dev/null || echo "$TARGET"
 say "=== codex gap-filler starting (target $TARGET per batch) ==="
 for pass in 1 2 3; do
   gaps=0
-  for b in codex_raw codex_lp; do m=$(missing "$b"); gaps=$((gaps+m)); done
+  for b in codex_raw_sealed codex_lp_sealed; do m=$(missing "$b"); gaps=$((gaps+m)); done
   if [ "$gaps" -eq 0 ]; then say "no gaps remain - done"; exit 0; fi
   while pid_alive run25_gen run25_gen.sh || pid_alive claude_windows claude_windows.sh; do
     say "another run holds the repo clones; waiting"
     sleep 300
   done
   say "--- pass $pass: $gaps cell(s) missing, re-running codex batches ---"
-  CYCLES="$CYCLES" BATCHES="codex_raw codex_lp" DS="$DS" CTX="$CTX" OUT="$OUT" \
+  CYCLES="$CYCLES" BATCHES="codex_raw_sealed codex_lp_sealed" DS="$DS" CTX="$CTX" OUT="$OUT" \
     "$HERE"/run25_gen.sh >> "$OUT/_genlogs/gen_codex_fill${pass}.log" 2>&1
   say "pass $pass done (exit $?)"
 done
-say "=== gaps after 3 passes: $(for b in codex_raw codex_lp; do missing $b; done | paste -sd+ - | bc) ==="
+say "=== gaps after 3 passes: $(for b in codex_raw_sealed codex_lp_sealed; do missing $b; done | paste -sd+ - | bc) ==="

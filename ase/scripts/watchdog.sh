@@ -32,7 +32,7 @@ print(sum(1 for v in d.values() if v.get('success')))" 2>/dev/null || echo 0
 
 say "watchdog started (need $TOTAL per Claude batch, auth=$AUTH, model=$CLAUDE_MODEL)"
 while :; do
-  r=$(successes claude_raw); l=$(successes claude_lp)
+  r=$(successes claude_raw_sealed); l=$(successes claude_lp_sealed)
   if [ "$r" -ge "$TOTAL" ] && [ "$l" -ge "$TOTAL" ]; then
     say "both Claude batches complete ($r/$l) - watchdog exiting"
     exit 0

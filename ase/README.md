@@ -33,8 +33,8 @@ Then, for a run with a leoprevent batch, say where its server is, one of:
 - **LeoTrace's hosted service**, as in the top-level README ("Reproducing the leoprevent arm"):
   `LEOPREVENT_SERVER_URL=https://api.leotrace.io`, `LEOPREVENT_PLUGIN_DIR` at the plugin
   (`leoprevent-plugin/.agents/plugins/leoprevent`) and `LEOPREVENT_ENV_FILE` at a file holding
-  `LEOPREVENT_LICENSE_KEY` and the agent's `CLAUDE_CODE_OAUTH_TOKEN`. Only the sealed batches run
-  there (`claude_raw_sealed claude_lp_sealed`), and the key is checked before the first cell.
+  `LEOPREVENT_LICENSE_KEY` and the agent's `CLAUDE_CODE_OAUTH_TOKEN`. The key is checked before the
+  first cell.
 - **A LeoPrevent server on this machine**: `LEOPREVENT_HOME` at the LeoPrevent checkout, which
   gives the plugin directory and the env file.
 
@@ -86,6 +86,15 @@ left out are different in kind and should not be conflated:
 
 ## Running
 
+Every batch runs its agent in the cell container: `<agent>_raw_sealed`, `<agent>_lp_sealed`,
+`<agent>_commitctl`, or `<agent>:<arm>[:<batch id>]` for any other agent or arm. Without `BATCHES`,
+`run25_gen.sh` runs both arms of Claude and Codex.
+
+The older batches that ran the agent on this machine (`claude_raw`, `claude_lp`, `claude_sg`,
+`codex_raw`, `codex_lp`) are refused, because a Claude run that failed there could be filed as a
+finished one. Results already stored under those names can still be verified (name them to
+`verify_local.sh`) and reported.
+
 Codex batches need `CODEX_MODEL` (e.g. `gpt-6-astra`); effort is the model's own default unless
 `CODEX_EFFORT` is set. Codex runs with LeoBench's own minimal config and web search off; the
 operator's `~/.codex/config.toml` is never used. The first launch of an output directory records
@@ -121,10 +130,14 @@ cells all record their model.
 
 ## Quota floors
 
-Generation on subscription auth holds while an agent is near its plan limits: it stops at 5% of the
-five-hour window remaining and 25% of the weekly window remaining
-(`WINDOW_STOP_AT_5H` / `WINDOW_STOP_AT_7D`). A 3-cycle Claude-only run on the 25-task cohort costs
-roughly 9 points of weekly quota and about 5.5 hours.
+Before each attempt, `claude_windows.sh` asks the Claude account the cells run on for its live usage.
+At 5% of the five-hour window or 25% of the weekly window remaining it waits for that window to
+reset (`WINDOW_STOP_AT_5H` / `WINDOW_STOP_AT_7D`, or `WINDOW_STOP_AT` for both, e.g. 0.98 to use
+more of them). This needs the `claude` command on this machine; without it, an attempt runs until
+the limit stops it and is retried every 30 minutes.
+
+A 3-cycle Claude-only run on the 25-task cohort costs roughly 9 points of weekly quota and about
+5.5 hours.
 
 ## Reporting semantics
 

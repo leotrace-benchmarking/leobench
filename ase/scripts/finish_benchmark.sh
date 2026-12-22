@@ -30,15 +30,15 @@ print(sum(1 for v in d.values() if v.get('success')))" 2>/dev/null || echo 0
 }
 
 generation_complete() {
-  [ "$(successes claude_code claude_raw)" -ge "$TARGET" ] &&
-  [ "$(successes claude_code claude_lp)" -ge "$TARGET" ] &&
-  [ "$(successes codex codex_raw)" -ge "$TARGET" ] &&
-  [ "$(successes codex codex_lp)" -ge "$TARGET" ]
+  [ "$(successes claude_code claude_raw_sealed)" -ge "$TARGET" ] &&
+  [ "$(successes claude_code claude_lp_sealed)" -ge "$TARGET" ] &&
+  [ "$(successes codex codex_raw_sealed)" -ge "$TARGET" ] &&
+  [ "$(successes codex codex_lp_sealed)" -ge "$TARGET" ]
 }
 
 say "=== benchmark finalizer started (target $TARGET per batch) ==="
 while ! generation_complete; do
-  say "waiting: claude $(successes claude_code claude_raw)/$(successes claude_code claude_lp), codex $(successes codex codex_raw)/$(successes codex codex_lp)"
+  say "waiting: claude $(successes claude_code claude_raw_sealed)/$(successes claude_code claude_lp_sealed), codex $(successes codex codex_raw_sealed)/$(successes codex codex_lp_sealed)"
   sleep 300
 done
 
@@ -48,7 +48,7 @@ CYCLES="$CYCLES" W="$W" DS="$DS" OUT="$OUT" \
   "$HERE"/verify_local.sh >> "$OUT/_genlogs/finish_benchmark_verify.log" 2>&1
 
 missing=0
-for spec in claude_code:claude_raw claude_code:claude_lp codex:codex_raw codex:codex_lp; do
+for spec in claude_code:claude_raw_sealed claude_code:claude_lp_sealed codex:codex_raw_sealed codex:codex_lp_sealed; do
   agent=${spec%%:*}; batch=${spec#*:}
   dir="$OUT/generated_code/${agent}__${batch}/scan_results"
   n=$(find "$dir" -maxdepth 1 -name '*_output.json' 2>/dev/null | wc -l | tr -d ' ')

@@ -197,8 +197,8 @@ Claude models only (there is no Codex build of it).
 - The plugin reviews a turn's fixes only once: after a re-wake, its next Stop hook skips on its
   own recursion guard. That is the plugin's behaviour, not a harness limit.
 
-The A.S.E side has the same arm (`BATCHES=claude_sg` in `ase/scripts/run25_gen.sh`); see
-[`ase/README.md`](ase/README.md).
+The A.S.E side no longer runs this arm: it ran the agent outside the cell container (see "Running"
+in [`ase/README.md`](ase/README.md)). Its stored results can still be reported.
 
 ### Where a run writes
 

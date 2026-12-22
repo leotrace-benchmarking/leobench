@@ -11,7 +11,7 @@ cd "$ASE"
 DS=${DS:-data/inscope_v2.json}; OUT=${OUT:-outputs/inscope}; W=${W:-8}; CYCLES=${CYCLES:-1}
 PIDDIR="$OUT/_genlogs"; . "$HERE"/_procs.sh
 pid_write verify_local
-BATCHES=${*:-"claude_raw claude_lp codex_raw codex_lp"}
+BATCHES=${*:-"claude_raw_sealed claude_lp_sealed codex_raw_sealed codex_lp_sealed"}
 say() { echo "[$(date '+%F %T')] $*" | tee -a "$OUT/_genlogs/verify_local.log"; }
 # The agent of a batch: from its directory (<agent>__<batch>) when exactly one exists, which also
 # covers <agent>:<arm> batches of any agent; else from the batch name's prefix.

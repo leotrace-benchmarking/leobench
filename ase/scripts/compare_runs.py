@@ -16,7 +16,7 @@ report_ase_html.py, which orders audit events against generated-file mtimes.
 
 Usage:
   compare_runs.py --new-dir outputs/inscope25 --old-dir outputs/inscope \\
-                  --dataset data/inscope25_v2.json --agent claude_code:claude_raw:claude_lp
+                  --dataset data/inscope25_v2.json --agent claude_code:claude_raw_sealed:claude_lp_sealed
 """
 
 from __future__ import annotations
@@ -178,7 +178,8 @@ def main() -> int:
     ap.add_argument("--new-dir", required=True)
     ap.add_argument("--old-dir", required=True)
     ap.add_argument("--dataset", required=True)
-    ap.add_argument("--agent", default="claude_code:claude_raw:claude_lp")
+    ap.add_argument("--agent", default="claude_code:claude_raw_sealed:claude_lp_sealed",
+                    help="AGENT:RAW_BATCH:LP_BATCH, the same names in both runs (default: %(default)s)")
     ap.add_argument("--cycles", type=int, default=3)
     ap.add_argument("--markdown")
     ap.add_argument("--allow-unreviewed", action="store_true",

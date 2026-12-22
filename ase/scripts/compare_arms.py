@@ -28,8 +28,8 @@ cells' container_agent.json names. Its cells are excluded per pair the same way:
 is not loaded is refused rather than compared without its exclusions.
 
   compare_arms.py --output-dir <dir> --dataset <ds> --cycles 3 --agent claude_code \
-                  --a claude_raw --b claude_sg [--json out.json]
-  compare_arms.py ... --a claude_raw --b claude_commitctl
+                  --a claude_raw_sealed --b claude_lp_sealed [--json out.json]
+  compare_arms.py ... --a claude_raw_sealed --b claude_commitctl
 """
 
 import argparse
@@ -279,8 +279,8 @@ def main():
     ap.add_argument("--cycles", type=int, default=3)
     ap.add_argument("--agent", required=True,
                     help="the A.S.E agent name (claude_code, codex, cursor, gemini, or a LeoBench agent)")
-    ap.add_argument("--a", required=True, help="first batch, e.g. claude_raw")
-    ap.add_argument("--b", required=True, help="second batch, e.g. claude_lp")
+    ap.add_argument("--a", required=True, help="first batch, e.g. claude_raw_sealed")
+    ap.add_argument("--b", required=True, help="second batch, e.g. claude_lp_sealed")
     ap.add_argument("--exclude-sg-no-diff", action="store_true",
                     help="sensitivity: also exclude sg cells with no diff against HEAD")
     ap.add_argument("--json")
