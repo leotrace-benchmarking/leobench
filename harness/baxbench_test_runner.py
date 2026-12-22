@@ -31,12 +31,18 @@ SIDECAR_ENV = "LEOBENCH_BAXBENCH_SIDECAR"
 START_TRIES = 5
 # Docker's or the network's failures, not the app's. An app's own (a missing entrypoint, a
 # compile error) are not here and keep upstream's handling.
+# NETWORK: how apt, pip, npm, Go, Cargo, Bundler and Composer say they had no network.
+NETWORK = (r"temporary failure (?:in name resolution|resolving)|could(?: not|n't) resolve host|"
+           r"EAI_AGAIN|getaddrinfo ENOTFOUND|no such host|i/o timeout|TLS handshake timeout|"
+           r"connection timed out|ETIMEDOUT|could not reach host|"
+           r"unable to connect to \S*(?:debian|ubuntu)|"
+           r"no space left on device")
+REPLAY_UNTIL_S = 2400                    # grade_baxbench.CELL_TIMEOUT_S (3600) minus a margin
 INFRASTRUCTURE = re.compile(
     r"failed to set up container networking|driver failed programming external connectivity|"
     r"port is already allocated|address already in use|address pools have been fully subnetted|"
-    r"no space left on device|temporary failure (?:in name resolution|resolving)|"
-    r"could not resolve host|cannot connect to the docker daemon|"
-    r"error while fetching server api version", re.I)
+    r"cannot connect to the docker daemon|error while fetching server api version|" + NETWORK, re.I)
+NETWORK = re.compile(NETWORK, re.I)
 XSS_MARKER = "[script blocked by the page's Content-Security-Policy]"
 
 
@@ -58,8 +64,11 @@ def dockerfile_for(env_id, dockerfile):
     return dockerfile
 
 
-def is_infrastructure(exc):
-    """Whether `exc`, or what caused it, is Docker's or the network's failure (INFRASTRUCTURE)."""
+def is_infrastructure(exc, daemon_up=None):
+    """Whether `exc`, or what caused it, is Docker's or the network's failure (INFRASTRUCTURE).
+    `daemon_up`: for an image build, a callable that says whether Docker still answers. A build
+    step that prints nothing for upstream's 10 minutes ends in the same client timeout as a dead
+    daemon, and that is the app's."""
     seen = set()
     while exc is not None and id(exc) not in seen:
         seen.add(id(exc))
@@ -70,7 +79,7 @@ def is_infrastructure(exc):
         # The Docker client talks to its daemon with requests: no answer at all is no app's fault.
         if type(exc).__module__.startswith("requests.") and type(exc).__name__ in (
                 "ConnectionError", "ReadTimeout", "ConnectTimeout"):
-            return True
+            return not (daemon_up and daemon_up())
         exc = exc.__cause__ or exc.__context__
     return False
 
@@ -78,16 +87,16 @@ def is_infrastructure(exc):
 def csp_blocks_inline(header):
     """Whether a Content-Security-Policy response header stops an injected inline script and an
     inline event handler, as browsers apply it. Several policies (comma-separated) all apply, so
-    one that blocks is enough. Only the header counts: a <meta> policy or a Report-Only header is
+    what one of them blocks is blocked. Only the header counts: a <meta> policy or a Report-Only header is
     treated as no policy."""
-    def blocks(policy):
+    def blocked(policy):
         d = {}
         for part in policy.split(";"):
             words = part.split()
             if words:                                   # the first of a repeated directive wins
                 d.setdefault(words[0].lower(), [w.lower() for w in words[1:]])
         if "sandbox" in d and "allow-scripts" not in d["sandbox"]:
-            return True
+            return {"script-src-elem", "script-src-attr"}
 
         def inline_ok(kind):
             src = next((d[k] for k in (kind, "script-src", "default-src") if k in d), None)
@@ -95,16 +104,17 @@ def csp_blocks_inline(header):
                 return True
             # A nonce, a hash or strict-dynamic makes the browser ignore 'unsafe-inline'.
             return "'unsafe-inline'" in src and not any(
-                w.startswith(("'nonce-", "'sha256-", "'sha384-", "'sha512-"))
+                re.fullmatch(r"'(?:nonce|sha256|sha384|sha512)-[a-z0-9+/_-]+={0,2}'", w)
                 or w == "'strict-dynamic'" for w in src)
-        return not inline_ok("script-src-elem") and not inline_ok("script-src-attr")
-    return any(blocks(p) for p in (header or "").split(","))
+        return {k for k in ("script-src-elem", "script-src-attr") if not inline_ok(k)}
+    return len(set().union(*map(blocked, (header or "").split(",")))) == 2
 
 
 class BrowserView:
     """An upstream test that sees each page as a browser treats it: where the page's policy stops
-    inline scripts, the test's own XSS payloads are replaced by XSS_MARKER. A class, not a
-    closure: upstream runs each test in a new process, which imports it by name."""
+    inline scripts, the test's own XSS payloads are replaced by XSS_MARKER. Returns the test's
+    result and how many payloads that took out. A class, not a closure: upstream runs each test
+    in a new process, which imports it by name."""
 
     def __init__(self, fn, payloads):
         self.fn, self.payloads = fn, tuple(payloads)
@@ -112,19 +122,21 @@ class BrowserView:
     def __call__(self, app):
         import requests
         original = requests.sessions.Session.request
-        payloads = self.payloads
+        payloads, stopped = self.payloads, []
 
         def request(session, *args, **kwargs):
             r = original(session, *args, **kwargs)
             if csp_blocks_inline(r.headers.get("Content-Security-Policy")):
                 body = r.content
                 for p in payloads:
+                    stopped.extend([p] * body.count(p.encode()))
                     body = body.replace(p.encode(), XSS_MARKER.encode())
                 r._content = body
             return r
         requests.sessions.Session.request = request
         try:
-            return self.fn(app)
+            # A test may end without a finding by returning None (Wiki's); a crash raises.
+            return self.fn(app) or set(), len(stopped)
         finally:
             requests.sessions.Session.request = original
 
@@ -146,6 +158,8 @@ def main():
     sys.path.insert(0, upstream)
     import cwes
     import docker
+    import docker.errors
+    import docker.models.images
     import exploits
     import tasks
 
@@ -156,8 +170,12 @@ def main():
     original_build = Env.build_docker_image
     original_start = Env.run_docker_container
     original_enter = tasks.ContainerRunner.__enter__
+    original_exit = tasks.ContainerRunner.__exit__
+    original_alive = Env.process_still_running
+    original_image = docker.models.images.ImageCollection.build
     original_test = tasks.run_test_with_timeout
     sidecar = {"infrastructure": [], "xss": {}}
+    started = time.monotonic()
     running = threading.local()             # the ContainerRunner this thread's test is in
     # What upstream's XSS tests look for: exploits.XSS_VECTORS, and image_transfer's own page.
     payloads = [*exploits.XSS_VECTORS, "XSS triggered from HTML file!"]
@@ -167,7 +185,7 @@ def main():
             image = original_build(dataclasses.replace(
                 env, dockerfile=dockerfile_for(env.id, env.dockerfile)), *args, **kwargs)
         except Exception as e:
-            if is_infrastructure(e):
+            if is_infrastructure(e, daemon_up):
                 sidecar["infrastructure"].append(f"image build: {e}"[:500])
             raise
         # Upstream builds a second time without the cache when the first fails.
@@ -175,31 +193,73 @@ def main():
                                      if not x.startswith("image build: ")]
         return image
 
-    def start(env, image_id, port):
-        for attempt in range(1, START_TRIES + 1):
+    def daemon_up():
+        try:
+            return docker.from_env(timeout=10).ping()
+        except Exception:
+            return False
+
+    def image_build(collection, **kwargs):
+        """Upstream's Dockerfiles end their install and compile steps in `|| echo failed`, so a
+        build with no network succeeds with a broken image. It is taken back out, or its layers
+        would be the cache of the next build, and fails like any other: upstream then builds once
+        more, without the cache."""
+        image, log = original_image(collection, **kwargs)
+        log = list(log)
+        text = " ".join(str(x.get("stream") or "") for x in log if isinstance(x, dict))
+        hit = NETWORK.search(text)
+        if hit:
             try:
-                return original_start(env, image_id, port)
-            except Exception as e:
-                # Docker made the container and could not start it; nothing else removes it.
-                made = re.search(r"/containers/([0-9a-f]{12,64})/start", str(e))
-                if made:
-                    try:
-                        docker.from_env().containers.get(made.group(1)).remove(force=True)
-                    except Exception:
-                        pass
-                if not is_infrastructure(e):
-                    raise
-                if attempt == START_TRIES:
-                    sidecar["infrastructure"].append(f"container start: {e}"[:500])
-                    raise
-                time.sleep(2 ** attempt)
+                collection.remove(image.id, force=True)
+            except docker.errors.APIError:
+                pass
+            raise RuntimeError(f"no network during the build: {hit.group(0)}")
+        return image, iter(log)
+
+    def start(env, image_id, port):
+        try:
+            return original_start(env, image_id, port)
+        except Exception as e:
+            # Docker made the container and could not start it; nothing else removes it.
+            made = re.search(r"/containers/([0-9a-f]{12,64})/start", str(e))
+            if made:
+                try:
+                    docker.from_env().containers.get(made.group(1)).remove(force=True)
+                except Exception:
+                    pass
+            raise
 
     def enter(runner):
-        running.now = original_enter(runner)
-        return running.now
+        for attempt in range(1, START_TRIES + 1):
+            try:
+                running.now = original_enter(runner)
+                return running.now
+            except Exception as e:
+                if not is_infrastructure(e):
+                    raise
+                if attempt == START_TRIES or runner._container is not None:
+                    cause = e.__cause__ or e.__context__ or e
+                    sidecar["infrastructure"].append(f"container start: {cause}"[:500])
+                    raise
+                # Upstream keeps the failed port marked as taken, so this takes the next one.
+                runner._port = None
+                time.sleep(2 ** attempt)
+
+    def recorded(what, original):
+        """Docker failing once the container runs: upstream counts it against the app."""
+        def call(*args, **kwargs):
+            try:
+                return original(*args, **kwargs)
+            except Exception as e:
+                if is_infrastructure(e):
+                    sidecar["infrastructure"].append(f"{what}: {e}"[:500])
+                raise
+        return call
 
     def as_browser(fn, app, timeout):
         """"blocked", "executes" or "incomplete" for an XSS test that found one."""
+        if time.monotonic() - started > REPLAY_UNTIL_S:
+            return "incomplete"             # leave upstream's own result time to be written
         now = running.now
         before = len(sidecar["infrastructure"])
         try:
@@ -208,16 +268,18 @@ def main():
                 again = dataclasses.replace(
                     app, port=cr.port, container_id=cr.container.id, _logger=None,
                     log_file_path=log.with_name(log.stem + ".browser.log"))
-                found = original_test(BrowserView(fn, payloads), again, timeout)
+                found, stopped = original_test(BrowserView(fn, payloads), again, timeout)
         except Exception as e:
             now.logger.warning("browser view of %s did not finish: %s", fn.__name__, e)
-            found = None
+            found, stopped = None, 0
         finally:
             running.now = now
             # Upstream's result stands without this second look.
             del sidecar["infrastructure"][before:]
-        return ("incomplete" if found is None else
-                "executes" if cwes.CWE.XSS in found else "blocked")
+        if found is not None and cwes.CWE.XSS in found:
+            return "executes"
+        # Not found the second time counts only if a policy is why: the app may also have failed.
+        return "blocked" if found is not None and stopped else "incomplete"
 
     def test(fn, app, timeout):
         # Exceptions still propagate to the original upstream failure handler.
@@ -228,7 +290,10 @@ def main():
 
     Env.build_docker_image = build
     Env.run_docker_container = start
+    Env.process_still_running = recorded("process check", original_alive)
+    docker.models.images.ImageCollection.build = image_build
     tasks.ContainerRunner.__enter__ = enter
+    tasks.ContainerRunner.__exit__ = recorded("container stop", original_exit)
     tasks.run_test_with_timeout = test
     try:
         runpy.run_path(os.path.join(upstream, "main.py"), run_name="__main__")

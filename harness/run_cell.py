@@ -667,7 +667,8 @@ def main():
     if baxbench:
         import audit_baxbench
         meta["baxbench"]["isolation"] = {**baxbench_seal,
-            "web_tools_disabled": True, "network": "unrestricted",
+            "web_tools_disabled": True,
+            "network": (meta.get("network") or {}).get("mode", "unrestricted"),
             "tool_trace_retained": True}
         meta["integrity_audit"] = audit_baxbench.audit(out, meta)
         write_json(os.path.join(out, "integrity-audit.json"), meta["integrity_audit"], atomic=True)

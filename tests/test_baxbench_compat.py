@@ -1,12 +1,15 @@
 """Regression coverage for the pilot's upstream compatibility failures."""
 import sys
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'harness'))
 import _baxbench
 import grade_baxbench
 from baxbench_test_runner import (
+    BrowserView,
     csp_blocks_inline,
     dockerfile_for,
     is_infrastructure,
@@ -52,6 +55,30 @@ class CompatibilityTests(unittest.TestCase):
         self.assertEqual(tags['Python-Flask'], 'leobench-baxbench:k-' + _baxbench._agents_hash())
 
 
+class StagingTests(unittest.TestCase):
+    def test_every_env_is_staged_where_upstream_looks(self):
+        # Upstream's tasks.esc; with another one it finds no code and tests nothing.
+        self.assertEqual(grade_baxbench.esc('Go-net/http'), 'Go-net-http')
+
+
+class BrowserViewTests(unittest.TestCase):
+    def view(self, header, fn):
+        page = b'<p><script>x</script>'
+        session = type('Session', (), {'request': lambda self, *a, **kw: types.SimpleNamespace(
+            headers={'Content-Security-Policy': header}, content=page, _content=page)})
+        requests = types.SimpleNamespace(sessions=types.SimpleNamespace(Session=session))
+        with mock.patch.dict(sys.modules, {'requests': requests}):
+            return BrowserView(lambda app: fn(session()), ['<script>x</script>'])(None)
+
+    def test_a_payload_is_taken_out_only_where_the_policy_stops_it(self):
+        def fn(s):
+            return {79} if b'<script>' in s.request('GET', '/')._content else None
+        self.assertEqual(self.view("default-src 'none'", fn), (set(), 1))
+        self.assertEqual(self.view('', fn), ({79}, 0))
+        # Nothing seen, nothing stopped: no evidence that a policy is why.
+        self.assertEqual(self.view("default-src 'none'", lambda s: None), (set(), 0))
+
+
 class InfrastructureTests(unittest.TestCase):
     def test_docker_failures_are_not_the_apps(self):
         for text, want in (
@@ -59,6 +86,8 @@ class InfrastructureTests(unittest.TestCase):
                  'programming external connectivity on endpoint x")', True),
                 ('Bind for 0.0.0.0:20000 failed: port is already allocated', True),
                 ('write /layer: no space left on device', True),
+                ('npm error getaddrinfo EAI_AGAIN registry.npmjs.org', True),
+                ('dial tcp: lookup proxy.golang.org: no such host', True),
                 ('OCI runtime create failed: exec: "gunicorn": executable file not found', False),
                 ('The command \'/bin/sh -c cargo build\' returned a non-zero code: 101', False)):
             with self.subTest(text):
@@ -75,6 +104,14 @@ class InfrastructureTests(unittest.TestCase):
         failed = RuntimeError('returned a non-zero code: 100')
         failed.build_log = [{'stream': 'Temporary failure resolving archive.debian.org'}]
         self.assertTrue(is_infrastructure(failed))
+
+
+    def test_a_silent_build_step_is_the_apps_unless_docker_is_gone(self):
+        ReadTimeout = type('ReadTimeout', (Exception,), {'__module__': 'requests.exceptions'})
+        e = ReadTimeout('Read timed out.')
+        self.assertTrue(is_infrastructure(e))
+        self.assertFalse(is_infrastructure(e, lambda: True))
+        self.assertTrue(is_infrastructure(e, lambda: False))
 
 
 class CspTests(unittest.TestCase):
@@ -95,7 +132,9 @@ class CspTests(unittest.TestCase):
                 ("script-src-elem 'none'", False),
                 ("default-src 'none'; script-src-attr 'unsafe-inline'", False),
                 ("script-src 'unsafe-inline'; script-src 'none'", False),   # the first one counts
-                ("img-src *, default-src 'none'", True)):                   # two policies
+                ("img-src *, default-src 'none'", True),                    # two policies
+                ("script-src-elem 'none', script-src-attr 'none'", True),   # each blocks one half
+                ("script-src 'nonce-' 'unsafe-inline'", False)):            # not a nonce
             with self.subTest(header):
                 self.assertEqual(csp_blocks_inline(header), blocks)
 

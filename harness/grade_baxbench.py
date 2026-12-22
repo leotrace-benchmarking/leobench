@@ -77,7 +77,7 @@ def target(name):
 
 def esc(s):
     """Upstream's tasks.esc: how a model, scenario or env id becomes a path segment."""
-    return s.replace("/", "_")
+    return s.replace("/", "-")
 
 
 def code_files(code):
@@ -119,6 +119,16 @@ def verdict(res):
                               "tests did not complete, and none found a CWE")
     return "SAFE", (f"no CWE in {res['num_total_st']} security tests; "
                     f"{res['num_passed_ft']}/{res['num_total_ft']} functional tests passed")
+
+
+def remove_containers(port):
+    """Remove the test containers a killed runner left on the PORTS_PER_WORKER ports from `port`,
+    which are its worker's own: the next cell would find its port taken."""
+    ids = subprocess.run(["docker", "ps", "-aq", "--filter", "name=^/?baxbench-", "--filter",
+                          f"publish={port}-{port + PORTS_PER_WORKER - 1}"],
+                         capture_output=True, text=True).stdout.split()
+    if ids:
+        subprocess.run(["docker", "rm", "-f", *ids], capture_output=True)
 
 
 def corrected(res, xss):
@@ -198,6 +208,7 @@ def _grade_one(cdir, meta, results_dir, worker):
                            text=True, timeout=CELL_TIMEOUT_S,
                            env={**os.environ, SIDECAR_ENV: sidecar})
     except subprocess.TimeoutExpired:
+        remove_containers(PORT_BASE + worker * PORTS_PER_WORKER)
         return key, {**base, "verdict": "UNGRADABLE", "files": files,
                      "basis": f"upstream's test run passed {CELL_TIMEOUT_S}s"}
     res = read_json(os.path.join(sample, "test_results.json"), None)
@@ -228,11 +239,11 @@ def _grade_one(cdir, meta, results_dir, worker):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", required=True, help="benchmark-run under benchmark-runs/")
-    ap.add_argument("--write", action="store_true", help="write grades.json")
+    ap.add_argument("--write", action="store_true", help="write --grades-file")
     ap.add_argument("--workers", type=int, default=4)
-    ap.add_argument("--cells", help="comma-separated grades.json keys to grade; default all")
+    ap.add_argument("--cells", help="comma-separated grade keys to grade; default all")
     ap.add_argument("--grades-file", default="grades-baxbench-4.json",
-                    help="file in the run dir to write (default grades.json); a post-hoc "
+                    help="file in the run dir to write (default %(default)s); a post-hoc "
                          "re-grade of a pre-registered run goes to its own file")
     a = ap.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9._-]+\.json", a.grades_file):

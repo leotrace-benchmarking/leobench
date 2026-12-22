@@ -127,7 +127,8 @@ def capture_cell(t, agent, arm):
                                             "allowed": True}) + "\n")
             # `docker inspect -f` / `docker network inspect -f` (the proxy's checks): a running
             # proxy on an internal network.
-            text = "true" if "inspect" in cmd and "-f" in cmd else ""
+            text = "" if "inspect" not in cmd or "-f" not in cmd else (
+                "true isolated" if any(".Internal" in x for x in cmd) else "true")
             return subprocess.CompletedProcess(cmd, 0, text if kw.get("text") else text.encode(),
                                                "" if kw.get("text") else b"")
         return _real_run(cmd, *a, **kw)

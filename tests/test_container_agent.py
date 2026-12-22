@@ -150,7 +150,8 @@ class RunFakeDocker(unittest.TestCase):
                     rc = self.docker_hook(cmd) or 0         # the agent's exit code
             # `docker inspect -f ...` / `docker network inspect -f ...` (the egress proxy's
             # checks): answer "true", a running proxy on an internal network.
-            text = "true" if "inspect" in cmd and "-f" in cmd else ""
+            text = "" if "inspect" not in cmd or "-f" not in cmd else (
+                "true isolated" if any(".Internal" in x for x in cmd) else "true")
             out = text if kw.get("text") else text.encode()
             return subprocess.CompletedProcess(cmd, rc, out, out)
         return _real_run(cmd, *a, **kw)

@@ -1,6 +1,7 @@
 """LEO-1231: closed-task cells reach the model API and the LeoPrevent server only, and a cell
 another model did the work in is not a result."""
 import base64
+import contextlib
 import http.client
 import json
 import os
@@ -70,6 +71,18 @@ class Allowlist(unittest.TestCase):
             _egress.docker_args(p, "a@b:c")
         with self.assertRaises(ValueError):     # never a network of another kind
             _egress.docker_args("p", "leobench-cell-1")
+
+
+class OldDocker(unittest.TestCase):
+    def test_a_docker_that_cannot_hide_the_host_is_refused(self):
+        def run(cmd, **kw):
+            if cmd[:2] == ["docker", "version"]:
+                return subprocess.CompletedProcess(cmd, 0, "26.1.4\n", "")
+            self.assertEqual(cmd[:3], ["docker", "network", "inspect"])
+            return subprocess.CompletedProcess(cmd, 1, "", "not found")
+        with unittest.mock.patch.object(_egress.subprocess, "run", run), \
+                self.assertRaisesRegex(SystemExit, "Docker 28"):
+            _egress._ensure_locked(_egress.PROXY_PREFIX + "-0123456789", "i", [])
 
 
 class Prune(unittest.TestCase):
@@ -247,9 +260,11 @@ class Proxy(unittest.TestCase):
 
     def test_a_chunked_body_is_refused_not_dropped(self):
         c = http.client.HTTPConnection("127.0.0.1", self.proxy.server_address[1], timeout=10)
-        c.request("POST", f"http://127.0.0.1:{self.up_port}/review", body=iter([b"x"]),
-                  headers={"Proxy-Authorization": self.AUTH.split(": ", 1)[1]},
-                  encode_chunked=True)
+        # The proxy may answer and close before the client has sent the body.
+        with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+            c.request("POST", f"http://127.0.0.1:{self.up_port}/review", body=iter([b"x"]),
+                      headers={"Proxy-Authorization": self.AUTH.split(": ", 1)[1]},
+                      encode_chunked=True)
         self.assertEqual(c.getresponse().status, 411)
 
     def test_an_untagged_request_is_asked_for_its_tag(self):
