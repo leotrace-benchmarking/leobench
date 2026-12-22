@@ -166,8 +166,9 @@ To keep part of the plan free, start `grid_guard.sh` beside it, or beside `run25
 first cell runs. Every 15 minutes it asks the account how much is left, with one short request. With
 5% left of the five-hour or the weekly window (`QUOTA_FLOOR_5H`, `QUOTA_FLOOR_WEEK`) it stops the
 run, `claude_windows.sh` included, and itself, until a person starts them again. Between two looks the
-cells can still take the plan below that. To wait out spent five-hour windows and still keep a quarter
-of the week, switch the first floor off:
+cells can still take the plan below that, and a window that Claude leaves out of its answer is not
+checked that time. To wait out spent five-hour windows and still keep a quarter of the week, switch
+the first floor off:
 
 ```bash
 OUT=$O AGENT=claude ENV_FILE=<file with the CLAUDE_CODE_OAUTH_TOKEN of the cells> \

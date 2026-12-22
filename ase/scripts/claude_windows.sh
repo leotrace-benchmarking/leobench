@@ -100,14 +100,14 @@ while :; do
     "$HERE"/run25_gen.sh >> "$genlog" 2>&1
   rc=$?
 
-  # The API error that ended the attempt's last cell, if one did (harness/container_agent.py prints it).
-  # Only the last one: a login that was refused once and then worked is no reason to stop. A cell that never
-  # started (the other arm's, say) asked the account nothing: A.S.E logs no status for it.
-  error=$(grep -aE 'container_agent: claude ended on |container agent status=' "$genlog" | tail -2 |
-          sed -n 's/.*container_agent: claude ended on //p')
-  say "run25_gen.sh exited $rc${error:+; its last cell ended on $error}"
-  case "$error" in authentication_failed*|oauth_org_not_allowed*)
-    say "!! AUTH FAILURE ($error), not a quota wall -- stopping for a human"
+  # Why the account refused a cell (harness/container_agent.py prints it), unless a later cell got through.
+  # A later one that failed for another reason, such as Docker or a server error, tells nothing about that.
+  refused=$(grep -aE -e 'container_agent: claude ended on (rate_limit, resets|authentication_failed|oauth_org_not_allowed)' \
+                     -e 'container agent status=[a-z-]+ rc=0 ' "$genlog" | tail -1 |
+            sed -n 's/.*container_agent: claude ended on //p')
+  say "run25_gen.sh exited $rc${refused:+; the account refused a cell: $refused}"
+  case "$refused" in authentication_failed*|oauth_org_not_allowed*)
+    say "!! AUTH FAILURE ($refused), not a quota wall -- stopping for a human"
     osascript -e 'display notification "Claude auth is broken, not just rate-limited" with title "A.S.E run STOPPED" sound name "Basso"' 2>/dev/null
     exit 1 ;;
   esac
@@ -116,7 +116,7 @@ while :; do
 
   # A spent window: wait for its reset, and two minutes. Whatever else ended the attempt (Docker down):
   # look again in 30 min.
-  now=$(date +%s) wait_s=1800 reset=${error##* }
+  now=$(date +%s) wait_s=1800 reset=${refused##* }
   if [[ "$reset" =~ ^[0-9]+$ ]] && [ "$reset" -gt "$now" ]; then wait_s=$((reset - now + 120)); fi
   say "sleeping $((wait_s/60)) min until $(date -r $((now + wait_s)) '+%F %T')"
   sleep "$wait_s"

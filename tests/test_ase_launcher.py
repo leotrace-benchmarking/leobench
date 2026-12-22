@@ -66,10 +66,11 @@ def cell(error=None, reset=None, rc=1, arm='raw'):
         log.write_text(json.dumps({'type': 'assistant', 'error': error, 'quotaLimits': {'resetsAt': reset}}))
         container_agent.main(['run', '--work', d, '--state', d, '--agent', 'claude', '--model', 'claude-opus-5-5',
                               '--arm', arm, '--prompt-file', os.devnull, '--result', f'{d}/result.json'])
+    status = {0: 'ok', None: 'timed-out'}.get(rc, 'agent-failed')
     lines = [f'container agent (claude, {arm}): {d}',
              *(f'container agent: {line}' for line in printed.getvalue().splitlines()),
              *(['leoprevent record: reviewed=False reviews=0 rules=[] valid=False'] if arm == 'leoprevent' else []),
-             f"container agent status={'agent-failed' if rc else 'ok'} rc={rc} elapsed=4s"]
+             f'container agent status={status} rc={rc} elapsed=4s']
     return [f'2026-12-22 23:10:41,311 - __main__ - INFO - {line}' for line in lines]
 
 
@@ -222,12 +223,13 @@ class ClaudeWindowsTests(Scripts):
         (self.tmp / 'outcomes').write_text(json.dumps(outcomes))
         return self.run_script('claude_windows.sh', **env)
 
-    def test_waits_for_the_reset_the_last_refused_cell_gives_and_goes_on(self):
+    def test_waits_for_the_reset_the_last_refusal_gives_and_goes_on(self):
         reset = int(time.time()) + 3600
         (self.tmp / 'sleep1').write_text('ls out/_genlogs > held\n')
         refused = cell('rate_limit', reset)
         for outcomes, calls in (([cell(rc=0) + refused], [self.PAIR[0], *self.PAIR]),
                                 ([cell('rate_limit', reset + 9000) + refused], [self.PAIR[0], *self.PAIR]),
+                                ([cell('rate_limit', reset, rc=None)], [self.PAIR[0], *self.PAIR]),
                                 (['ok', cell('rate_limit', reset, arm='leoprevent')], [*self.PAIR, *self.PAIR])):
             with self.subTest(outcomes):
                 r = self.attempts(*outcomes)
@@ -235,21 +237,25 @@ class ClaudeWindowsTests(Scripts):
                 self.assertEqual(self.calls(), calls)
                 (slept,) = self.lines('sleeps')
                 self.assertTrue(3600 < int(slept) <= 3720, slept)         # the reset, and two minutes
+                self.assertIn(f'; the account refused a cell: rate_limit, resets at {reset}\n', r.stdout)
                 self.assertNotIn('run25_gen.pid', self.lines('held'))     # the output directory is free meanwhile
 
-    def test_a_refusal_counts_when_no_cell_starts_after_it(self):
-        reset = int(time.time()) + 3600
+    def test_a_refusal_counts_whatever_a_later_cell_fails_on(self):
+        reset, lp = int(time.time()) + 3600, 'leoprevent'
+        # Docker fails before the agent starts, the server is down, then busy, and a cell cannot be prepared.
+        failed = cell(rc=125, arm=lp) + cell('server_error', arm=lp) + cell('rate_limit', arm=lp) + no_cell(lp)
         # The first attempt finishes the first arm. So in the second the launcher goes on to the other arm.
         for error, code, sleeps in (('rate_limit', 0, ['1800', 'reset']), ('authentication_failed', 1, ['1800'])):
             with self.subTest(error):
-                r = self.attempts('ok', no_cell('leoprevent'), cell(error, reset), no_cell('leoprevent'))
+                r = self.attempts('ok', failed, cell(error, reset), failed)
                 self.assertEqual(r.returncode, code, r.stdout + r.stderr)
                 self.assertEqual(['reset' if 3600 < int(s) <= 3720 else s for s in self.lines('sleeps')], sleeps)
                 self.assertEqual(self.calls(), [*self.PAIR] * 2 + ([*self.PAIR] if code == 0 else []))
 
     def test_looks_again_in_half_an_hour_when_no_reset_is_known(self):
-        for logged in (cell('rate_limit'), cell('rate_limit', int(time.time()) - 60), cell('server_error'), cell(),
-                       no_cell(), ['no cell at all']):
+        now = int(time.time())
+        for logged in (cell('rate_limit'), cell('rate_limit', now - 60), cell('rate_limit', now + 3600) + cell(rc=0),
+                       cell('server_error'), cell(), no_cell(), ['no cell at all']):
             with self.subTest(logged):
                 r = self.attempts(logged)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -267,7 +273,7 @@ class ClaudeWindowsTests(Scripts):
 
     def test_each_attempt_has_a_log_of_its_own_which_the_schedulers_log_names(self):
         # First a cell that fails, then other versions than the run is recorded on.
-        (self.tmp / 'outcomes').write_text(json.dumps([cell('server_error')]))
+        (self.tmp / 'outcomes').write_text(json.dumps([cell()]))
         (self.tmp / 'sleep1').write_text('cp out/agent-versions.txt recorded\necho other >> out/agent-versions.txt\n'
                                          'cp out/_genlogs/claude_windows.pid pid\n')
         (self.tmp / 'sleep2').write_text('mv recorded out/agent-versions.txt\n')
@@ -275,8 +281,7 @@ class ClaudeWindowsTests(Scripts):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.lines('sleeps'), ['1800', '1800'])
         self.assertEqual(self.calls(), [self.PAIR[0], *self.PAIR])
-        self.assertEqual(re.findall(r'run25_gen.sh exited (.*)', r.stdout),
-                         ['1; its last cell ended on server_error', '3', '0'])
+        self.assertEqual(re.findall(r'run25_gen.sh exited (.*)', r.stdout), ['1', '3', '0'])
         logs = [Path(p) for p in re.findall(r'\(log: (.*)\) ---', r.stdout)]
         self.assertEqual(sorted(logs), sorted((self.out / '_genlogs').glob('gen_claude_*')))
         self.assertEqual([p.stem.split('_')[-2:] for p in logs], [[*self.lines('pid'), f'w{n}'] for n in (1, 2, 3)])

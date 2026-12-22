@@ -255,7 +255,8 @@ class RunFakeDocker(unittest.TestCase):
                 (1, [spent], "container_agent: claude ended on rate_limit, resets at 1797984640\n"),
                 (1, [{"type": "assistant", "error": "authentication_failed"}],
                  "container_agent: claude ended on authentication_failed\n"),
-                (1, [], ""), (0, [spent], ""), (None, [spent], "")):
+                (None, [spent], "container_agent: claude ended on rate_limit, resets at 1797984640\n"),   # timed out
+                (1, [], ""), (0, [spent], "")):
             with self.subTest(rc=rc, log=log), contextlib.redirect_stderr(io.StringIO()) as err:
                 proj = os.path.join(self.state, "_claude", "projects", "p")
                 os.makedirs(proj, exist_ok=True)
