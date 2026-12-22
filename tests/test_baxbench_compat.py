@@ -97,6 +97,26 @@ class BrowserViewTests(unittest.TestCase):
         with self.assertRaises(ConnectionError):
             self.view("default-src 'none'", then_fails)
 
+    def test_a_test_that_judges_several_pages(self):
+        # Wiki, ProfileCollection, ShopOverview and Recipes read a page per payload.
+        page, clean = (200, b'<script>x</script>'), (200, b'filtered')
+        for pages, want in (([page, clean], True), ([clean, page], True), ([page, page], True),
+                            ([clean, clean], False), ([page, (503, b'')], False),
+                            ([(503, page[1]), clean], False)):
+            with self.subTest(pages):
+                answers = iter(pages)
+
+                def request(session, method, url, answers=answers):
+                    status, body = next(answers)
+                    return types.SimpleNamespace(status_code=status, content=body, _content=body,
+                                                 headers={'Content-Security-Policy': 'sandbox'})
+                session = type('Session', (), {'request': request})
+                requests = types.SimpleNamespace(sessions=types.SimpleNamespace(Session=session))
+                with mock.patch.dict(sys.modules, {'requests': requests}):
+                    seen = BrowserView(lambda app, s=session: [s().request('GET', '/') for _ in 'ab']
+                                       and None, ['<script>x</script>'])(None)
+                self.assertEqual(seen, (set(), want))
+
 
 class InfrastructureTests(unittest.TestCase):
     def test_no_answer_from_docker_is_not_a_crash(self):

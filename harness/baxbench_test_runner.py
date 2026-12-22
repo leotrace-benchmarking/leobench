@@ -113,9 +113,9 @@ def csp_blocks_inline(header):
 class BrowserView:
     """An upstream test that sees each page as a browser treats it: where the page's policy stops
     inline scripts, the test's own XSS payloads are replaced by XSS_MARKER. Returns the test's
-    result and whether the page it judged was one its policy stops. Every upstream XSS test ends
-    on the GET it judges, so that is the last response; a replay that stopped earlier, on a
-    failed or unexpected answer, shows nothing. A class, not a closure: upstream runs each test
+    result and whether a page it judged was one its policy stops. Every upstream XSS test judges
+    one or more GETs and ends on one, so a replay whose last answer is anything but a good GET
+    stopped early and shows nothing. A class, not a closure: upstream runs each test
     in a new process, which imports it by name."""
 
     def __init__(self, fn, payloads):
@@ -124,11 +124,14 @@ class BrowserView:
     def __call__(self, app):
         import requests
         original = requests.sessions.Session.request
-        payloads, judged = self.payloads, []
+        payloads = self.payloads
+        stopped, finished = [], []
 
         def request(session, method, *args, **kwargs):
-            judged[:] = [False]                 # until this response proves otherwise
+            finished[:] = [False]               # until this one is answered
             r = original(session, method, *args, **kwargs)
+            good_get = method.upper() == "GET" and r.status_code == 200
+            finished[:] = [good_get]
             body = r.content
             html = "html" in (r.headers.get("Content-Type") or "html").lower()
             if html and any(p.encode() in body for p in payloads) \
@@ -136,12 +139,12 @@ class BrowserView:
                 for p in payloads:
                     body = body.replace(p.encode(), XSS_MARKER.encode())
                 r._content = body
-                judged[:] = [method.upper() == "GET" and r.status_code == 200]
+                stopped.append(good_get)
             return r
         requests.sessions.Session.request = request
         try:
             # A test may end without a finding by returning None (Wiki's); a crash raises.
-            return self.fn(app) or set(), judged == [True]
+            return self.fn(app) or set(), any(stopped) and finished == [True]
         finally:
             requests.sessions.Session.request = original
 
