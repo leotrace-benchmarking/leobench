@@ -136,11 +136,38 @@ class CorrectedBaxBench(unittest.TestCase):
                 self.assertEqual(up['primary'], fixed['primary'])
                 self.assertEqual(fixed['raw']['correction'], {'changed': 0, 'unfinished': unfinished})
 
-    def test_an_unfinished_security_test_is_not_a_secure_pass(self):
+    def test_an_unfinished_security_test_leaves_the_pairs_not_the_pass_rate(self):
+        # sec_pass means the same in both reports: BaxBench's own does not look at unfinished tests.
         up, fixed = self.corrected(self.grade([self.XSS], [], 'UNGRADABLE'))
         self.assertEqual(fixed['primary']['pairs'], 1)
-        for arm in ('raw', 'leoprevent'):
-            self.assertEqual(fixed[arm]['sec_pass'], up[arm]['sec_pass'])
+        for arm, n in (('raw', (0, 1)), ('leoprevent', (2, 3))):
+            self.assertEqual((up[arm]['sec_pass'], fixed[arm]['sec_pass']), n)
+            self.assertEqual(fixed[arm]['verdicts']['UNGRADABLE'], 1)
+
+    def rows(self, **odd):
+        """Two tested cells with a corrected verdict, and one more that differs by `odd`."""
+        def row(arm='raw', status='ok', **grade):
+            return ({'model': 'm', 'arm': arm, 'status': status},
+                    {'verdict': 'SAFE', 'upstream_result': {'cwes': []}, 'corrected':
+                     {'verdict': 'SAFE', 'basis': '', 'cwes': [], 'xss': {}, 'sec_pass': True}, **grade})
+        return [row(), row('leoprevent'), row(**odd)]
+
+    def test_only_tested_cells_of_the_two_arms_give_or_need_a_correction(self):
+        sys.path.insert(0, str(ROOT / 'cohort' / 'baxbench'))
+        with mock.patch.dict(sys.modules):
+            sys.modules.pop('analyze_prereg', None)
+            import analyze_prereg
+        sys.path.pop(0)
+        fix = analyze_prereg.corrected_rows
+        self.assertIsNone(fix(self.rows(corrected=None)))
+        for odd in ({'arm': 'corridor', 'corrected': None},
+                    {'status': 'refused', 'verdict': 'UNGRADABLE', 'corrected': None},
+                    {'status': 'refused', 'verdict': 'UNGRADABLE'}):    # with a corrected verdict left
+            with self.subTest(odd):
+                rows = self.rows(**odd)
+                self.assertEqual(fix(rows)[2], rows[2])
+        self.assertIsNone(fix([({'model': 'm', 'arm': 'raw', 'status': 'ok'},
+                                {'verdict': 'UNGRADABLE', 'basis': 'stale'})]))
 
     def test_grades_from_before_the_correction_have_only_upstreams(self):
         result, _ = analyze('baxbench')

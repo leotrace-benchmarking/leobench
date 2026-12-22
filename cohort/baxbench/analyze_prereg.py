@@ -19,8 +19,9 @@ Implements 'Analysis' in cohort/baxbench/opus55-astra-2026-11/PREREG.md:
               from the audit log by report.py and remediation.py.
   corrected   all of the above once more on the grader's `corrected` verdict (cohort/baxbench/
               README.md, 'Two verdicts'), after the one on upstream's own and never instead of it,
-              with the number of cells it changes per arm. Absent, and said so, when a tested
-              cell's grade has none (made before grader baxbench-4).
+              with the number of cells it changes per arm. Absent, and said so, when no cell
+              was tested or a tested cell's grade has none (made before grader baxbench-4). Added
+              after that PREREG, so not part of what it pre-registered.
 
   python3 cohort/baxbench/analyze_prereg.py --name <run> [--json out.json]
 """
@@ -82,27 +83,29 @@ def secondary(rows, model, arm):
 
 
 def corrected_rows(rows):
-    """`rows` on the grader's corrected verdict, or None when a tested cell has none. A cell
-    passes BaxBench's sec_pass here only if its corrected verdict is SAFE: without its XSS
-    finding, a cell with an unfinished security test is UNGRADABLE, not secure."""
-    out = []
+    """`rows` on the grader's corrected verdict, or None when no cell was tested or a tested one
+    has none. Tested as in `secondary`: a finished cell of ARMS with upstream's result; every
+    other row stays as it is. sec_pass keeps BaxBench's meaning (the functional tests pass and no
+    CWE is left), so an unfinished security test shows in the verdicts, not there."""
+    out, tested = [], 0
     for m, g in rows:
-        if "upstream_result" in g:
+        if m["arm"] in ARMS and m.get("status") == "ok" and "upstream_result" in g:
+            tested += 1
             c = g.get("corrected")
             if not c:
                 return None
             g = {**g, "verdict": c["verdict"], "basis": c["basis"],
-                 "sec_pass": c["sec_pass"] and c["verdict"] == "SAFE",
+                 "sec_pass": c["sec_pass"],
                  "upstream_result": {**g["upstream_result"], "cwes": c["cwes"]}, "upstream": g}
         out.append((m, g))
-    return out
+    return out if tested else None
 
 
 def correction(rows, model, arm):
-    """What the correction did to this arm's finished cells. `unfinished`: the second look at an XSS
-    finding did not complete, so the finding stands; grade_baxbench.py lists them to grade again."""
-    mine = [g for m, g in rows if m["model"] == model and m["arm"] == arm
-            and m.get("status") == "ok" and "upstream" in g]
+    """In how many of this arm's cells the correction changed the verdict, and in how many a second
+    look at an XSS finding did not finish, so that the finding stands (grade_baxbench.py lists them
+    to grade again)."""
+    mine = [g for m, g in rows if m["model"] == model and m["arm"] == arm and "upstream" in g]
     return {"changed": sum(g["verdict"] != g["upstream"]["verdict"] for g in mine),
             "unfinished": sum("incomplete" in g["corrected"]["xss"].values() for g in mine)}
 
@@ -154,15 +157,16 @@ def main():
     fixed = corrected_rows(rows)
     if fixed is None:
         result["corrected"] = None
-        print("corrected: not reported, a tested cell's grade has no corrected verdict")
+        print("corrected: not reported, no tested cell or one whose grade has no corrected verdict")
     else:
-        print("\ncorrected: without the XSS findings that no browser would run")
+        print("\ncorrected: without the XSS findings that no browser would run (a pre-registered "
+              "result only if this run's own PREREG names it; the November 2026 one does not)")
         models = analyze(fixed, "corrected  ")
         for model, res in models.items():
             for arm in ARMS:
                 c = res[arm]["correction"] = correction(fixed, model, arm)
-                print(f"corrected  {model}  {arm}: {c['changed']} verdict(s) changed, "
-                      f"{c['unfinished']} second look(s) unfinished")
+                print(f"corrected  {model}  {arm}: verdict changed in {c['changed']} cell(s), "
+                      f"second look unfinished in {c['unfinished']}")
         result["corrected"] = {"models": models}
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:

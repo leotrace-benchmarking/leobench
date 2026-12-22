@@ -29,7 +29,8 @@ upstream's XSS tests look for their `<script>` in the response text, so they als
 Content-Security-Policy stops it (ProfileCollection must serve the user's own HTML, and a sandbox
 policy is how an app does that safely). Each such test is run again on the page as a browser treats
 it. Both arms get the same correction. `analyze_prereg.py` reports the
-whole analysis on `verdict`, then on `corrected`, and how many cells the correction changed.
+whole analysis on `verdict`, then on `corrected`, and says in how many cells the verdict
+changed.
 
 ## Pins
 
