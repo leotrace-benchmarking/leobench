@@ -97,14 +97,16 @@ def probe_prompt(sender):
     return f"{label} quota check from {sender}, reply ok"
 
 
-def claude_reading(token=None):
-    """{'5h': (used%, reset_epoch), 'week': (used%, reset_epoch)} or None, for this process's
-    Claude credential, or for `token` (an OAuth token) when given."""
-    env = None
+def claude_limit_events(token=None):
+    """The rate_limit_info of each rate_limit_event of one trivial `claude -p` ([]: it gave none),
+    for this process's Claude credential, or for `token` (an OAuth token) when given."""
+    env, isolate = None, []
     if token:
-        # Without what would point `claude` at another credential or provider than this token.
+        # Nothing on this machine may name another credential or provider than this token: not its
+        # environment, and not its Claude settings.
         env = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC_", "CLAUDE_CODE_USE_"))}
         env["CLAUDE_CODE_OAUTH_TOKEN"] = token
+        isolate = ["--setting-sources", ""]
     try:
         out = subprocess.run(
             # --no-session-persistence: a probe must leave no Claude Code session on disk. The
@@ -112,18 +114,24 @@ def claude_reading(token=None):
             # /tmp were turning up as chats in the operator's ChatGPT workspace (2026-10-23).
             ["claude", "-p", probe_prompt("harness/_limits.py claude_reading"),
              "--no-session-persistence", "--model", "claude-haiku-4-5-20251001",
-             "--output-format", "stream-json", "--verbose"],
+             "--output-format", "stream-json", "--verbose", *isolate],
             capture_output=True, text=True, timeout=120, cwd="/tmp", env=env).stdout
     except (OSError, subprocess.TimeoutExpired):
-        return None
+        return []
+    events = []
     for line in out.splitlines():
         try:
             ev = json.loads(line)
         except ValueError:
             continue
-        if ev.get("type") != "rate_limit_event":
-            continue
-        info = ev.get("rate_limit_info") or {}
+        if ev.get("type") == "rate_limit_event":
+            events.append(ev.get("rate_limit_info") or {})
+    return events
+
+
+def claude_reading(token=None):
+    """{'5h': (used%, reset_epoch), 'week': (used%, reset_epoch)} or None, from claude_limit_events."""
+    for info in claude_limit_events(token):
         w = info.get("unifiedWindows") or {}
         # The weekly window is always there. The 5-hour one is not: a verified Ultra account
         # has none (seen 2026-11-11), and requiring it left the reading None, which
@@ -136,11 +144,6 @@ def claude_reading(token=None):
                 win = w.get(name)
                 util = win.get("utilization") if isinstance(win, dict) else None
                 used = 100 * util if isinstance(util, (int, float)) and not isinstance(util, bool) else None
-                # Spent, whatever its percentage says: a window that refuses requests, or serves
-                # them as paid overage (above 100).
-                if used is not None and (used > 100 or (
-                        info.get("status") == "rejected" and info.get("rateLimitType") == name)):
-                    used = 100.0
                 out[key] = _window(used, win.get("resetsAt") if isinstance(win, dict) else None)
             return out if all(out.values()) else None
     return None

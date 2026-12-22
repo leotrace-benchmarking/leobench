@@ -32,17 +32,17 @@ class ClaudeReadingTests(unittest.TestCase):
         self.assertEqual(set(r), {"5h", "week"})
         self.assertAlmostEqual(r["5h"][0], 50.0)
 
-    def test_a_refusing_or_overage_window_is_spent_not_unreadable(self):
-        # As Claude Code 2.1.322 prints it for an account on paid overage.
-        line = json.dumps({"type": "rate_limit_event", "rate_limit_info": {
-            "status": "rejected", "rateLimitType": "five_hour", "isUsingOverage": True, "unifiedWindows": {
-                "five_hour": {"utilization": 1.04, "resetsAt": 1794900000},
-                "seven_day": {"utilization": 0.4, "resetsAt": 1794949200}}}})
-        for text, want in ((line, 100.0), (line.replace("1.04", "0.6"), 100.0),
-                           (line.replace("rejected", "allowed").replace("1.04", "0.6"), 60.0)):
-            with mock.patch.object(_limits.subprocess, "run", return_value=mock.Mock(stdout=text)):
-                r = _limits.claude_reading("tok")
-            self.assertEqual((r["5h"][0], r["week"][0]), (want, 40.0))
+    def test_a_given_token_is_the_only_credential_claude_can_find(self):
+        """Claude Code prefers an API key or another token, from its environment or its settings."""
+        mine = {"ANTHROPIC_API_KEY": "k", "ANTHROPIC_AUTH_TOKEN": "t", "ANTHROPIC_BASE_URL": "http://x",
+                "CLAUDE_CODE_USE_BEDROCK": "1", "PATH": "p"}
+        with mock.patch.object(_limits.subprocess, "run", return_value=mock.Mock(stdout="")) as run, \
+                mock.patch.dict(os.environ, mine, clear=True):
+            self.assertEqual((_limits.claude_limit_events("tok"), _limits.claude_limit_events()), ([], []))
+        given, own = run.call_args_list
+        self.assertEqual(given.kwargs["env"], {"PATH": "p", "CLAUDE_CODE_OAUTH_TOKEN": "tok"})
+        self.assertEqual(given.args[0], [*own.args[0], "--setting-sources", ""])
+        self.assertIsNone(own.kwargs["env"])
 
     def test_no_weekly_window_is_no_reading(self):
         five = {"five_hour": {"utilization": 0.5, "resetsAt": 1794900000}}

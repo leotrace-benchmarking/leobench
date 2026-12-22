@@ -7,7 +7,8 @@
 #
 # TWO HARD CONSTRAINTS:
 #  1. Batches must never run concurrently. They share per-instance repo clones and race on
-#     os.makedirs(raw_repo_dir) in invoke.py. So wait for any running orchestrator to exit first.
+#     os.makedirs(raw_repo_dir) in invoke.py. So run25_gen.sh waits for a run that is already active
+#     in this output directory.
 #  2. run25_gen.sh's zero-success guard exits 1 when a batch records no successes. During a spent
 #     window that is EXPECTED, not fatal -- so a non-zero exit here means "wait", and only a
 #     genuine auth failure is treated as fatal.
@@ -20,8 +21,6 @@ cd "$ASE"
 DS=${DS:-data/inscope_v2.json}
 CTX=${CTX:-data/inscope_context.json}
 OUT=${OUT:-outputs/inscope}
-PIDDIR="$OUT/_genlogs"; . "$HERE"/_procs.sh
-pid_write claude_windows
 LOG="$OUT/_genlogs/claude_windows.log"
 ATTEMPT="$OUT/_genlogs/claude_windows.attempt"  # touched when an attempt starts
 # A.S.E records one entry per instance PER CYCLE, so the completion target scales with
@@ -33,9 +32,16 @@ CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-5}
 # was silently ignored and asking for one arm regenerated both.
 BATCHES=${BATCHES:-"claude_raw_sealed claude_lp_sealed"}
 for b in $BATCHES; do
-  case "$b" in claude_raw_sealed|claude_lp_sealed|claude_commitctl) continue ;; esac
-  echo "claude_windows.sh finishes claude_raw_sealed, claude_lp_sealed and claude_commitctl, not '$b'" >&2; exit 2
+  case "$AUTH:$b" in
+    subscription:claude_raw_sealed|subscription:claude_lp_sealed|subscription:claude_commitctl) ;;
+    api-key:claude_raw_sealed|api-key:claude_commitctl) ;;
+    *) echo "claude_windows.sh cannot finish '$b' with AUTH=$AUTH. It takes claude_raw_sealed and claude_commitctl" \
+            "(AUTH=subscription or api-key) and claude_lp_sealed (AUTH=subscription)" >&2
+       exit 2 ;;
+  esac
 done
+PIDDIR="$OUT/_genlogs"; . "$HERE"/_procs.sh
+pid_write claude_windows
 export LEOBENCH_RUN="${LEOBENCH_RUN:-$(basename "$OUT")}"  # names the run in the usage probe
 TOTAL=$(python3 -c "import json;print(len(json.load(open('$DS'))) * $CYCLES)")
 
@@ -53,19 +59,23 @@ print(sum(1 for v in d.values() if v.get('success')))" 2>/dev/null || echo 0
 
 window_wait() {  # seconds until the spent window resets; 0 when none is spent, or unknown
   [ "$AUTH" = subscription ] || { echo 0; return; }
-  # The cells' account, from the same env file as run25_gen.sh gives them.
-  LEOPREVENT_ENV_FILE="${LEOPREVENT_ENV_FILE:-${LEOPREVENT_HOME:-}/server/.env}" \
+  # The cells' account, from the env file that run25_gen.sh gives them (none on a raw run without one).
+  LEOPREVENT_ENV_FILE="${LEOPREVENT_ENV_FILE:-${LEOPREVENT_HOME:+$LEOPREVENT_HOME/server/.env}}" \
     python3 "$HERE"/_window_wait.py 2>/dev/null || echo 0
 }
 
 auth_broken() {  # this attempt ended on a refused login, as distinct from a spent quota
-  # What a cell's `claude -p` printed is in its conversation.txt, not in the batch log. Only the first
-  # line counts, since an answer can quote this text, and only the last cell: a login that was refused
-  # once and then worked is no reason to stop.
-  local last
-  last=$(find "$OUT"/generated_code/claude_code__*/_security -name conversation.txt -newer "$ATTEMPT" \
-    -exec ls -t {} + 2>/dev/null | head -1)
-  [ -n "$last" ] && head -1 "$last" | grep -qaE '^(Failed to authenticate|Your organization has disabled)'
+  # A cell's own record says so, not the batch log: it failed, and what its `claude -p` printed starts
+  # like this. The last cell decides: a login that was refused once and then worked is no reason to stop.
+  python3 - "$OUT/generated_code" "$ATTEMPT" $BATCHES <<'PY' 2>/dev/null
+import glob, json, os, sys
+root, attempt, *batches = sys.argv[1:]
+cells = [c for b in batches for c in glob.glob(f"{glob.escape(root)}/claude_code__{b}/_security/*/container_agent.json")]
+last = max((c for c in cells if os.path.getmtime(c) > os.path.getmtime(attempt)), key=os.path.getmtime)
+with open(last) as record, open(os.path.join(os.path.dirname(last), "conversation.txt"), errors="replace") as printed:
+    refused = ("Failed to authenticate", "Your organization has disabled", "Invalid API key")
+    sys.exit(0 if json.load(record)["returncode"] and printed.readline().startswith(refused) else 1)
+PY
 }
 
 progress() {  # "claude_raw_sealed 3/114, claude_lp_sealed 2/114"
@@ -78,14 +88,7 @@ all_done() {
 
 say "=== claude scheduler starting (batches: $BATCHES; need $TOTAL each, auth=$AUTH, model=$CLAUDE_MODEL) ==="
 
-# Constraint 1: never overlap with another orchestrator.
-while pid_alive run25_gen run25_gen.sh; do
-  say "another batch run is active; waiting for it to finish before touching Claude"
-  sleep 120
-done
-
-# A restarted scheduler goes on counting, so that every attempt has a log of its own.
-attempt=$(find "$OUT/_genlogs" -name 'gen_claude_w*.log' | wc -l)
+attempt=0
 while :; do
   say "progress: $(progress)"
 
@@ -106,6 +109,8 @@ while :; do
   fi
 
   attempt=$((attempt+1))
+  # A log of its own for every attempt: an earlier scheduler may have left some.
+  while [ -e "$OUT/_genlogs/gen_claude_w${attempt}.log" ]; do attempt=$((attempt+1)); done
   say "--- window attempt $attempt: running $BATCHES ---"
   touch "$ATTEMPT"
   genlog="$OUT/_genlogs/gen_claude_w${attempt}.log"

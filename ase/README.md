@@ -88,13 +88,13 @@ left out are different in kind and should not be conflated:
 
 Every batch runs its agent in the cell container: `<agent>_raw_sealed`, `<agent>_lp_sealed`,
 `<agent>_commitctl`, or `<agent>:<arm>[:<batch id>]` for any other agent or arm. Without `BATCHES`,
-`run25_gen.sh` runs both arms of Claude and Codex.
+`run25_gen.sh` runs both arms of Claude and Codex. An output directory takes one run at a time: a
+second one waits for the first to finish.
 
 The older batches that ran the agent on this machine (`claude_raw`, `claude_lp`, `claude_sg`,
 `codex_raw`, `codex_lp`) are refused, because a Claude run that failed there could be filed as a
-finished one. Results already stored under those names can still be verified and reported. Name them:
-`verify_local.sh claude_raw claude_lp`, `verify_host.sh --batch claude_raw`,
-`report_ase.py --agent claude_code:claude_raw:claude_lp`; `report_ase_html.py` finds them itself.
+finished one. Results already stored under those names can still be verified and reported, by name
+(below).
 
 What only those older batches could do is not available now: AWS Bedrock (`AUTH=bedrock`), the
 security-guidance arm, and Claude's leoprevent arm on an API key (`claude_lp_sealed` needs
@@ -126,6 +126,19 @@ $L/scripts/report_ase_html.py --output-dir $O --dataset $L/cohorts/inscope25_v2.
   --context $L/cohorts/inscope25_context.json --cycles 3 --output report.html
 ```
 
+For results stored under the older names, name the batches. With `D` the dataset of that run and `C`
+its context:
+
+```bash
+DS=$D OUT=$O CYCLES=3 $L/scripts/verify_local.sh claude_raw claude_lp
+$L/scripts/report_ase.py --output-dir $O --dataset $D --agent claude_code:claude_raw:claude_lp
+$L/scripts/report_ase_html.py --output-dir $O --dataset $D --context $C --cycles 3 \
+  --spec "claude_code:<label>:claude_raw:claude_lp" --output report.html
+```
+
+`scripts/verify_host.sh`, which verifies on another machine, takes them too (`--batch claude_raw`; its
+header has the usage).
+
 `scripts/claude_windows.sh` runs the generation across subscription quota windows, and
 `scripts/compare_runs.py` compares two runs on the same instances. The report takes each cell's
 review evidence (did LeoPrevent raise anything, which rules, how many review calls) from that
@@ -135,12 +148,15 @@ cells all record their model.
 
 ## Quota floors
 
-Before each attempt, `claude_windows.sh` asks the Claude account the cells run on for its live usage.
-At 5% of the five-hour window or 25% of the weekly window remaining it waits for that window to
-reset (`WINDOW_STOP_AT_5H` / `WINDOW_STOP_AT_7D`, or `WINDOW_STOP_AT` for both, e.g. 0.98 to use
-more of them), as it does for a window that already refuses requests or bills them as overage. This
-needs the `claude` command on this machine; without it, an attempt runs until the limit stops it and
-is retried every 30 minutes.
+Before and after each attempt, `claude_windows.sh` asks the Claude account the cells run on for its
+live usage. At 5% of the five-hour window or 25% of the weekly window remaining it waits for that
+window to reset (`WINDOW_STOP_AT_5H` / `WINDOW_STOP_AT_7D`, or `WINDOW_STOP_AT` for both, e.g. 0.98 to
+use more of them). When the account refuses requests or serves them as paid overage, it waits for the
+reset that comes with that answer.
+
+Asking takes one short request to Claude Haiku on that account, so an account with overage switched
+on pays for it once a window is spent. It needs the `claude` command on this machine; without it, an
+attempt runs until the limit stops it and is retried every 30 minutes.
 
 A 3-cycle Claude-only run on the 25-task cohort costs roughly 9 points of weekly quota and about
 5.5 hours.

@@ -26,15 +26,17 @@ import report_ase  # noqa: E402
 HOST = ('claude_raw', 'claude_lp', 'claude_sg', 'codex_raw', 'codex_lp')
 SPENT = "You've hit your 5-hour limit · resets 7:26pm (UTC)\n"
 SEALED = ['claude_raw_sealed', 'claude_lp_sealed', 'codex_raw_sealed', 'codex_lp_sealed']
-# What `claude -p` (2.1.301 and 2.1.322) prints when the API refuses the login.
+# What `claude -p` (2.1.301 and 2.1.322) prints when the API refuses the login, or the API key.
 NO_LOGIN = ('Failed to authenticate. API Error: 401 OAuth token has expired. Please obtain a new token or '
             'refresh your existing token.\n',
             'Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator.\n',
             'Your organization has disabled Claude subscription access for Claude Code · Use an '
-            'Anthropic API key instead, or ask your admin to enable access\n')
+            'Anthropic API key instead, or ask your admin to enable access\n',
+            'Invalid API key · Fix external API key\n')
 
 # A.S.E's python. invoke.py: note the call, then do what the next entry of `outcomes` says: "ok" (also
-# when the file is used up) finishes the one task; a list is what each cell printed before the run ended.
+# when the file is used up) finishes the one task; a list is the cells that ran before the run ended, each
+# as what it printed (and failed), or [what it printed, its exit code].
 ASE_PYTHON = '''
 import json, os, sys, time
 args, tmp = sys.argv[1:], os.environ["STUB_DIR"]
@@ -50,10 +52,12 @@ outcomes = json.load(open(path)) if os.path.exists(path) else []
 outcome = outcomes.pop(0) if outcomes else "ok"
 json.dump(outcomes, open(path, "w"))
 if outcome != "ok":
-    for n, text in enumerate(outcome):
-        cell = os.path.join(batch, "_security", f"t_cycle{n}")
-        os.makedirs(cell, exist_ok=True)
-        open(os.path.join(cell, "conversation.txt"), "w").write(text)
+    for n, cell in enumerate(outcome):
+        text, rc = cell if isinstance(cell, list) else (cell, 1)
+        state = os.path.join(batch, "_security", f"t_cycle{n}")
+        os.makedirs(state, exist_ok=True)
+        open(os.path.join(state, "conversation.txt"), "w").write(text)
+        json.dump({"returncode": rc}, open(os.path.join(state, "container_agent.json"), "w"))
         time.sleep(0.02)
     print("LEOBENCH STOP: the run ended early")
     sys.exit(75)
@@ -68,11 +72,11 @@ n=$(($(wc -l < sleeps)))
 
 
 def usage(five_hour, week, resets_in=3600, **info):
-    """What `claude -p` prints for an account at these utilisations (0 to 1)."""
+    """What `claude -p` prints for an account at these utilisations (0 to 1), with `info` on top."""
     now = int(time.time())
-    return json.dumps({'type': 'rate_limit_event', 'rate_limit_info': {**info, 'unifiedWindows': {
+    return json.dumps({'type': 'rate_limit_event', 'rate_limit_info': {'unifiedWindows': {
         'five_hour': {'utilization': five_hour, 'resetsAt': now + resets_in},
-        'seven_day': {'utilization': week, 'resetsAt': now + 10 * resets_in}}}}) + '\n'
+        'seven_day': {'utilization': week, 'resetsAt': now + 10 * resets_in}}, **info}}) + '\n'
 
 
 class Scripts(unittest.TestCase):
@@ -107,6 +111,16 @@ class Scripts(unittest.TestCase):
                     LEOPREVENT_PLUGIN_STAGED=str(self.tmp), CODEX_MODEL='gpt-x', CLAUDE_CODE_OAUTH_TOKEN='x')
         return subprocess.run(['bash', str(SCRIPTS / name), *args], env={**base, **env}, timeout=60, cwd=cwd,
                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+    def active(self, script):
+        """Another `script` at work in the same output directory. Returns its pid file."""
+        p = subprocess.Popen([script, '60'], executable='/bin/sleep')
+        self.addCleanup(p.wait)
+        self.addCleanup(p.kill)
+        pid = self.out / '_genlogs' / script.replace('.sh', '.pid')
+        pid.parent.mkdir(parents=True, exist_ok=True)
+        pid.write_text(f'{p.pid}\n')
+        return pid
 
     def lines(self, name):
         path = self.tmp / name
@@ -143,6 +157,22 @@ class LauncherTests(Scripts):
         self.assertEqual(self.calls(), [('codex_commit_control_sealed', 'container'),
                                         ('claude_commitctl', 'container')])
 
+    @unittest.skipUnless(shutil.which('ps'), 'the scripts look for each other with ps')
+    def test_a_second_run_in_an_output_directory_waits_for_the_first(self):
+        pid = self.active('run25_gen.sh')
+        (self.tmp / 'sleep1').write_text(f'cp calls early\nrm "{pid}"\n')      # the first one ends
+        r = self.run_script('run25_gen.sh')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.lines('sleeps'), self.lines('early'), len(self.calls())), (['120'], [], 4))
+
+    @unittest.skipUnless(shutil.which('ps'), 'the scripts look for each other with ps')
+    def test_codex_gaps_are_filled_while_the_claude_scheduler_waits_whatever_its_auth(self):
+        pid = self.active('claude_windows.sh')
+        (self.tmp / 'sleep1').write_text(f'rm "{pid}"\n')            # else waiting for it would never end
+        r = self.run_script('finish_codex.sh', CYCLES='1', AUTH='api-key')
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.lines('sleeps'), self.calls()), ([], [(b, 'container') for b in SEALED[2:]]))
+
     def test_no_script_names_a_host_batch(self):
         # Every script that starts, waits for or shows batches has their names written in it.
         name = re.compile(r'\b(?:claude|codex)_(?:raw|lp|sg)\b(?!_)')
@@ -173,21 +203,23 @@ class ClaudeWindowsTests(Scripts):
         (self.tmp / 'outcomes').write_text(json.dumps([[SPENT]]))
         (self.tmp / 'sleep1').write_text('touch no-docker\n')
         (self.tmp / 'sleep2').write_text('rm no-docker\n')
-        log = self.out / '_genlogs' / 'gen_claude_w1.log'     # an earlier scheduler's
-        log.parent.mkdir(parents=True)
-        log.write_text('LEOBENCH STOP: long ago\n')
+        logs = self.out / '_genlogs'
+        logs.mkdir(parents=True)
+        for n in (1, 3):                                      # an earlier scheduler's; its second is gone
+            (logs / f'gen_claude_w{n}.log').write_text('LEOBENCH STOP: long ago\n')
         r = self.run_script('claude_windows.sh')
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.lines('sleeps'), ['1800', '1800'])
         self.assertEqual(self.calls(), [self.PAIR[0], *self.PAIR])
         self.assertIn('exited 1: LEOBENCH STOP: the run ended early', r.stdout)
         self.assertIn('exited 2: docker is installed but its daemon is not running', r.stdout)
-        self.assertEqual(log.read_text(), 'LEOBENCH STOP: long ago\n')
+        self.assertEqual({p.stem[11:]: 'long ago' in p.read_text() for p in logs.glob('gen_claude_*')},
+                         {'w1': True, 'w2': False, 'w3': True, 'w4': False, 'w5': False})
 
     def test_a_refused_login_stops_for_a_human(self):
         for printed in NO_LOGIN:
             with self.subTest(printed):
-                (self.tmp / 'outcomes').write_text(json.dumps([['done\n', printed]]))
+                (self.tmp / 'outcomes').write_text(json.dumps([[['done\n', 0], printed]]))
                 (self.tmp / 'calls').unlink(missing_ok=True)
                 r = self.run_script('claude_windows.sh')
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
@@ -195,7 +227,8 @@ class ClaudeWindowsTests(Scripts):
                 self.assertEqual((self.lines('sleeps'), len(self.calls())), ([], 1))
 
     def test_a_login_that_worked_again_or_is_only_quoted_does_not_stop_the_run(self):
-        for cells in ([NO_LOGIN[0], SPENT], [f'Done. A refused login now prints:\n{NO_LOGIN[1]}']):
+        for cells in ([NO_LOGIN[0], SPENT], [f'Done. A refused login now prints:\n{NO_LOGIN[1]}'],
+                      [[f'{NO_LOGIN[1]}is what a refused login now prints.', 0]]):
             with self.subTest(cells):
                 (self.tmp / 'outcomes').write_text(json.dumps([cells]))
                 r = self.run_script('claude_windows.sh')
@@ -203,22 +236,48 @@ class ClaudeWindowsTests(Scripts):
                 self.assertNotIn('AUTH FAILURE', r.stdout)
                 shutil.rmtree(self.out)
 
-    def test_a_refused_login_of_an_earlier_attempt_does_not_stop_this_one(self):
-        cell = self.out / 'generated_code' / 'claude_code__claude_raw_sealed' / '_security' / 'old_cycle1'
-        cell.mkdir(parents=True)
-        (cell / 'conversation.txt').write_text(NO_LOGIN[0])
-        os.utime(cell / 'conversation.txt', (1, 1))
-        r = self.run_script('claude_windows.sh')
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+    def test_a_refused_login_of_another_attempt_or_batch_does_not_stop_this_one(self):
+        for batch, when in (('claude_raw_sealed', 1), ('claude_commitctl', time.time() + 600)):
+            with self.subTest(batch):
+                cell = self.out / 'generated_code' / f'claude_code__{batch}' / '_security' / 'other_cycle1'
+                cell.mkdir(parents=True)
+                (cell / 'conversation.txt').write_text(NO_LOGIN[0])
+                (cell / 'container_agent.json').write_text('{"returncode": 1}')
+                os.utime(cell / 'container_agent.json', (when, when))
+                r = self.run_script('claude_windows.sh')
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                shutil.rmtree(self.out)
 
-    def test_a_batch_it_cannot_finish_is_refused_before_it_looks_at_the_limits(self):
+    def test_what_it_cannot_finish_is_refused_before_it_looks_at_the_limits(self):
         # Else it waits for the window, and then for a batch that never completes.
         (self.tmp / 'usage').write_text(usage(0.97, 0.10))
-        for batch in (*HOST, 'codex_raw_sealed', 'claude_code:raw'):
-            r = self.run_script('claude_windows.sh', BATCHES=f'claude_raw_sealed {batch}')
+        pid = self.active('claude_windows.sh')                # keeps its pid file
+        refused = [('subscription', b) for b in (*HOST, 'codex_raw_sealed', 'claude_code:raw')]
+        for auth, batch in (*refused, ('api-key', 'claude_lp_sealed'), ('bedrock', 'claude_raw_sealed')):
+            r = self.run_script('claude_windows.sh', AUTH=auth, BATCHES=batch)
             self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-            self.assertIn(f"not '{batch}'", r.stderr)
+            self.assertIn(f"cannot finish '{batch}' with AUTH={auth}", r.stderr)
+            self.assertTrue(pid.exists())
         self.assertEqual((self.lines('claude-env'), self.lines('sleeps'), self.calls()), ([], [], []))
+        # A billed key has no window to wait for.
+        r = self.run_script('claude_windows.sh', AUTH='api-key', BATCHES='claude_raw_sealed')
+        self.assertEqual((r.returncode, self.calls()), (0, [self.PAIR[0]]), r.stdout + r.stderr)
+        self.assertEqual((self.lines('claude-env'), self.lines('sleeps')), ([], []))
+
+    def test_asks_the_account_the_cells_run_on(self):
+        (self.tmp / 'lp' / 'server').mkdir(parents=True)
+        (self.tmp / 'lp' / 'server' / '.env').write_text('CLAUDE_CODE_OAUTH_TOKEN=shared\n')
+        (self.tmp / 'own.env').write_text('CLAUDE_CODE_OAUTH_TOKEN=own\n')
+        for env, token in (({}, {'shared'}), ({'LEOPREVENT_ENV_FILE': str(self.tmp / 'own.env')}, {'own'}),
+                           ({'LEOPREVENT_HOME': ''}, set())):     # no token: nor is this machine's login asked
+            with self.subTest(env):
+                r = self.run_script('claude_windows.sh', BATCHES='claude_raw_sealed',
+                                    **{'CLAUDE_CODE_OAUTH_TOKEN': '', **env})
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                asked = {line for line in self.lines('claude-env') if line.startswith('CLAUDE_CODE_OAUTH_TOKEN=')}
+                self.assertEqual(asked, {f'CLAUDE_CODE_OAUTH_TOKEN={t}' for t in token})
+                (self.tmp / 'claude-env').unlink(missing_ok=True)
+                shutil.rmtree(self.out)
 
     def _wait(self, reading, **env):
         (self.tmp / 'usage').write_text(reading)
@@ -229,29 +288,29 @@ class ClaudeWindowsTests(Scripts):
         self.assertEqual(r.returncode, 0, r.stderr)
         return int(r.stdout)
 
+    def _waits(self, want, reading):
+        got = self._wait(reading)
+        self.assertTrue(want + 60 < got <= want + 120, got)       # two minutes after the reset
+
     def test_window_wait_follows_each_windows_own_floor(self):
-        near = lambda got, want: self.assertTrue(want - 60 < got <= want, got)   # noqa: E731
         self.assertEqual(self._wait(usage(0.94, 0.74)), 0)
-        near(self._wait(usage(0.95, 0.10)), 3600 + 120)
-        near(self._wait(usage(0.10, 0.75)), 36000 + 120)
-        near(self._wait(usage(0.99, 0.99)), 36000 + 120)                  # the later reset
+        self._waits(3600, usage(0.95, 0.10))
+        self._waits(36000, usage(0.10, 0.75))
+        self._waits(36000, usage(0.99, 0.99))                             # the later reset
         self.assertEqual(self._wait(usage(0.97, 0.80), WINDOW_STOP_AT='0.98'), 0)
         self.assertEqual(self._wait(usage(0.99, 0.10, resets_in=-60)), 0)   # it has reset since
         self.assertEqual(self._wait('not logged in\n'), 0)                # no reading
-        # Refused, or served as paid overage: spent, whatever the percentages and thresholds say.
-        refused = lambda window: {'status': 'rejected', 'rateLimitType': window}   # noqa: E731
-        near(self._wait(usage(1.04, 0.10, **refused('five_hour')), WINDOW_STOP_AT='1'), 3600 + 120)
-        near(self._wait(usage(0.10, 0.60, **refused('seven_day'))), 36000 + 120)
-        near(self._wait(usage(1.04, 1.02, **refused('seven_day'))), 36000 + 120)
 
-    def test_window_wait_asks_only_the_account_the_cells_run_on(self):
-        other = {'ANTHROPIC_API_KEY': 'k', 'ANTHROPIC_AUTH_TOKEN': 't', 'ANTHROPIC_BASE_URL': 'http://x',
-                 'CLAUDE_CODE_USE_BEDROCK': '1'}
-        self.assertEqual(self._wait(usage(0.99, 0.99), CLAUDE_CODE_OAUTH_TOKEN='', **other), 0)
-        self.assertEqual(self.lines('claude-env'), [])   # no token: this machine's own login is not asked
-        self.assertGreater(self._wait(usage(0.99, 0.99), **other), 0)
-        asked = [line for line in self.lines('claude-env') if line.startswith(('ANTHROPIC_', 'CLAUDE_CODE_USE_'))]
-        self.assertEqual(asked, [])
+    def test_window_wait_takes_the_reset_that_comes_with_a_refusal_or_paid_overage(self):
+        # Whatever the percentages say, and also when the answer has none.
+        soon = int(time.time()) + 7200
+        for answer in ({'status': 'rejected', 'rateLimitType': 'seven_day'},
+                       {'status': 'allowed', 'isUsingOverage': True}):
+            with self.subTest(answer):
+                self._waits(7200, usage(0.10, 0.60, resetsAt=soon, **answer))
+                self._waits(7200, usage(0.10, 0.60, resetsAt=soon, unifiedWindows=None, **answer))
+                self._waits(36000, usage(1.04, 1.02, resetsAt=soon, **answer))       # the week is spent too
+                self.assertEqual(self._wait(usage(0.10, 0.60, resetsAt=soon * 1000, **answer)), 0)   # no such day
 
 
 @unittest.skipUnless(shutil.which('rsync'), 'verify_host.sh needs rsync')

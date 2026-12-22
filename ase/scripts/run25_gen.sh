@@ -179,6 +179,11 @@ else
 fi
 echo "### agent versions (recorded in $VERS):"; echo "$NOW_VERS" | sed 's/^/###   /'
 PIDDIR="$LOGDIR"; . "$HERE"/_procs.sh
+# One run at a time per output directory: its batches share the repo clones.
+while pid_alive run25_gen run25_gen.sh; do
+  echo "another run is active in $OUT; waiting for it to finish"
+  sleep 120
+done
 pid_write run25_gen
 
 # A batch that produced ZERO successful generations is never a normal outcome -- it means

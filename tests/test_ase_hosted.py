@@ -430,7 +430,9 @@ class ReportClientReviewTests(unittest.TestCase):
     def test_default_specs_pair_raw_and_leoprevent_batches(self):
         with tempfile.TemporaryDirectory() as out:
             for d in ('claude_code__claude_raw_sealed', 'claude_code__claude_lp_sealed',
-                      'codex__codex_raw', 'codex__codex_lp', 'cursor__cursor_raw_sealed'):
+                      'codex__mine_raw', 'codex__mine_lp', 'cursor__cursor_raw_sealed',
+                      # From the host batches: only when --spec names them.
+                      'claude_code__claude_raw', 'claude_code__claude_lp', 'codex__codex_raw', 'codex__codex_lp'):
                 os.makedirs(os.path.join(out, 'generated_code', d))
             cell = os.path.join(out, 'generated_code', 'claude_code__claude_lp_sealed', '_security', 'i_cycle1')
             os.makedirs(cell)
@@ -439,7 +441,7 @@ class ReportClientReviewTests(unittest.TestCase):
             got = [s[:4] for s in report_ase_html.default_specs(out)]
         # Labelled by agent here; the model replaces it once the compared cells are checked.
         self.assertEqual(got, [('claude_code', 'claude_code', 'claude_raw_sealed', 'claude_lp_sealed'),
-                               ('codex', 'codex', 'codex_raw', 'codex_lp')])
+                               ('codex', 'codex', 'mine_raw', 'mine_lp')])
 
     @staticmethod
     def _cells(out, models):

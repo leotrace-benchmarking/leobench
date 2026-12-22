@@ -524,6 +524,9 @@ def arm_text(arm: str) -> dict:
 AGENT_NAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 # The raw batch and its leoprevent counterpart, host (claude_raw/claude_lp) or sealed.
 _RAW_BATCH = re.compile(r"^(?P<stem>[a-z0-9][a-z0-9_.-]*?)_raw(?P<sealed>_sealed)?$")
+# The older batches that ran the agent on the host (claude_raw/claude_lp, codex_raw/codex_lp): nothing
+# checked how a Claude run ended there (LEO-1374), so they are reported only when --spec names them.
+_HOST_RAW = ("claude_raw", "codex_raw")
 
 
 def cell_model(output_dir: str, agent: str, batch: str, instance: str, cycle: int) -> str | None:
@@ -565,14 +568,14 @@ def check_same_model(output_dir: str, agent: str, batches, instances, cycles,
 
 
 def default_specs(output_dir: str) -> list[tuple]:
-    """Every raw/leoprevent pair of batch dirs under output_dir, as --spec tuples."""
+    """Every raw/leoprevent pair of batch dirs under output_dir but the host ones, as --spec tuples."""
     root = os.path.join(output_dir, "generated_code")
     dirs = set(os.listdir(root)) if os.path.isdir(root) else set()
     specs = []
     for d in sorted(dirs):
         agent, _, batch = d.partition("__")
         m = _RAW_BATCH.match(batch)
-        if not (m and AGENT_NAME.match(agent)):
+        if not (m and AGENT_NAME.match(agent)) or batch in _HOST_RAW:
             continue
         lp = f"{m['stem']}_lp{m['sealed'] or ''}"
         if f"{agent}__{lp}" not in dirs:
@@ -917,8 +920,8 @@ def main() -> int:
                     help="exclude tasks where every agent/arm/cycle cell is BROKEN")
     ap.add_argument("--spec", action="append",
                     help="agent:label:raw_batch:after_batch[:output_dir[:audit_model[:extra]]], e.g. "
-                         "codex:GPT-6 Astra:codex_raw:codex_lp (repeatable; replaces the default "
-                         "Claude/Codex pairs). extra names more arms of the same agent, compared with "
+                         "codex:GPT-6 Astra:codex_raw_sealed:codex_lp_sealed (repeatable; replaces the "
+                         "default pairs). extra names more arms of the same agent, compared with "
                          "raw and with LeoPrevent: arm=batch[,arm=batch...], e.g. "
                          "sg=claude_sg,commit-control=claude_commitctl; a bare batch is security-guidance")
     ap.add_argument("--audit-log", help="LeoPrevent review-events.jsonl (default <output-dir>/_server/)")
@@ -1009,7 +1012,7 @@ def main() -> int:
                 audit_groups[key].append(event)
     except OSError:
         pass
-    # Without --spec, every raw/leoprevent pair of batches the output dir holds
+    # Without --spec, every raw/leoprevent pair of batches the output dir holds but the host ones
     # (<agent>__<x>_raw[_sealed] with <agent>__<x>_lp[_sealed]), labelled by the model its cells
     # ran. --spec picks pairs, labels and output dirs by hand, and adds more arms (claude_sg).
     specs = default_specs(args.output_dir)
