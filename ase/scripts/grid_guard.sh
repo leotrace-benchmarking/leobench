@@ -3,8 +3,8 @@
 #
 # run25_gen.sh and claude_windows.sh have no quota gate of their own: they go on until the account
 # refuses, or on paid overage. This polls the live quota (quota_gate.py) every GUARD_INTERVAL
-# seconds while the orchestrator for $OUT is alive, and on a floor stops it: what would relaunch
-# run25_gen.sh first, then run25_gen.sh and every process under it. A.S.E keys completions per
+# seconds while the orchestrator for $OUT is alive, and on a floor stops it: claude_windows.sh first
+# (so it cannot relaunch), then run25_gen.sh and every process under it. A.S.E keys completions per
 # instance and cycle, so a later relaunch resumes; only the instance in flight is lost and regenerated.
 #
 # Usage: OUT=<output dir> AGENT=codex|claude [ENV_FILE=...] grid_guard.sh
@@ -20,10 +20,6 @@ pid_write grid_guard
 LOG="$OUT/_genlogs/grid_guard.log"
 say() { echo "[$(date '+%F %T')] $*" >> "$LOG"; }
 
-# The orchestrator: run25_gen.sh, after what relaunches it for this agent.
-case "$AGENT" in claude) NAMES="watchdog claude_windows run25_gen" ;; *) NAMES="finish_codex run25_gen" ;; esac
-active() { local n; for n in $NAMES; do ! pid_alive "$n" "$n.sh" || return 0; done; return 1; }
-
 kill_tree() {  # $1 = pid; children first, so nothing is reparented and missed
   local c
   for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done
@@ -32,10 +28,10 @@ kill_tree() {  # $1 = pid; children first, so nothing is reparented and missed
 
 stop_run() {  # $1 = reason
   say "STOPPING: $1"
-  local n p
-  for n in $NAMES; do
-    if pid_alive "$n" "$n.sh"; then
-      p=$(pid_of "$n"); kill_tree "$p"; say "stopped $n (pid $p)"
+  local p
+  for name in claude_windows:claude_windows.sh run25_gen:run25_gen.sh; do
+    if pid_alive "${name%%:*}" "${name##*:}"; then
+      p=$(pid_of "${name%%:*}"); kill_tree "$p"; say "stopped ${name%%:*} (pid $p)"
     fi
   done
   echo "$(date '+%F %T') $1" > "$OUT/_genlogs/STOPPED_BY_GUARD"
@@ -51,11 +47,11 @@ args=(--agent "$AGENT")
 say "guard started: agent=$AGENT interval=${INTERVAL}s floors 5h=${QUOTA_FLOOR_5H:-5}% week=${QUOTA_FLOOR_WEEK:-5}%"
 fails=0
 for _ in $(seq 60); do  # the guard may be started a moment before the orchestrator writes its pid
-  active && break
+  pid_alive run25_gen run25_gen.sh || pid_alive claude_windows claude_windows.sh && break
   sleep 5
 done
 while :; do
-  if ! active; then
+  if ! pid_alive run25_gen run25_gen.sh && ! pid_alive claude_windows claude_windows.sh; then
     say "no orchestrator alive for $OUT; guard exiting"; exit 0
   fi
   reading=$(python3 "$HERE"/quota_gate.py "${args[@]}" 2>&1); rc=$?

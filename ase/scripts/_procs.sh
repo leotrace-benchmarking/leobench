@@ -10,8 +10,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 PIDDIR=${PIDDIR:-outputs/inscope/_genlogs}
 
 pid_write() {  # $1 = logical name; records this process and clears it on exit
-  mkdir -p "$PIDDIR"
-  echo $$ > "$PIDDIR/$1.pid"
+  mkdir -p "$PIDDIR" && echo $$ > "$PIDDIR/$1.pid" || exit 2      # no other script would see this one
   # shellcheck disable=SC2064
   trap "rm -f '$PIDDIR/$1.pid'" EXIT
 }

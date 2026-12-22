@@ -126,10 +126,10 @@ $L/scripts/report_ase_html.py --output-dir $O --dataset $L/cohorts/inscope25_v2.
   --context $L/cohorts/inscope25_context.json --cycles 3 --output report.html
 ```
 
-`report_ase_html.py` finds every pair with such names by itself, `report_ase.py` those of Claude
-and Codex. Other pairs have to be named: the older batches, and one started as
-`<agent>:leoprevent`, which is stored as `<agent>_leoprevent_sealed`. With `D` the dataset of the
-run and `C` its context:
+`report_ase_html.py` finds every such pair by itself, by the record that a cell leaves of its container
+(`_security/<cell>/container_agent.json`), and `report_ase.py` those of Claude and Codex. Other pairs
+have to be named: the older batches, and one started as `<agent>:leoprevent`, which is stored as
+`<agent>_leoprevent_sealed`. With `D` the dataset of the run and `C` its context:
 
 ```bash
 DS=$D OUT=$O CYCLES=3 $L/scripts/verify_local.sh claude_raw claude_lp
@@ -170,7 +170,7 @@ cells can still take the plan below that. To wait out spent five-hour windows an
 of the week, switch the first floor off:
 
 ```bash
-OUT=$O AGENT=claude ENV_FILE=<file with CLAUDE_CODE_OAUTH_TOKEN> \
+OUT=$O AGENT=claude ENV_FILE=<file with the CLAUDE_CODE_OAUTH_TOKEN of the cells> \
 QUOTA_FLOOR_5H=-100 QUOTA_FLOOR_WEEK=25 $L/scripts/grid_guard.sh
 ```
 

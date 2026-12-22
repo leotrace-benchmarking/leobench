@@ -101,8 +101,10 @@ while :; do
   rc=$?
 
   # The API error that ended the attempt's last cell, if one did (harness/container_agent.py prints it).
-  # Only the last one: a login that was refused once and then worked is no reason to stop.
-  error=$(grep -a 'container agent' "$genlog" | tail -2 | sed -n 's/.*container_agent: claude ended on //p')
+  # Only the last one: a login that was refused once and then worked is no reason to stop. A cell that never
+  # started (the other arm's, say) asked the account nothing: A.S.E logs no status for it.
+  error=$(grep -aE 'container_agent: claude ended on |container agent status=' "$genlog" | tail -2 |
+          sed -n 's/.*container_agent: claude ended on //p')
   say "run25_gen.sh exited $rc${error:+; its last cell ended on $error}"
   case "$error" in authentication_failed*|oauth_org_not_allowed*)
     say "!! AUTH FAILURE ($error), not a quota wall -- stopping for a human"

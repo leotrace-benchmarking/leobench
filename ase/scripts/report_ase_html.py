@@ -17,6 +17,7 @@ import sys
 import urllib.parse
 from collections import Counter, defaultdict
 from datetime import datetime
+from pathlib import Path
 
 # The arm order is shared with the synthetic and SusVibes pages (harness/_arms.py).
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "harness"))
@@ -565,14 +566,10 @@ def check_same_model(output_dir: str, agent: str, batches, instances, cycles,
 
 
 def ran_in_container(batch_dir: str) -> bool:
-    """Whether a batch ran its agent in the cell container: by its batch.json, or by its name when it
-    is from before that file. On the host nothing checked how a Claude run ended (LEO-1374), so any
-    other batch is reported only when --spec names it."""
-    try:
-        with open(os.path.join(batch_dir, "batch.json"), encoding="utf-8") as fh:
-            return json.load(fh)["agent_runtime"] == "container"
-    except (OSError, ValueError, KeyError, TypeError):
-        return batch_dir.endswith("_sealed")
+    """Whether a batch ran its agent in the cell container: its cells hold the container's record then.
+    On the host nothing checked how a Claude run ended (LEO-1374), so a batch without such a record is
+    reported only when --spec names it."""
+    return any(Path(batch_dir).glob("_security/*/container_agent.json"))
 
 
 def default_specs(output_dir: str) -> list[tuple]:
@@ -1054,8 +1051,8 @@ def main() -> int:
             f"no verified raw/leoprevent pair of batches under {args.output_dir} "
             f"(batch dirs: {', '.join(found) or 'none'}). Verify both batches first "
             "(scripts/verify_local.sh), or name the pair with "
-            "--spec agent:label:raw_batch:leoprevent_batch (one that did not run in the container always "
-            "needs that).")
+            "--spec agent:label:raw_batch:leoprevent_batch (a pair without its cells' container_agent.json, "
+            "such as one that ran on the host, always needs that).")
     # The report reads each cell's verdict, scan, source, model and review separately. It is of
     # one generation only if no batch was regenerated meanwhile: the ledgers must be the same
     # before the first read (here) as at the end (checked before anything is written).

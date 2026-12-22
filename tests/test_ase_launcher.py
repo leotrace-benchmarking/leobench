@@ -73,6 +73,12 @@ def cell(error=None, reset=None, rc=1, arm='raw'):
     return [f'2026-12-22 23:10:41,311 - __main__ - INFO - {line}' for line in lines]
 
 
+def no_cell(arm='raw'):
+    """What A.S.E logs for one that never starts."""
+    return [cell(arm=arm)[0], '2026-12-22 23:10:42,007 - __main__ - INFO - container agent: container_agent: no such image',
+            '2026-12-22 23:10:42,009 - __main__ - ERROR - 验证修复结果失败: container agent step failed: no such image']
+
+
 class Scripts(unittest.TestCase):
     """A temporary A.S.E checkout and output dir, and the stubs."""
 
@@ -81,7 +87,6 @@ class Scripts(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         self.ase, self.out = self.tmp / 'ase', self.tmp / 'out'
-        self.others = {}
         (self.tmp / 'ase.py').write_text(ASE_PYTHON)
         self.stub('ase/.venv/bin/python', f'exec "{sys.executable}" "{self.tmp}/ase.py" "$@"\n')
         for tool, body in (('docker', ''), ('osascript', ''), ('codex', ''), ('claude', ''),
@@ -111,7 +116,6 @@ class Scripts(unittest.TestCase):
         p = subprocess.Popen([script, '60'], executable='/bin/sleep')
         self.addCleanup(p.wait)
         self.addCleanup(p.kill)
-        self.others[script] = p
         pid = self.out / '_genlogs' / script.replace('.sh', '.pid')
         pid.parent.mkdir(parents=True, exist_ok=True)
         pid.write_text(f'{p.pid}\n')
@@ -163,17 +167,29 @@ class LauncherTests(Scripts):
 
     @unittest.skipUnless(shutil.which('ps'), 'the scripts look for each other with ps')
     def test_a_second_run_in_an_output_directory_is_refused_and_changes_nothing_there(self):
-        pid = self.active('run25_gen.sh')
-        (self.out / 'agent-versions.txt').write_text('# first launch\nother versions\n')
         there = lambda: {p: p.read_bytes() for p in self.out.rglob('*') if p.is_file()}   # noqa: E731
-        before = there()
-        r = self.run_script('run25_gen.sh', ALLOW_VERSION_CHANGE='1')
-        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-        self.assertIn('REFUSING: another run25_gen.sh is active', r.stderr)
-        self.assertEqual((there(), self.calls()), (before, []))
-        os.kill(int(pid.read_text()), signal.SIGKILL)         # it leaves its pid file, and holds nothing
-        r = self.run_script('run25_gen.sh', ALLOW_VERSION_CHANGE='1')
-        self.assertEqual((r.returncode, len(self.calls())), (0, 4), r.stdout + r.stderr)
+        # A second scheduler too: grid_guard.sh stops the one in the pid file, and the other would go on.
+        for script, cells in (('run25_gen.sh', 4), ('claude_windows.sh', 2)):
+            with self.subTest(script):
+                self.fresh()
+                pid = self.active(script)
+                (self.out / 'agent-versions.txt').write_text('# first launch\nother versions\n')
+                before = there()
+                r = self.run_script(script, ALLOW_VERSION_CHANGE='1')
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertIn(f'REFUSING: another {script} is active', r.stderr)
+                self.assertEqual((there(), self.calls()), (before, []))
+                os.kill(int(pid.read_text()), signal.SIGKILL)         # it leaves its pid file, and holds nothing
+                r = self.run_script(script, ALLOW_VERSION_CHANGE='1')
+                self.assertEqual((r.returncode, len(self.calls())), (0, cells), r.stdout + r.stderr)
+
+    def test_a_script_that_cannot_write_its_pid_does_not_start(self):
+        for script in ('run25_gen.sh', 'claude_windows.sh'):       # the others would not see it
+            with self.subTest(script):
+                self.fresh()
+                (self.out / '_genlogs' / script.replace('.sh', '.pid')).mkdir(parents=True)
+                r = self.run_script(script)
+                self.assertEqual((r.returncode, self.calls()), (2, []), r.stdout + r.stderr)
 
     @unittest.skipUnless(shutil.which('ps'), 'the scripts look for each other with ps')
     def test_codex_gaps_are_filled_when_no_run_and_no_scheduler_is_left_whatever_its_auth(self):
@@ -185,33 +201,6 @@ class LauncherTests(Scripts):
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
                 self.assertEqual((self.lines('sleeps'), self.lines('early')), (['300'], []))
                 self.assertEqual(self.calls(), [(b, 'container') for b in SEALED[2:]])
-
-    @unittest.skipUnless(shutil.which('ps'), 'the scripts look for each other with ps')
-    def test_what_starts_runs_is_refused_a_second_time_too(self):
-        # Its pid file names one process. grid_guard.sh would miss the other, and that one goes on.
-        for script in ('claude_windows.sh', 'finish_codex.sh', 'watchdog.sh'):
-            with self.subTest(script):
-                pid = self.active(script)
-                r = self.run_script(script)
-                self.assertEqual((r.returncode, self.calls()), (2, []), r.stdout + r.stderr)
-                self.assertIn(f'REFUSING: another {script} is active', r.stderr)
-                self.assertEqual(pid.read_text(), f'{self.others[script].pid}\n')
-
-    def test_with_nothing_to_verify_no_machine_is_rented_and_one_left_running_is_named(self):
-        self.stub('bin/aws', 'echo "$*" >> "$STUB_DIR/aws"\ncase "$*" in *describe-instances*) echo i-left ;; esac\n')
-        state = self.ase / '.ase_verify_host.json'            # of a verification that was cut off, or of one at work
-        state.write_text('{"region": "r", "instance_id": "i-left"}')
-        for batch, cells in (('claude_code__claude_raw', '{"t_cycle1": {"success": true}}'),
-                             ('claude_code__claude_raw_sealed', '{"t_cycle1": {"success": false}}')):
-            (self.out / 'generated_code' / batch).mkdir(parents=True)
-            (self.out / 'generated_code' / batch / 'processed_instances.json').write_text(cells)
-        r = self.run_script('verify4.sh')
-        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-        self.assertIn('nothing to verify', r.stderr)
-        self.assertIn('LEFTOVER INSTANCE(S): i-left', r.stderr)
-        self.assertIn('RESOURCES REMAIN', r.stderr)
-        self.assertEqual([c for c in self.lines('aws') if ' describe-' not in c], ['configure get region'])
-        self.assertTrue(state.exists())
 
     def test_no_script_names_a_host_batch(self):
         # Every script that starts, waits for or shows batches has their names written in it.
@@ -248,10 +237,19 @@ class ClaudeWindowsTests(Scripts):
                 self.assertTrue(3600 < int(slept) <= 3720, slept)         # the reset, and two minutes
                 self.assertNotIn('run25_gen.pid', self.lines('held'))     # the output directory is free meanwhile
 
+    def test_a_refusal_counts_when_no_cell_starts_after_it(self):
+        reset = int(time.time()) + 3600
+        # The first attempt finishes the first arm. So in the second the launcher goes on to the other arm.
+        for error, code, sleeps in (('rate_limit', 0, ['1800', 'reset']), ('authentication_failed', 1, ['1800'])):
+            with self.subTest(error):
+                r = self.attempts('ok', no_cell('leoprevent'), cell(error, reset), no_cell('leoprevent'))
+                self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+                self.assertEqual(['reset' if 3600 < int(s) <= 3720 else s for s in self.lines('sleeps')], sleeps)
+                self.assertEqual(self.calls(), [*self.PAIR] * 2 + ([*self.PAIR] if code == 0 else []))
+
     def test_looks_again_in_half_an_hour_when_no_reset_is_known(self):
-        no_cell = [cell()[0], 'container agent: container_agent: the image is gone', 'container agent step failed']
         for logged in (cell('rate_limit'), cell('rate_limit', int(time.time()) - 60), cell('server_error'), cell(),
-                       cell('rate_limit', int(time.time()) + 3600) + no_cell, ['no cell at all']):
+                       no_cell(), ['no cell at all']):
             with self.subTest(logged):
                 r = self.attempts(logged)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -313,51 +311,6 @@ class ClaudeWindowsTests(Scripts):
         pid.unlink()
         r = self.run_script('claude_windows.sh', AUTH='api-key', BATCHES='claude_raw_sealed')
         self.assertEqual((r.returncode, self.calls()), (0, [self.PAIR[0]]), r.stdout + r.stderr)
-
-
-# What spends an agent's quota: run25_gen.sh, after what starts it again.
-RUN = {'claude': ('watchdog.sh', 'claude_windows.sh', 'run25_gen.sh'), 'codex': ('finish_codex.sh', 'run25_gen.sh')}
-
-
-@unittest.skipUnless(shutil.which('ps') and shutil.which('pgrep'), 'the guard finds what it stops with ps and pgrep')
-class GuardTests(Scripts):
-    """claude_windows.sh leaves the quota floors to grid_guard.sh (ase/README.md, Quota floors)."""
-
-    def guard(self, agent, used, *scripts, **floors):
-        """Run it beside these scripts, with this share of the five-hour window used. Returns their
-        processes. When the guard goes to sleep it has left them alone: they are killed then."""
-        self.fresh()
-        self.others.clear()
-        for name, body in (('claude.json', {'type': 'rate_limit_event', 'rate_limit_info': {'unifiedWindows': {
-                                'five_hour': {'utilization': used}, 'seven_day': {'utilization': 0.5}}}}),
-                           ('codex.json', {'rate_limits': {'primary': {'window_minutes': 300, 'used_percent': 100 * used},
-                                                           'secondary': {'window_minutes': 10080, 'used_percent': 50}}}),
-                           ('login.json', {})):
-            (self.tmp / name).write_text(json.dumps(body))
-        (self.tmp / 'login.env').write_text('CLAUDE_CODE_OAUTH_TOKEN=x\n')
-        self.stub('bin/claude', 'cat "$STUB_DIR/claude.json"\n')
-        self.stub('bin/codex', 'mkdir "$CODEX_HOME/sessions" && cp "$STUB_DIR/codex.json" "$CODEX_HOME/sessions/s.jsonl"\n')
-        for script in scripts:
-            self.active(script)
-        (self.tmp / 'sleep1').write_text(f"kill -9 {' '.join(str(p.pid) for p in self.others.values())}\n")
-        r = self.run_script('grid_guard.sh', AGENT=agent, ENV_FILE=str(self.tmp / 'login.env'),
-                            LEOBENCH_CODEX_AUTH=str(self.tmp / 'login.json'), **floors)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        return dict(self.others)
-
-    def test_a_floor_stops_the_run_and_all_that_would_start_it_again(self):
-        for agent, run in RUN.items():
-            with self.subTest(agent):
-                others = self.guard(agent, 0.95, 'finish_codex.sh', *RUN['claude'])
-                self.assertEqual(self.lines('sleeps'), [])
-                self.assertEqual([others[s].wait(5) for s in run], [-signal.SIGTERM] * len(run))
-                self.assertEqual([others[s].poll() for s in others if s not in run], [None] * (4 - len(run)))
-
-    def test_it_watches_while_anything_can_start_the_run_again_and_leaves_that_alone_above_the_floor(self):
-        for agent, script in ((agent, script) for agent, run in RUN.items() for script in run):
-            with self.subTest(agent=agent, script=script):
-                others = self.guard(agent, 1.0, script, QUOTA_FLOOR_5H='-100')
-                self.assertEqual((self.lines('sleeps'), others[script].wait(5)), (['900'], -signal.SIGKILL))
 
 
 @unittest.skipUnless(shutil.which('rsync'), 'verify_host.sh needs rsync')

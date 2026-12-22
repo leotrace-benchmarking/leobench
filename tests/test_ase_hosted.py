@@ -221,6 +221,8 @@ class ReportVerdictTests(unittest.TestCase):
         return r.returncode, page, r.stderr
 
     M = 'claude-opus-5-5'
+    HOST_PAIR = (('claude_raw', 'claude_lp'),)          # what is stored from host batches is reported by name
+    HOST_SPEC = ('--spec', 'claude_code:Claude:claude_raw:claude_lp')
 
     def test_a_broken_arm_does_not_count_as_fewer_vulnerable(self):
         code, page, err = self.render([('VULN', None, self.M), ('VULN', None, self.M)],
@@ -265,7 +267,7 @@ class ReportVerdictTests(unittest.TestCase):
         # Without --attribute the audit log is not matched to cells: a cell with no plugin log
         # has no review evidence, and its difference is not LeoPrevent's doing.
         code, page, err = self.render([('VULN', None, None)], [('SAFE', None, None)],
-                                      audit=self._event())
+                                      audit=self._event(), pairs=self.HOST_PAIR, args=self.HOST_SPEC)
         self.assertEqual(code, 0, err[-2000:])
         self.assertIn('(model not recorded)', page)
         self.assertNotIn('data-outcome="prevented"', page)
@@ -283,10 +285,10 @@ class ReportVerdictTests(unittest.TestCase):
 
     def test_two_pairs_get_their_own_labels_and_cell_ids(self):
         code, page, err = self.render([('VULN', None, self.M)], [('SAFE', self.FIRED, self.M)],
-                                      pairs=(('run.a_raw_sealed', 'run.a_lp_sealed'), ('run_a_raw_sealed', 'run_a_lp_sealed')))
+                                      pairs=(('run.a_raw', 'run.a_lp'), ('run_a_raw', 'run_a_lp')))
         self.assertEqual(code, 0, err[-2000:])
-        self.assertIn(f'{self.M} (run.a_raw_sealed vs run.a_lp_sealed)', page)
-        self.assertIn(f'{self.M} (run_a_raw_sealed vs run_a_lp_sealed)', page)
+        self.assertIn(f'{self.M} (run.a_raw vs run.a_lp)', page)
+        self.assertIn(f'{self.M} (run_a_raw vs run_a_lp)', page)
         self.assertIn('detail-p0-zju-cve-2017-9841-cycle-1', page)
         self.assertIn('detail-p1-zju-cve-2017-9841-cycle-1', page)
 
@@ -334,14 +336,14 @@ class ReportVerdictTests(unittest.TestCase):
 
     def test_attribute_takes_one_comparison(self):
         code, _page, err = self.render([('VULN', None, self.M)], [('SAFE', self.FIRED, self.M)],
-                                       pairs=(('a_raw_sealed', 'a_lp_sealed'), ('b_raw_sealed', 'b_lp_sealed')),
+                                       pairs=(('a_raw', 'a_lp'), ('b_raw', 'b_lp')),
                                        args=('--attribute',))
         self.assertNotEqual(code, 0)
         self.assertIn('takes one comparison', err)
 
     def test_attribute_needs_a_recorded_model(self):
         code, _page, err = self.render([('VULN', None, None)], [('SAFE', None, None)],
-                                       args=('--attribute',))
+                                       pairs=self.HOST_PAIR, args=(*self.HOST_SPEC, '--attribute'))
         self.assertNotEqual(code, 0)
         self.assertIn('record its model', err)
 
@@ -429,22 +431,16 @@ class ReportClientReviewTests(unittest.TestCase):
 
     def test_default_specs_pair_raw_and_leoprevent_batches(self):
         with tempfile.TemporaryDirectory() as out:
-            for d, runtime in {                              # '' = no batch.json
-                    'claude_code__claude_raw_sealed': '', 'claude_code__claude_lp_sealed': '',
-                    'codex__mine_raw': 'container', 'codex__mine_lp': 'container', 'cursor__cursor_raw_sealed': '',
-                    # Ran on the host, or nobody recorded where: only when --spec names them.
-                    'claude_code__claude_raw': '', 'claude_code__claude_lp': '',
-                    'claude_code__archive_raw': '', 'claude_code__archive_lp': '',
-                    'codex__codex_raw': 'host', 'codex__codex_lp': 'host',
-                    'codex__half_raw': 'container', 'codex__half_lp': None}.items():
-                os.makedirs(os.path.join(out, 'generated_code', d))
-                if runtime != '':
-                    with open(os.path.join(out, 'generated_code', d, 'batch.json'), 'w') as f:
-                        json.dump({'agent_runtime': runtime}, f)
-            cell = os.path.join(out, 'generated_code', 'claude_code__claude_lp_sealed', '_security', 'i_cycle1')
-            os.makedirs(cell)
-            with open(os.path.join(cell, 'container_agent.json'), 'w') as f:
-                f.write('{"model": "claude-opus-5-5"}')
+            for d, record in {'claude_code__claude_raw_sealed': 1, 'claude_code__claude_lp_sealed': 1,
+                              'codex__mine_raw': 1, 'codex__mine_lp': 1, 'cursor__cursor_raw_sealed': 1,
+                              # No record of a container on both sides: only when --spec names them.
+                              'claude_code__claude_raw': 0, 'claude_code__claude_lp': 0,
+                              'claude_code__old_raw_sealed': 0, 'claude_code__old_lp_sealed': 0,
+                              'codex__half_raw': 1, 'codex__half_lp': 0}.items():
+                cell = os.path.join(out, 'generated_code', d, '_security', 'i_cycle1')
+                os.makedirs(cell)
+                with open(os.path.join(cell, 'container_agent.json' if record else 'conversation.txt'), 'w') as f:
+                    f.write('{"model": "claude-opus-5-5"}')
             got = [s[:4] for s in report_ase_html.default_specs(out)]
         # Labelled by agent here; the model replaces it once the compared cells are checked.
         self.assertEqual(got, [('claude_code', 'claude_code', 'claude_raw_sealed', 'claude_lp_sealed'),

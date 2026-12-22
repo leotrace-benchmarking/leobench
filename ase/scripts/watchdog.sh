@@ -9,7 +9,7 @@ ASE=${ASE_HOME:?set ASE_HOME to the AICGSecEval checkout}
 cd "$ASE"
 OUT=${OUT:-outputs/inscope}
 PIDDIR="$OUT/_genlogs"; . "$HERE"/_procs.sh
-pid_claim watchdog
+pid_write watchdog
 DS=${DS:-data/inscope_v2.json}
 LOG="$OUT/_genlogs/watchdog.log"
 # A.S.E records one entry per instance PER CYCLE, so the completion target scales with
