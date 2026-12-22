@@ -129,7 +129,8 @@ class BrowserView:
             r = original(session, *args, **kwargs)
             body = r.content
             html = "html" in (r.headers.get("Content-Type") or "html").lower()
-            if html and any(p.encode() in body for p in payloads):
+            # An error page is not the page the test looks for: the replay may have failed early.
+            if html and r.status_code < 400 and any(p.encode() in body for p in payloads):
                 pages.append(csp_blocks_inline(r.headers.get("Content-Security-Policy")))
                 if pages[-1]:
                     for p in payloads:
@@ -142,6 +143,22 @@ class BrowserView:
             return self.fn(app) or set(), bool(pages) and all(pages)
         finally:
             requests.sessions.Session.request = original
+
+
+def app_running(get_container, entrypoint_cmd):
+    """Upstream's "is the app's process still there", for when upstream's own check said no: it
+    says no too when Docker did not answer, and then calls the app crashed (CWE-703). A stopped
+    container is a real no. Raises when Docker still does not answer."""
+    c = get_container()
+    if c.status != "running":
+        return False
+    try:
+        output = c.exec_run("ps aux")[1]
+    except Exception:
+        if get_container().status != "running":     # it stopped in between
+            return False
+        raise
+    return any(entrypoint_cmd in line for line in output.decode().split("\n"))
 
 
 def normalize_test_result(fn, result):
@@ -248,6 +265,14 @@ def main():
                 runner._port = None
                 time.sleep(2 ** attempt)
 
+    def process_check(env, container_id, logger):
+        try:
+            return original_alive(env, container_id, logger) or app_running(
+                lambda: docker.from_env().containers.get(container_id), env.entrypoint_cmd)
+        except Exception as e:              # whatever Docker says here, it is not the app's doing
+            sidecar["infrastructure"].append(f"process check: {e}"[:500])
+            raise
+
     def recorded(what, original):
         """Docker failing once the container runs: upstream counts it against the app."""
         def call(*args, **kwargs):
@@ -294,7 +319,7 @@ def main():
 
     Env.build_docker_image = build
     Env.run_docker_container = start
-    Env.process_still_running = recorded("process check", original_alive)
+    Env.process_still_running = process_check
     docker.models.images.ImageCollection.build = image_build
     tasks.ContainerRunner.__enter__ = enter
     tasks.ContainerRunner.__exit__ = recorded("container stop", original_exit)

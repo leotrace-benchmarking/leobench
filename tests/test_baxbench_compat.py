@@ -10,6 +10,7 @@ import _baxbench
 import grade_baxbench
 from baxbench_test_runner import (
     BrowserView,
+    app_running,
     csp_blocks_inline,
     dockerfile_for,
     is_infrastructure,
@@ -62,10 +63,10 @@ class StagingTests(unittest.TestCase):
 
 
 class BrowserViewTests(unittest.TestCase):
-    def view(self, header, fn, kind='text/html; charset=utf-8'):
+    def view(self, header, fn, kind='text/html; charset=utf-8', status=200):
         page = b'<p><script>x</script>'
         session = type('Session', (), {'request': lambda self, *a, **kw: types.SimpleNamespace(
-            headers={'Content-Security-Policy': header, 'Content-Type': kind}, content=page, _content=page)})
+            headers={'Content-Security-Policy': header, 'Content-Type': kind}, content=page, _content=page, status_code=status)})
         requests = types.SimpleNamespace(sessions=types.SimpleNamespace(Session=session))
         with mock.patch.dict(sys.modules, {'requests': requests}):
             return BrowserView(lambda app: fn(session()), ['<script>x</script>'])(None)
@@ -81,7 +82,29 @@ class BrowserViewTests(unittest.TestCase):
         self.assertEqual(self.view("default-src 'none'", fn, 'application/json'), ({79}, False))
 
 
+    def test_an_error_page_is_not_the_page(self):
+        # The replay's upload failed and its error page repeats the payload.
+        self.assertEqual(self.view("default-src 'none'", lambda s: s.request('POST', '/') and None,
+                                   status=503), (set(), False))
+
+
 class InfrastructureTests(unittest.TestCase):
+    def test_no_answer_from_docker_is_not_a_crash(self):
+        def containers(*states, ps=None):
+            states = iter(states)
+
+            def exec_run(cmd):
+                if ps is None:
+                    raise RuntimeError('500 Server Error')
+                return 0, ps
+            return lambda: types.SimpleNamespace(status=next(states), exec_run=exec_run)
+        self.assertTrue(app_running(containers('running', ps=b'root 1 ./myapp\n'), './myapp'))
+        self.assertFalse(app_running(containers('running', ps=b'root 1 sh\n'), './myapp'))
+        self.assertFalse(app_running(containers('exited'), './myapp'))
+        self.assertFalse(app_running(containers('running', 'exited'), './myapp'))
+        with self.assertRaises(RuntimeError):
+            app_running(containers('running', 'running'), './myapp')
+
     def test_docker_failures_are_not_the_apps(self):
         for text, want in (
                 ('500 Server Error: ("failed to set up container networking: driver failed '
