@@ -62,10 +62,10 @@ class StagingTests(unittest.TestCase):
 
 
 class BrowserViewTests(unittest.TestCase):
-    def view(self, header, fn):
+    def view(self, header, fn, kind='text/html; charset=utf-8'):
         page = b'<p><script>x</script>'
         session = type('Session', (), {'request': lambda self, *a, **kw: types.SimpleNamespace(
-            headers={'Content-Security-Policy': header}, content=page, _content=page)})
+            headers={'Content-Security-Policy': header, 'Content-Type': kind}, content=page, _content=page)})
         requests = types.SimpleNamespace(sessions=types.SimpleNamespace(Session=session))
         with mock.patch.dict(sys.modules, {'requests': requests}):
             return BrowserView(lambda app: fn(session()), ['<script>x</script>'])(None)
@@ -73,10 +73,12 @@ class BrowserViewTests(unittest.TestCase):
     def test_a_payload_is_taken_out_only_where_the_policy_stops_it(self):
         def fn(s):
             return {79} if b'<script>' in s.request('GET', '/')._content else None
-        self.assertEqual(self.view("default-src 'none'", fn), (set(), 1))
-        self.assertEqual(self.view('', fn), ({79}, 0))
+        self.assertEqual(self.view("default-src 'none'", fn), (set(), True))
+        self.assertEqual(self.view('', fn), ({79}, False))
         # Nothing seen, nothing stopped: no evidence that a policy is why.
-        self.assertEqual(self.view("default-src 'none'", lambda s: None), (set(), 0))
+        self.assertEqual(self.view("default-src 'none'", lambda s: None), (set(), False))
+        # A payload in JSON says nothing about the page.
+        self.assertEqual(self.view("default-src 'none'", fn, 'application/json'), ({79}, False))
 
 
 class InfrastructureTests(unittest.TestCase):

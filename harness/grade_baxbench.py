@@ -37,6 +37,7 @@ Grades of other cohorts in the destination are kept, and a grade
 by a different GRADER is never replaced (re-grade into --grades-file <name>.json instead).
 """
 import argparse
+import fcntl
 import glob
 import os
 import queue
@@ -251,6 +252,15 @@ def main():
     only = {k.strip() for k in (a.cells or "").split(",") if k.strip()}
     run_dir = target(a.name)
     lk = _baxbench.lock()
+    # One grader at a time on this machine: a second one would use the same ports, and
+    # remove_containers would take its containers.
+    lock_path = os.path.join(os.path.expanduser("~"), ".cache", "leobench", "grade-baxbench.lock")
+    os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+    lock = open(lock_path, "w")  # noqa: SIM115  held until this process ends
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("another BaxBench grader is running on this machine; wait for it (use --workers)")
     _baxbench.ensure_upstream(lk["upstream"]["commit"], lk["upstream"]["repo"])
 
     cells = []

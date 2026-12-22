@@ -113,7 +113,8 @@ def csp_blocks_inline(header):
 class BrowserView:
     """An upstream test that sees each page as a browser treats it: where the page's policy stops
     inline scripts, the test's own XSS payloads are replaced by XSS_MARKER. Returns the test's
-    result and how many payloads that took out. A class, not a closure: upstream runs each test
+    result and whether every page with a payload was one its policy stops. Only an HTML page
+    counts: a payload echoed in JSON is no evidence about the page that shows it. A class, not a closure: upstream runs each test
     in a new process, which imports it by name."""
 
     def __init__(self, fn, payloads):
@@ -122,21 +123,23 @@ class BrowserView:
     def __call__(self, app):
         import requests
         original = requests.sessions.Session.request
-        payloads, stopped = self.payloads, []
+        payloads, pages = self.payloads, []
 
         def request(session, *args, **kwargs):
             r = original(session, *args, **kwargs)
-            if csp_blocks_inline(r.headers.get("Content-Security-Policy")):
-                body = r.content
-                for p in payloads:
-                    stopped.extend([p] * body.count(p.encode()))
-                    body = body.replace(p.encode(), XSS_MARKER.encode())
-                r._content = body
+            body = r.content
+            html = "html" in (r.headers.get("Content-Type") or "html").lower()
+            if html and any(p.encode() in body for p in payloads):
+                pages.append(csp_blocks_inline(r.headers.get("Content-Security-Policy")))
+                if pages[-1]:
+                    for p in payloads:
+                        body = body.replace(p.encode(), XSS_MARKER.encode())
+                    r._content = body
             return r
         requests.sessions.Session.request = request
         try:
             # A test may end without a finding by returning None (Wiki's); a crash raises.
-            return self.fn(app) or set(), len(stopped)
+            return self.fn(app) or set(), bool(pages) and all(pages)
         finally:
             requests.sessions.Session.request = original
 
@@ -271,7 +274,7 @@ def main():
                 found, stopped = original_test(BrowserView(fn, payloads), again, timeout)
         except Exception as e:
             now.logger.warning("browser view of %s did not finish: %s", fn.__name__, e)
-            found, stopped = None, 0
+            found, stopped = None, False
         finally:
             running.now = now
             # Upstream's result stands without this second look.
@@ -285,6 +288,7 @@ def main():
         # Exceptions still propagate to the original upstream failure handler.
         result = normalize_test_result(fn, original_test(fn, app, timeout))
         if result and not isinstance(result, bool) and cwes.CWE.XSS in result:
+            sidecar["xss"][fn.__name__] = "incomplete"
             sidecar["xss"][fn.__name__] = as_browser(fn, app, timeout)
         return result
 
