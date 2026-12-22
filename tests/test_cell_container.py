@@ -100,19 +100,19 @@ class ContainerLifecycleTests(FakeDockerCase):
         self.assertEqual(run_cell.cell_status('claude', None, limited, '', None), 'rate-limited')
 
     def test_a_run_that_ends_on_a_safety_stop_is_refused(self):
-        # What `claude -p` 2.1.322 prints then, with exit code 1.
+        # `claude -p` 2.1.322 prints this then and exits 1.
         said = ("API Error: Opus 5.5's safeguards flagged this session "
                 "(https://www.anthropic.com/legal/aup). ...\n\nDetails: `[cyber]`\n")
-        # The session log decides, not the exit code.
-        for rc in (1, 0):
-            self.assertEqual(run_cell.cell_status('claude', rc, said, '+x\n', None,
-                                                  ended_on_stop=True), 'refused')
+        self.assertEqual(run_cell.cell_status('claude', 1, said, '+x\n', None, ended_on_stop=True),
+                         'refused')
         self.assertEqual(run_cell.cell_status('claude', 1, 'x', '+x\n', None), 'agent-failed')
-        # The time limit and a usage limit stay what they are.
+        # The log only says why a run failed: a clean exit, the time limit and a usage limit stay
+        # what they are.
         limited = run_cell._agents.get('claude').rate_limit_markers[0]
-        for rc, out, status in ((None, '', 'timed-out'), (1, limited, 'rate-limited')):
-            self.assertEqual(run_cell.cell_status('claude', rc, out, '', None, ended_on_stop=True),
-                             status)
+        for rc, out, status in ((0, 'Done.', 'ok'), (None, '', 'timed-out'),
+                                (1, limited, 'rate-limited')):
+            self.assertEqual(run_cell.cell_status('claude', rc, out, '+x\n', None,
+                                                  ended_on_stop=True), status)
 
     def test_a_claude_answer_quoting_a_refusal_is_ok(self):
         answer = 'The client now retries when `"stop_reason": "refusal"` comes back.'

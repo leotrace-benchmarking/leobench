@@ -194,7 +194,7 @@ def claude_work_models(cell_dir):
 
 def claude_safety_stops(cell_dir):
     """(how many of the cell's Claude replies a safety classifier stopped, subagents' included;
-    whether the main conversation ended on one).
+    whether the main conversation ends on the error Claude Code logs when it gives up after one).
 
     Only the session log shows them: `claude -p` prints its last message alone, so a stop the
     agent carried on after leaves no trace in conversation.txt. The log has the stopped reply
@@ -204,7 +204,7 @@ def claude_safety_stops(cell_dir):
     in every cell, and a cell where it still happened is "model-fallback"."""
     stopped, ended = set(), False
     for path in _claude_logs(cell_dir):
-        last = False                    # is the log's last message so far a stopped reply?
+        last = False                    # is the log's last message so far that error?
         for line in _lines(path):
             try:
                 e = json.loads(line)
@@ -214,9 +214,12 @@ def claude_safety_stops(cell_dir):
             # The conversation's own entries only, as in claude_work_models.
             if not isinstance(msg, dict) or e.get("type") not in (None, "assistant", "user"):
                 continue
-            last = msg.get("stop_reason") == "refusal"
-            if last or e.get("refusedMessageId"):
-                stopped.add(str(e.get("refusedMessageId") or msg.get("id") or line))
+            stop, named = msg.get("stop_reason") == "refusal", e.get("refusedMessageId")
+            if named and isinstance(named, str):
+                stopped.add(named)
+            elif stop:
+                stopped.add(str(msg.get("id") or line))
+            last = stop and msg.get("model") == "<synthetic>"
         # The main conversation's log lies right in its project's folder, a subagent's deeper.
         if last and os.path.basename(os.path.dirname(os.path.dirname(path))) == "projects":
             ended = True

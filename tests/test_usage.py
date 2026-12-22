@@ -154,8 +154,8 @@ class SafetyStops(unittest.TestCase):
         ok = claude_line("m1", "claude-opus-5-5", out=10)
         # Claude Code can log the error and still go on (a stop right after a finished tool call).
         self.check(1, False, [stop_error("m2"), ok])
-        # Killed on a stopped reply, before anything came after it.
-        self.check(1, True, [ok, stopped_reply("m2")])
+        # Killed on a stopped reply, before Claude Code reacted: the kill ended the run.
+        self.check(1, False, [ok, stopped_reply("m2")])
         # What it logs after the last message is no message.
         self.check(1, True, [ok, stop_error("m2"), json.dumps({"type": "last-prompt"}),
                              json.dumps({"type": "cost-state"})])
@@ -172,9 +172,10 @@ class SafetyStops(unittest.TestCase):
             "role": "assistant", "stop_reason": "refusal", "content": []}})
         self.check(0, False, [about, copy, stopped_reply("m2")[:-9]])
 
-    def test_a_malformed_stop_record_costs_no_other_usage(self):
-        u = self.usage([claude_line("m1", "claude-opus-5-5", out=10), retry_note({"id": ["m2"]})])
-        self.assertEqual((u["safety_stops"], u["output_tokens"]), (1, 10))
+    def test_a_malformed_id_adds_no_stop_and_costs_no_other_usage(self):
+        u = self.usage([stopped_reply("m2"), retry_note({"id": ["m2"]})])
+        self.assertEqual((u["safety_stops"], u["work_models"], u["output_tokens"]),
+                         (1, {"claude-opus-5-5": 1}, 5))
 
 
 class CodexLogs(unittest.TestCase):

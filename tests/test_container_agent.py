@@ -210,14 +210,14 @@ class RunFakeDocker(unittest.TestCase):
             on_disk = f.read()
         self.assertNotIn(TOKEN, on_disk)
 
-    def logs(self, rc, *entries, mode="a"):
+    def logs(self, rc, *entries, mode="a", log="s.jsonl"):
         """An agent that writes a file, adds `entries` to its session log (mode "w": they are the
-        whole log) and exits `rc`."""
+        whole log; another `log`: a second session in the cell) and exits `rc`."""
         def agent(cmd):
             with open(os.path.join(self.work, "a.py"), "w") as f:
                 f.write("def f():\n    return 1\n")
             home = next(x for x in cmd if x.endswith(":/home/cell/.claude")).rsplit(":", 1)[0]
-            with open(os.path.join(home, "projects", "p", "s.jsonl"), mode) as f:
+            with open(os.path.join(home, "projects", "p", log), mode) as f:
                 f.writelines(json.dumps(e) + "\n" for e in entries)
             return rc
         return agent
@@ -236,7 +236,8 @@ class RunFakeDocker(unittest.TestCase):
                 ("went on", "ok", self.logs(0, asked_again, went_on)),
                 ("ended on it", "refused", self.logs(1, ended)),
                 ("ended on its first reply", "refused", self.logs(1, ended, mode="w")),
-                ("crashed later", "agent-failed", self.logs(137, asked_again, went_on))):
+                ("crashed later", "agent-failed", self.logs(137, asked_again, went_on)),
+                ("only another session ended on one", "ok", self.logs(0, ended, log="t.jsonl"))):
             with self.subTest(name):
                 shutil.rmtree(self.tmp, ignore_errors=True)
                 self.setUp()

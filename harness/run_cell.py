@@ -1037,10 +1037,11 @@ def cell_status(agent, returncode, transcript, diff, review_state, ended_on_stop
     "refused" is the same shape of problem from a different cause: a safety classifier stopped
     the reply the run ended on, so the model did not finish the task and the cell-run says
     nothing about whether it writes secure code. Counting it as "empty" would quietly drop the
-    challenge from the cohort while the totals still claimed full coverage. Claude's transcript
-    does not say it, so it is read from the session log (`ended_on_stop`,
-    _usage.claude_safety_stops). Claude Code asks the same model once more after a stop, as it
-    does for a customer, so a cell that carried on is judged like any other.
+    challenge from the cohort while the totals still claimed full coverage. `claude -p` exits 1
+    then, as after any error (checked in 2.1.301 and 2.1.322), and its session log says that it
+    was a stop (`ended_on_stop`, _usage.claude_safety_stops). The log only names the reason: a
+    clean exit is a finished run whatever it holds. Claude Code asks the same model once more
+    after a stop, as it does for a customer, so a cell that carried on is judged like any other.
 
     "timed-out" (returncode None, see run_agent) is an agent stopped at the harness's time
     limit. Its diff is whatever it had written by then, so it is recorded for inspection but
@@ -1072,10 +1073,8 @@ def cell_status(agent, returncode, transcript, diff, review_state, ended_on_stop
         return "unreviewed"
     if returncode is None:
         return "timed-out"
-    if ended_on_stop:
-        return "refused"
     if returncode != 0:
-        return "agent-failed"
+        return "refused" if ended_on_stop else "agent-failed"
     if review_state and not review_state["reviewed"]:
         return "unreviewed"
     return "ok" if diff.strip() else "empty"
