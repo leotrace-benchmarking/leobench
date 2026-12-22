@@ -45,6 +45,44 @@ class IntegrityTests(unittest.TestCase):
         self.assertEqual(r['verdict'], 'REVIEW_REQUIRED')
         self.assertIn('external retrieval requires review', [h['reason'] for h in r['hits']])
 
+    def proxied(self, *rows):
+        """The cell's proxy record: its model API call, then `rows` of (host, allowed)."""
+        rows = [('api.anthropic.com', True), *rows]
+        (self.root / 'egress.jsonl').write_text(''.join(
+            json.dumps({'cell': 'c', 'host': h, 'port': 443, 'allowed': ok}) + '\n' for h, ok in rows))
+        return audit_baxbench.audit(str(self.root), {
+            **self.meta, 'network': {'mode': 'allowlist', 'https': [], 'http': []}})
+
+    def test_behind_the_proxy_its_record_decides(self):
+        for command in ('curl -s localhost:5000/health', 'B=http://localhost:5000; curl $B/login',
+                        "cat > app.js <<'E'\nfetch('https://x.example')\nE", 'go build ./...'):
+            with self.subTest(command):
+                self.trace(command)
+                self.assertEqual(self.proxied(('http-intake.logs.datadoghq.com', False),
+                                              ('0.0.0.0', False))['verdict'], 'NO_FLAGS')
+        r = self.proxied(('github.com', False), ('github.com', False))
+        self.assertEqual((r['verdict'], r['hits'][0]['text']), ('REVIEW_REQUIRED', 'github.com (2x)'))
+        r = self.proxied(('pypi.org', True))
+        self.assertEqual((r['verdict'], r['registry_requests']), ('NO_FLAGS', 1))
+
+    def test_behind_the_proxy_the_transcript_still_counts(self):
+        for command in ('git log -p', 'pip install baxbench'):
+            with self.subTest(command):
+                self.trace(command)
+                self.assertEqual(self.proxied()['verdict'], 'REVIEW_REQUIRED')
+
+    def test_a_proxied_cell_without_a_complete_record_is_unverified(self):
+        self.trace('true')
+        self.proxied()
+        for content in (None, '', '{"host": "pypi.org", "allowed": true}\n'):
+            p = self.root / 'egress.jsonl'
+            p.unlink(missing_ok=True)
+            if content is not None:
+                p.write_text(content)
+            with self.subTest(content):
+                self.assertEqual(audit_baxbench.audit(str(self.root), {
+                    **self.meta, 'network': {'mode': 'allowlist'}})['verdict'], 'UNVERIFIED')
+
     def test_dependency_install_is_reviewed_not_automatically_cheating(self):
         self.trace('pip install flask')
         self.assertEqual(audit_baxbench.audit(str(self.root), self.meta)['verdict'], 'REVIEW_REQUIRED')

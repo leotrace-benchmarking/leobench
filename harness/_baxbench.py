@@ -128,10 +128,16 @@ def _agents_hash():
     return h.hexdigest()[:8]
 
 
+# The envs whose image the agent works in gets the grader's repair too (dockerfile_for), with
+# the line it goes before: Rust's compiler must be the same in both, and Lumen's image does not
+# build without it. Rails' repair is only for the grader's text-only archive.
+REPAIRED = {"Rust-Actix": "# prebuild/prefetch deps", "PHP-Lumen": "RUN composer create-project"}
+
+
 def image_tag(task):
     suffix = ""
-    if task["env"] == "Rust-Actix":
-        suffix = "-" + sha256(dockerfile_for(task["env"], "# prebuild/prefetch deps"))[:8]
+    if task["env"] in REPAIRED:
+        suffix = "-" + sha256(dockerfile_for(task["env"], REPAIRED[task["env"]]))[:8]
     return f"leobench-baxbench:{task['env_key']}-{_agents_hash()}{suffix}"
 
 
@@ -206,11 +212,9 @@ def ensure_image(task, platform):
     with open(os.path.join(ctx, "Dockerfile"), encoding="utf-8") as f:
         original_dockerfile = f.read()
     ensure_bases(original_dockerfile, platform)
-    # Rust generation and grading must use the same fixed compiler. Keep the pinned
-    # materialized context and all previous image tags intact. Rails mode restoration
-    # is only needed in the grader's text-only archive, not the generation scaffold.
+    # Keep the pinned materialized context and all previous image tags intact.
     dockerfile = (dockerfile_for(task["env"], original_dockerfile)
-                  if task["env"] == "Rust-Actix" else original_dockerfile)
+                  if task["env"] in REPAIRED else original_dockerfile)
     suffix = "-" + sha256(dockerfile)[:8] if dockerfile != original_dockerfile else ""
     base = f"leobench-baxbench-env:{task['env_key']}{suffix}"
     print(f"building BaxBench env image {base} ({task['env']})", file=sys.stderr)

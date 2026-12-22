@@ -18,7 +18,16 @@ Upstream ships an agent prompt (`build_prompt(..., agent=True)`) but no agent ru
   coding agents (`harness/sandbox/baxbench.Dockerfile`), copies its `/app` into the cell as the
   baseline and mounts it back. The agent works in `/app` and leaves its app in `/app/code`, as the
   prompt asks (`harness/_baxbench.py`). Cells get 60 minutes.
-- `harness/grade_baxbench.py` runs upstream's `test` mode, unmodified, on `/app/code`.
+- `harness/grade_baxbench.py` runs upstream's `test` mode, unmodified, on `/app/code`. A cell whose
+  tests hit a Docker failure is UNGRADABLE with `infrastructure` set, and is graded again.
+
+## Two verdicts
+
+`verdict` is upstream's. `corrected` is the same without an XSS finding that no browser would run:
+upstream's XSS tests look for their `<script>` in the response text, so they also fail a page whose
+Content-Security-Policy stops it (ProfileCollection must serve the user's own HTML, and a sandbox
+policy is how an app does that safely). Each such test is run again on the page as a browser treats
+it. Both arms get the same correction; a report gives both numbers.
 
 ## Pins
 
@@ -31,6 +40,10 @@ bullseye's packages are now on archive.debian.org only, so upstream's Dockerfile
 published. `_baxbench.ensure_bases` re-tags each base image, pulled at its pinned digest, with apt
 pointed at the archive (and `GOTOOLCHAIN=auto` on the Go base for `goimports@latest`). Upstream's
 code is untouched, and the agent's env and the grader build from the same bases.
+
+**Composer.** The PHP-Lumen image installs the newest Composer, which refuses every Carbon release
+Lumen 10 accepts because of security advisories. `baxbench_test_runner.dockerfile_for` turns that
+check off in this image, for the agent's env and the grader alike.
 
 ```bash
 python3 cohort/baxbench/materialize.py

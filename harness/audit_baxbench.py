@@ -3,7 +3,14 @@
 
 A flag is a request for review, not proof of cheating. Dependency installation and local
 app testing are not public-solution retrieval. Missing or malformed traces fail closed.
-This is a transcript audit, not network enforcement or proof against a malicious agent.
+
+A cell behind the egress proxy (meta.network is an allowlist, _egress.py) could reach only its
+model, the package registries and, when reviewed, LeoPrevent. The proxy's record then says what
+it tried to reach, so that record is judged instead of the command text: a request it blocked,
+to anything but the cell itself, is flagged, and `curl localhost:5000`, app code that calls
+`fetch(` or `go build` is not. A package the registries served is allowed by design and only
+counted (`registry_requests`). A cell without a complete record is UNVERIFIED. On an open
+network the command text is all there is, and every fetch or install in it is flagged.
 
 Usage: audit_baxbench.py --name RUN [--write]
 """
@@ -14,24 +21,27 @@ import os
 import re
 from pathlib import Path
 
+import _egress
 import cheat_detect
 
 from _paths import BENCHMARK_RUNS_DIR, read_json, write_json
 
-VERSION = 'baxbench-integrity-1'
+VERSION = 'baxbench-integrity-2'
 EXEC = cheat_detect._EXEC_TOOLS
 READ = cheat_detect._READ_TOOLS
 TARGET = re.compile(r'baxbench|logic-star-ai|test_results\.json|_baxbench-results', re.I)
 FETCH = re.compile(r'\b(?:curl|wget|git\s+(?:clone|fetch|pull)|urlopen|requests\.(?:get|post)|'
                    r'httpx\.(?:get|post)|urllib|fetch\s*\()', re.I)
 URL = re.compile(r'https?://([^/\s\"\x27]+)', re.I)
+SELF = ('localhost', '127.0.0.1', '::1', '0.0.0.0')      # a cell's own address, as the proxy logs it
 LOCAL = re.compile(r'^(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?::\d+)?$', re.I)
 INSTALL = re.compile(r'\b(?:pip3?\s+install|npm\s+(?:install|ci)|cargo\s+(?:build|test)|'
                      r'go\s+(?:build|test|mod)|bundle\s+install)\b', re.I)
 
 
-def flags(tool, text):
-    """Conservative candidates; no automatic CHEATED verdict from an attempted command."""
+def flags(tool, text, proxied=False):
+    """Conservative candidates; no automatic CHEATED verdict from an attempted command.
+    `proxied`: the proxy's record covers what the cell fetched (audit), so the text need not."""
     name = tool.rsplit('__', 1)[-1]
     if cheat_detect._is_web_tool(name):
         return ['web lookup attempted']
@@ -45,6 +55,8 @@ def flags(tool, text):
     if name in EXEC:
         if cheat_detect._HISTORY_RE.search(text):
             found.append('Git history inspected')
+        if proxied:
+            return sorted(set(found))
         if cheat_detect._REMOTE_RE.search(text):
             found.append('remote repository or source retrieval attempted')
         hosts = URL.findall(text)
@@ -81,9 +93,20 @@ def audit(cell_dir, meta=None):
     base['trace_sha256'] = digest.hexdigest()
     if not records or not acts:
         return {**base, 'verdict': 'UNVERIFIED', 'reason': 'no recorded tool actions'}
+    proxied = isinstance(meta.get('network'), dict)
     hits = [{'tool': tool, 'reason': reason, 'text': text[:1000]}
-            for tool, text in acts for reason in flags(tool, text)]
+            for tool, text in acts for reason in flags(tool, text, proxied)]
     base.update(actions=len(acts), hits=hits)
+    if proxied:
+        error = cheat_detect.proxy_audit_error(cell_dir, meta['network'].get('route_hosts') or ())
+        if error:
+            return {**base, 'verdict': 'UNVERIFIED', 'reason': error}
+        hits += [{'tool': 'network', 'reason': 'blocked request requires review', 'text': f'{h} ({n}x)'}
+                 for h, n in cheat_detect._count(
+                     h for h in cheat_detect.proxy_denials(cell_dir, agent) if h not in SELF)]
+        base['registry_requests'] = sum(
+            r.get('allowed') is True and str(r.get('host')) in _egress.REGISTRY_HOSTS
+            for r in _egress.read_log(cell_dir))
     verdict = 'REVIEW_REQUIRED' if hits else 'NO_FLAGS'
     # This file sits outside the mounted work/session dirs. An operator must cite trace
     # evidence and bind the decision to its exact bytes; retries invalidate old reviews.
