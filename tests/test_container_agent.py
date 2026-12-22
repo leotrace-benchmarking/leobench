@@ -3,6 +3,8 @@
 The real-Docker end-to-end smoke (stub agent) lives in the AICGSecEval fork,
 tests/test_container_runtime.py, because it exercises the fork's cycle prep and records too.
 """
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -245,6 +247,28 @@ class RunFakeDocker(unittest.TestCase):
                 res, cmd, _env = self.go(docker_hook=agent)
                 self.assertEqual((res["status"], res["usage"]["safety_stops"]), (status, 1))
                 self.assertNotIn("CLAUDE_CODE_DISABLE_REFUSAL_RETRY", " ".join(cmd))
+
+    def test_a_failed_claude_cell_prints_the_api_error_it_ended_on(self):
+        # LEO-1374: A.S.E logs it, and ase/scripts/claude_windows.sh waits for that reset.
+        spent = {"type": "assistant", "error": "rate_limit", "quotaLimits": {"resetsAt": 1797984640}}
+        for rc, log, printed in (
+                (1, [spent], "container_agent: claude ended on rate_limit, resets at 1797984640\n"),
+                (1, [{"type": "assistant", "error": "authentication_failed"}],
+                 "container_agent: claude ended on authentication_failed\n"),
+                (1, [], ""), (0, [spent], ""), (None, [spent], "")):
+            with self.subTest(rc=rc, log=log), contextlib.redirect_stderr(io.StringIO()) as err:
+                proj = os.path.join(self.state, "_claude", "projects", "p")
+                os.makedirs(proj, exist_ok=True)
+                with open(os.path.join(proj, "s.jsonl"), "w") as f:
+                    f.writelines(json.dumps(e) + "\n" for e in log)
+                result = os.path.join(self.state, "result.json")
+                with mock.patch.object(ca, "run", return_value={"returncode": rc}):
+                    self.assertEqual(ca.main([
+                        "run", "--work", self.work, "--state", self.state, "--agent", "claude", "--model",
+                        "claude-opus-5-5", "--arm", "raw", "--prompt-file", os.devnull, "--result", result]), 0)
+                self.assertEqual(err.getvalue(), printed)
+                with open(result) as f:
+                    self.assertEqual(json.load(f), {"returncode": rc})
 
     def test_commit_control_gets_git_and_origin(self):
         res, cmd, _env = self.go(arm="commit-control")

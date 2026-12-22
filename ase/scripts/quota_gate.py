@@ -2,9 +2,9 @@
 """Live subscription quota for one A.S.E agent, against the operator floors.
 
 A.S.E cannot read its own Codex quota: each cell's CODEX_HOME is a temp dir removed when the
-cell ends, session logs and their rate_limits records with it. And the Claude scheduler only
-checks between attempts, so a batch keeps spending past the floor once it has started. This
-asks the provider directly with a one-line ping on the same credential the cells use:
+cell ends, session logs and their rate_limits records with it. A Claude cell says nothing of its
+quota until that is spent. This asks the provider directly with a one-line ping on the same
+credential the cells use:
 
   codex   `codex exec` in a throwaway CODEX_HOME holding a copy of the benchmark Codex login
           (_agents.codex_auth_path: $LEOBENCH_CODEX_AUTH, else ~/.config/leobench/codex-auth/

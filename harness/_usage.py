@@ -226,6 +226,30 @@ def claude_safety_stops(cell_dir):
     return len(stopped), ended
 
 
+def claude_api_error(cell_dir):
+    """(the API error the cell's main conversation ended on, by Claude Code's name for it; when the
+    spent limit behind it resets, in epoch seconds). None where there is none.
+
+    A spent limit is "rate_limit" and says its reset; a refused login is "authentication_failed" or
+    "oauth_org_not_allowed" (seen in 2.1.301 and 2.1.322). A cell learns nothing else about the
+    account's limits: neither what `claude -p` prints nor its log has the usage."""
+    error = reset = None
+    # The main conversation's log lies right in its project's folder, a subagent's deeper.
+    for path in glob.glob(os.path.join(cell_dir, "_claude", "projects", "*", "*.jsonl")):
+        last = {}
+        for line in _lines(path):
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(e, dict) and e.get("type") in ("assistant", "user"):
+                last = e
+        if last.get("error"):
+            error, limit = last["error"], last.get("quotaLimits")
+            reset = limit.get("resetsAt") if isinstance(limit, dict) else None
+    return error, reset
+
+
 def codex_calls(cell_dir, model):
     """(log files, [(model, tokens)]) from a cell's Codex rollout logs: one entry per session
     file, its last cumulative total. Codex's input_tokens INCLUDES the cached part, so the

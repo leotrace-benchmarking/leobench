@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Stop an output directory's generation when its agent reaches a quota floor.
 #
-# run25_gen.sh has no quota gate of its own, and claude_windows.sh only checks between attempts,
-# so a batch that started above the floor keeps spending through it. This polls the live quota
-# (quota_gate.py) every GUARD_INTERVAL seconds while the orchestrator for $OUT is alive, and on a
-# floor stops it: claude_windows.sh first (so it cannot relaunch), then run25_gen.sh and every
-# process under it. A.S.E keys completions per instance and cycle, so a later relaunch resumes;
-# only the instance in flight is lost and regenerated.
+# run25_gen.sh and claude_windows.sh have no quota gate of their own: they go on until the account
+# refuses, or on paid overage. This polls the live quota (quota_gate.py) every GUARD_INTERVAL
+# seconds while the orchestrator for $OUT is alive, and on a floor stops it: claude_windows.sh first
+# (so it cannot relaunch), then run25_gen.sh and every process under it. A.S.E keys completions per
+# instance and cycle, so a later relaunch resumes; only the instance in flight is lost and regenerated.
 #
 # Usage: OUT=<output dir> AGENT=codex|claude [ENV_FILE=...] grid_guard.sh
 # Three consecutive unreadable quotas also stop the run: fail closed, a person looks.

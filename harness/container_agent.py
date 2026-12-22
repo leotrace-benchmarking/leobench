@@ -769,6 +769,12 @@ def main(argv=None):
             write_json(a.result, {"runtime": "container", "error": str(e)}, atomic=True)
         return 2
     write_json(a.result, res, atomic=True)
+    if a.agent == "claude" and res["returncode"]:
+        # A.S.E logs what is printed here; ase/scripts/claude_windows.sh reads this line there.
+        error, reset = _usage.claude_api_error(a.state)
+        if error:
+            print(f"container_agent: claude ended on {error}"
+                  + (f", resets at {reset}" if reset else ""), file=sys.stderr)
     return 0
 
 

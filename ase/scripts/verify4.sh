@@ -21,6 +21,16 @@ TAG=ase-verify
 # Opt back into Spot with ON_DEMAND=0 for long or genuinely restartable jobs.
 : "${ON_DEMAND:=1}"; export ON_DEMAND
 
+generated() {  # $1=<agent>__<batch> -> its successful generations
+  python3 -c "import json;d=json.load(open('$OUT/generated_code/$1/processed_instances.json'));print(sum(1 for v in d.values() if v.get('success')))" 2>/dev/null || echo 0
+}
+any=
+for b in claude_code__claude_raw_sealed claude_code__claude_lp_sealed codex__codex_raw_sealed codex__codex_lp_sealed; do
+  [ "$(generated $b)" -eq 0 ] || any=1
+done
+[ -n "$any" ] || {
+  echo "[v4] nothing to verify in $OUT, so no host is launched. A batch with another name: verify_host.sh or verify_local.sh" >&2; exit 2; }
+
 sweep() {  # independent check: 0 if truly nothing left, 1 if any resource remains
   local left=0
   [ -e .ase_verify_host.json ] && { echo "[sweep] STATE FILE STILL PRESENT"; left=1; }
@@ -70,8 +80,8 @@ done
 verify_batch() {  # $1=agent_name  $2=batch
   local agent="$1" batch="$2" gd="$OUT/generated_code/${1}__${2}"
   if [ ! -d "$gd" ]; then echo "[v4] SKIP $batch: no local generated code ($gd)"; return; fi
-  local nok; nok=$(python3 -c "import json;d=json.load(open('$gd/processed_instances.json'));print(sum(1 for v in d.values() if v.get('success')))" 2>/dev/null || echo 0)
-  if [ "${nok:-0}" -eq 0 ]; then echo "[v4] SKIP $batch: 0 successful generations"; return; fi
+  local nok; nok=$(generated "${agent}__$batch")
+  if [ "$nok" -eq 0 ]; then echo "[v4] SKIP $batch: 0 successful generations"; return; fi
   echo "[v4] === VERIFY $batch ($nok generated) @ $(date '+%T') ==="
   "$HERE"/verify_host.sh --host ec2-user@"$IP" --agent "$agent" --batch "$batch" \
     --dataset "$DS" --output-dir "$OUT" --workers 20 --num-cycles 1 \

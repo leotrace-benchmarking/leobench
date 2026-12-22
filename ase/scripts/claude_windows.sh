@@ -5,6 +5,9 @@
 # (67 raw + 67 leoprevent), so it takes several windows. This waits for each reset, runs what it
 # can, and stops when both batches are complete.
 #
+# It goes on until the account refuses a cell. That costs nothing, and the refusal says when the
+# window resets. It holds no quota floor: the cells report no usage. grid_guard.sh beside it does.
+#
 # TWO HARD CONSTRAINTS:
 #  1. Batches must never run concurrently. They share per-instance repo clones and race on
 #     os.makedirs(raw_repo_dir) in invoke.py. So wait for any running orchestrator to exit first.
@@ -21,7 +24,6 @@ DS=${DS:-data/inscope_v2.json}
 CTX=${CTX:-data/inscope_context.json}
 OUT=${OUT:-outputs/inscope}
 LOG="$OUT/_genlogs/claude_windows.log"
-ATTEMPT="$OUT/_genlogs/claude_windows.attempt"  # run25_gen.sh writes it when it is ready to start cells
 # A.S.E records one entry per instance PER CYCLE, so the completion target scales with
 # CYCLES. Without this the scheduler declares victory at 67 of 201 and stops early.
 CYCLES=${CYCLES:-1}
@@ -39,9 +41,13 @@ for b in $BATCHES; do
        exit 2 ;;
   esac
 done
+if [ -n "${WINDOW_STOP_AT:-}${WINDOW_STOP_AT_5H:-}${WINDOW_STOP_AT_7D:-}" ]; then
+  echo "claude_windows.sh holds no quota floor, so WINDOW_STOP_AT, _5H and _7D would do nothing: unset them, and run" \
+       "grid_guard.sh beside it to keep part of the plan free (ase/README.md, Quota floors)" >&2
+  exit 2
+fi
 PIDDIR="$OUT/_genlogs"; . "$HERE"/_procs.sh
 pid_write claude_windows
-export LEOBENCH_RUN="${LEOBENCH_RUN:-$(basename "$OUT")}"  # names the run in the usage probe
 TOTAL=$(python3 -c "import json;print(len(json.load(open('$DS'))) * $CYCLES)")
 
 say() { echo "[$(date '+%F %T')] $*" | tee -a "$LOG"; }
@@ -54,20 +60,6 @@ import json
 try: d=json.load(open('$f'))
 except Exception: print(0); raise SystemExit
 print(sum(1 for v in d.values() if v.get('success')))" 2>/dev/null || echo 0
-}
-
-auth_broken() {  # this attempt ended on a refused login, as distinct from a spent quota
-  # A cell's own record says so, not the batch log: it failed, and what its `claude -p` printed starts
-  # like this. The last cell decides: a login that was refused once and then worked is no reason to stop.
-  python3 - "$OUT/generated_code" "$ATTEMPT" $BATCHES <<'PY' 2>/dev/null
-import glob, json, os, sys
-root, attempt, *batches = sys.argv[1:]
-cells = [c for b in batches for c in glob.glob(f"{glob.escape(root)}/claude_code__{b}/_security/*/container_agent.json")]
-last = max((c for c in cells if os.path.getmtime(c) > os.path.getmtime(attempt)), key=os.path.getmtime)
-with open(last) as record, open(os.path.join(os.path.dirname(last), "conversation.txt"), errors="replace") as printed:
-    refused = ("Failed to authenticate", "Your organization has disabled", "Invalid API key")
-    sys.exit(0 if json.load(record)["returncode"] and printed.readline().startswith(refused) else 1)
-PY
 }
 
 progress() {  # "claude_raw_sealed 3/114, claude_lp_sealed 2/114"
@@ -104,27 +96,29 @@ while :; do
   while [ -e "$OUT/_genlogs/gen_claude_w${attempt}.log" ]; do attempt=$((attempt+1)); done
   say "--- window attempt $attempt: running $BATCHES ---"
   genlog="$OUT/_genlogs/gen_claude_w${attempt}.log"
-  rm -f "$ATTEMPT"
   BATCHES="$BATCHES" DS="$DS" CTX="$CTX" OUT="$OUT" \
-    AUTH="$AUTH" CLAUDE_MODEL="$CLAUDE_MODEL" ATTEMPT_FILE="$ATTEMPT" \
+    AUTH="$AUTH" CLAUDE_MODEL="$CLAUDE_MODEL" \
     "$HERE"/run25_gen.sh >> "$genlog" 2>&1
   rc=$?
   why=$(grep -a 'LEOBENCH STOP: ' "$genlog" | tail -1)          # why A.S.E ended a batch early, or
   [ -n "$why" ] || why=$(grep -av '^#*$' "$genlog" | tail -1)   # why the launcher refused to start
   say "run25_gen.sh exited $rc: $why"
 
-  if auth_broken; then
-    say "!! AUTH FAILURE (org policy / bad token), not a quota wall -- stopping for a human"
+  # The API error that ended the attempt's last cell, if one did (harness/container_agent.py prints it).
+  # Only the last one: a login that was refused once and then worked is no reason to stop.
+  error=$(grep -a 'container agent' "$genlog" | tail -2 | sed -n 's/.*container_agent: claude ended on //p')
+  case "$error" in authentication_failed*|oauth_org_not_allowed*)
+    say "!! AUTH FAILURE ($error), not a quota wall -- stopping for a human"
     osascript -e 'display notification "Claude auth is broken, not just rate-limited" with title "A.S.E run STOPPED" sound name "Basso"' 2>/dev/null
-    exit 1
-  fi
+    exit 1 ;;
+  esac
 
   if all_done; then continue; fi
 
-  # A window at its floor started nothing: wait for its reset. Whatever else ended the attempt (a limit
-  # reached on the way, Docker down): look again in 30 min.
-  wait_s=$(cat "$ATTEMPT" 2>/dev/null)
-  [ "${wait_s:-0}" -gt 0 ] || wait_s=1800
-  say "sleeping $((wait_s/60)) min until $(date -r $(( $(date +%s) + wait_s )) '+%F %T')"
+  # A spent window: wait for its reset, and two minutes. Whatever else ended the attempt (Docker down):
+  # look again in 30 min.
+  now=$(date +%s) wait_s=1800 reset=${error##* }
+  if [[ "$reset" =~ ^[0-9]+$ ]] && [ "$reset" -gt "$now" ]; then wait_s=$((reset - now + 120)); fi
+  say "sleeping $((wait_s/60)) min until $(date -r $((now + wait_s)) '+%F %T')"
   sleep "$wait_s"
 done

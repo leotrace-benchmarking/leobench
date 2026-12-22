@@ -157,19 +157,24 @@ cells all record their model.
 
 ## Quota floors
 
-`claude_windows.sh` starts no attempt while the Claude account is near its plan limits. When
-everything else is ready and the first cell would be next, it asks the account for its live usage.
-At 5% of the five-hour window or 25% of the weekly window remaining it waits for that window to reset
-(`WINDOW_STOP_AT_5H` / `WINDOW_STOP_AT_7D`, or `WINDOW_STOP_AT` for both, e.g. 0.98 to use more of
-them). When the account refuses requests or serves them as paid overage, it waits for the reset that
-comes with that answer.
+`claude_windows.sh` uses a Claude plan to the end: it goes on until the account refuses a cell. That
+refusal costs nothing and says when the spent window resets. The script waits for that moment and
+goes on where it stopped. After any other failure it tries again in 30 minutes, except that a refused
+login ends it. It holds no floor, because a cell cannot see how much of the plan is left.
 
-Asking takes one short request to Claude Haiku, in the cell image and on the cells' login. On an
-account with overage switched on, that request is paid once a window is spent, instead of the cells.
+To keep part of the plan free, run `grid_guard.sh` beside it, or beside `run25_gen.sh`. Every 15
+minutes it asks the account how much is left, with one short request. With 5% left of the five-hour
+or the weekly window it stops everything, `claude_windows.sh` and itself included, until a person
+starts them again. The floors are `QUOTA_FLOOR_5H` and `QUOTA_FLOOR_WEEK`. To wait out spent five-hour
+windows and still keep a quarter of the week, switch the first one off:
 
-An attempt that has started is not held to these floors. It runs until the account refuses, and the
-next attempt comes 30 minutes later. With overage switched on the account does not refuse, and the
-cells go on as paid usage: `grid_guard.sh` beside it stops a run at a floor.
+```bash
+OUT=$O AGENT=claude ENV_FILE=<file with CLAUDE_CODE_OAUTH_TOKEN> \
+QUOTA_FLOOR_5H=-100 QUOTA_FLOOR_WEEK=25 $L/scripts/grid_guard.sh
+```
+
+On an account with overage switched on, leave both on. It does not refuse at a spent window: the
+cells go on as paid usage while credits permit, unless the guard stops them.
 
 A 3-cycle Claude-only run on the 25-task cohort costs roughly 9 points of weekly quota and about
 5.5 hours.

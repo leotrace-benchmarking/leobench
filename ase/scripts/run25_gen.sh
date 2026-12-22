@@ -27,6 +27,7 @@ BATCHES=${BATCHES:-"claude_raw_sealed claude_lp_sealed codex_raw_sealed codex_lp
 # built-in or a plug-in arm, $LEOBENCH_PLUGINS). The batch id defaults to <agent>_<arm>_sealed. An
 # agent without its own model variable below takes its model from LEOBENCH_MODEL.
 RUNS=()   # "<agent> <arm> <batch id>" each
+NAME='[a-z0-9][a-z0-9_.-]{0,63}'
 refuse() { echo "REFUSING batch '$1': $2" >&2; exit 2; }
 for b in $BATCHES; do
   case "$b" in
@@ -41,11 +42,9 @@ for b in $BATCHES; do
     gemini_raw_sealed) RUNS+=("gemini raw gemini_raw_sealed") ;;
     gemini_lp_sealed)  RUNS+=("gemini leoprevent gemini_lp_sealed") ;;
     *:*)
+      [[ "$b" =~ ^$NAME:$NAME(:$NAME)?$ ]] || refuse "$b" "want <agent>:<arm>[:<batch id>], each a name"
       IFS=: read -r g_agent g_arm g_id <<<"$b"
       g_id=${g_id:-${g_agent}_${g_arm//-/_}_sealed}
-      for v in "$g_agent" "$g_arm" "$g_id"; do
-        [[ "$v" =~ ^[a-z0-9][a-z0-9_.-]{0,63}$ ]] || refuse "$b" "'$v' is not a name"
-      done
       [ "$g_arm" != security-guidance ] || refuse "$b" "security-guidance does not run in the cell container"
       [[ ! "$g_id" =~ ^(claude_(raw|lp|sg)|codex_(raw|lp))$ ]] || refuse "$b" "'$g_id' is kept for the results stored under it"
       RUNS+=("$g_agent $g_arm $g_id") ;;
@@ -355,17 +354,6 @@ case " $BATCHES " in *_lp*|*:leoprevent*)
       --backend "$LEOPREVENT_EXPECT_BACKEND" ${LEOPREVENT_EXPECT_CORPUS:+--corpus "$LEOPREVENT_EXPECT_CORPUS"} || exit 4
   fi ;;
 esac
-# claude_windows.sh sets ATTEMPT_FILE. For it, a Claude account at its quota floor starts nothing: the
-# file gets how many seconds that lasts (0: go), and its time says when this run's cells started. The
-# account is asked only here, where a cell is the next thing it would pay for.
-if [ -n "${ATTEMPT_FILE:-}" ]; then
-  wait_s=0
-  if [ "$AUTH" = subscription ]; then
-    wait_s=$(python3 "$HERE"/_window_wait.py) || { echo "nothing started: the Claude account cannot be asked for its usage (why is above)" >&2; exit 2; }
-  fi
-  echo "$wait_s" > "$ATTEMPT_FILE"
-  [ "$wait_s" -eq 0 ] || { echo "LEOBENCH STOP: the Claude account is at a quota floor; nothing started"; exit 75; }
-fi
 echo "### RUN25 GEN START @ $(date '+%F %T'): batches: $BATCHES ###"
 for r in "${RUNS[@]}"; do run $r; done   # three names each, checked above
 echo "### RUN25 GEN DONE @ $(date '+%F %T') ###"

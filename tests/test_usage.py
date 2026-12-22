@@ -178,6 +178,41 @@ class SafetyStops(unittest.TestCase):
                          (1, {"claude-opus-5-5": 1}, 5))
 
 
+def api_error(error, **more):
+    """What Claude Code logs last when the API refuses a request (2.1.301 and 2.1.322)."""
+    return json.dumps({"type": "assistant", "isApiErrorMessage": True, "error": error, **more, "message": {
+        "id": "local", "role": "assistant", "model": "<synthetic>", "stop_reason": "stop_sequence",
+        "content": [{"type": "text", "text": "..."}], "usage": {"output_tokens": 0}}})
+
+
+class ApiErrors(unittest.TestCase):
+    """LEO-1374: why the account refused a cell, and when a spent limit resets, for the scheduler."""
+
+    SPENT = api_error("rate_limit", apiErrorStatus=429, quotaLimits={
+        "status": "rejected", "resetsAt": 1797984640, "rateLimitType": "five_hour"})
+
+    def check(self, want, main, sub=()):
+        with tempfile.TemporaryDirectory() as d:
+            proj = os.path.join(d, "_claude", "projects", "-work")
+            write(os.path.join(proj, "s.jsonl"), main)
+            write(os.path.join(proj, "s", "subagents", "agent-1.jsonl"), sub)
+            self.assertEqual(_usage.claude_api_error(d), want)
+
+    def test_the_error_the_run_ended_on(self):
+        ok = claude_line("m1", "claude-opus-5-5")
+        # What Claude Code logs after its last message is no message.
+        self.check(("rate_limit", 1797984640), [ok, self.SPENT, json.dumps({"type": "last-prompt"})])
+        self.check(("rate_limit", None), [ok, api_error("rate_limit")])       # a server that is only busy
+        self.check(("authentication_failed", None), [api_error("authentication_failed", apiErrorStatus=401)])
+
+    def test_no_error_when_the_run_went_on_or_never_had_one(self):
+        ok = claude_line("m2", "claude-opus-5-5")
+        self.check((None, None), [self.SPENT, ok])
+        self.check((None, None), [ok], sub=[self.SPENT])                      # a subagent's only
+        self.check((None, None), [ok, self.SPENT[:-9]])                       # torn
+        self.assertEqual(_usage.claude_api_error("/nonexistent"), (None, None))
+
+
 class CodexLogs(unittest.TestCase):
     def test_last_cumulative_total_with_cache_moved_out(self):
         def tc(inp, cached, out):
