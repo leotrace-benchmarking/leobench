@@ -28,3 +28,10 @@ pid_alive() {  # $1 = logical name, $2 = script basename that must own the pid
 }
 
 pid_of() { cat "$PIDDIR/$1.pid" 2>/dev/null; }
+
+pid_claim() {  # $1 = logical name of $1.sh: pid_write for a script that runs once at a time per $PIDDIR
+  if pid_alive "$1" "$1.sh"; then
+    echo "REFUSING: another $1.sh is active, its pid $(pid_of "$1") is in $PIDDIR" >&2; exit 2
+  fi
+  pid_write "$1"
+}

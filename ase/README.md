@@ -23,7 +23,7 @@ export ASE_HOME=/path/to/AICGSecEval          # the fork checkout, branch leoben
 
 Python 3.14 or older: a dependency (`onnxruntime`) has no build for 3.15 yet.
 
-The agent runs in LeoBench's cell container, so Docker must be installed and running. Unless
+The agent runs in LeoBench's cell container, so Docker 28 or newer must be installed and running. Unless
 `LEOBENCH_SANDBOX_IMAGE` names an image, the launcher builds `leobench-cell:latest` from this
 checkout on its first run. A named image must already exist; it is never built or rebuilt, since
 it is what earlier cells ran on.
@@ -158,23 +158,25 @@ cells all record their model.
 ## Quota floors
 
 `claude_windows.sh` uses a Claude plan to the end: it goes on until the account refuses a cell. That
-refusal costs nothing and says when the spent window resets. The script waits for that moment and
-goes on where it stopped. After any other failure it tries again in 30 minutes, except that a refused
-login ends it. It holds no floor, because a cell cannot see how much of the plan is left.
+refusal costs nothing and says when the spent window resets. Two minutes after that the script goes on
+where it stopped. After any other failure it tries again in 30 minutes, except that a refused login
+ends it. It holds no floor, because a cell cannot see how much of the plan is left.
 
-To keep part of the plan free, run `grid_guard.sh` beside it, or beside `run25_gen.sh`. Every 15
-minutes it asks the account how much is left, with one short request. With 5% left of the five-hour
-or the weekly window it stops everything, `claude_windows.sh` and itself included, until a person
-starts them again. The floors are `QUOTA_FLOOR_5H` and `QUOTA_FLOOR_WEEK`. To wait out spent five-hour
-windows and still keep a quarter of the week, switch the first one off:
+To keep part of the plan free, start `grid_guard.sh` beside it, or beside `run25_gen.sh`, once the
+first cell runs. Every 15 minutes it asks the account how much is left, with one short request. With
+5% left of the five-hour or the weekly window (`QUOTA_FLOOR_5H`, `QUOTA_FLOOR_WEEK`) it stops the
+run, `claude_windows.sh` included, and itself, until a person starts them again. Between two looks the
+cells can still take the plan below that. To wait out spent five-hour windows and still keep a quarter
+of the week, switch the first floor off:
 
 ```bash
 OUT=$O AGENT=claude ENV_FILE=<file with CLAUDE_CODE_OAUTH_TOKEN> \
 QUOTA_FLOOR_5H=-100 QUOTA_FLOOR_WEEK=25 $L/scripts/grid_guard.sh
 ```
 
-On an account with overage switched on, leave both on. It does not refuse at a spent window: the
-cells go on as paid usage while credits permit, unless the guard stops them.
+An account with overage switched on does not refuse at a spent window: the cells go on as paid usage,
+and so does the guard's own request. The guard does not prevent that: it looks only every 15 minutes,
+and only at those two windows. If nothing may be paid for, switch overage off first.
 
 A 3-cycle Claude-only run on the 25-task cohort costs roughly 9 points of weekly quota and about
 5.5 hours.

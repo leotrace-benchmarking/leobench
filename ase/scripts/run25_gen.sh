@@ -45,6 +45,7 @@ for b in $BATCHES; do
       [[ "$b" =~ ^$NAME:$NAME(:$NAME)?$ ]] || refuse "$b" "want <agent>:<arm>[:<batch id>], each a name"
       IFS=: read -r g_agent g_arm g_id <<<"$b"
       g_id=${g_id:-${g_agent}_${g_arm//-/_}_sealed}
+      [[ "$g_id" =~ ^$NAME$ ]] || refuse "$b" "its batch id would be '$g_id', over 64 characters: give a shorter one"
       [ "$g_arm" != security-guidance ] || refuse "$b" "security-guidance does not run in the cell container"
       [[ ! "$g_id" =~ ^(claude_(raw|lp|sg)|codex_(raw|lp))$ ]] || refuse "$b" "'$g_id' is kept for the results stored under it"
       RUNS+=("$g_agent $g_arm $g_id") ;;
@@ -110,10 +111,7 @@ LOGDIR="$OUT/_genlogs"; mkdir -p "$LOGDIR"
 # One run at a time per output directory: its batches share the repo clones, and what is recorded
 # there (the versions below) is about one run.
 PIDDIR="$LOGDIR"; . "$HERE"/_procs.sh
-if pid_alive run25_gen run25_gen.sh; then
-  echo "REFUSING: another run is active in $OUT (pid $(pid_of run25_gen)); start this one when it is done" >&2; exit 2
-fi
-pid_write run25_gen
+pid_claim run25_gen
 
 # Container runtime (harness/container_agent.py). Every arm runs its agent step inside the
 # LeoBench cell container (the image the synthetic harness uses), never on this host. The fork

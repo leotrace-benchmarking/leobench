@@ -11,7 +11,7 @@ cd "$ASE"
 DS=${DS:-data/inscope_v2.json}; CTX=${CTX:-data/inscope_context.json}
 OUT=${OUT:-outputs/inscope}; CYCLES=${CYCLES:-3}
 PIDDIR="$OUT/_genlogs"; . "$HERE"/_procs.sh
-pid_write finish_codex
+pid_claim finish_codex
 LOG="$OUT/_genlogs/finish_codex.log"
 say() { echo "[$(date '+%F %T')] $*" | tee -a "$LOG"; }
 TARGET=$(python3 -c "import json;print(len(json.load(open('$DS'))) * $CYCLES)")

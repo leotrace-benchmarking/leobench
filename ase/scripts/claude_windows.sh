@@ -47,7 +47,7 @@ if [ -n "${WINDOW_STOP_AT:-}${WINDOW_STOP_AT_5H:-}${WINDOW_STOP_AT_7D:-}" ]; the
   exit 2
 fi
 PIDDIR="$OUT/_genlogs"; . "$HERE"/_procs.sh
-pid_write claude_windows
+pid_claim claude_windows
 TOTAL=$(python3 -c "import json;print(len(json.load(open('$DS'))) * $CYCLES)")
 
 say() { echo "[$(date '+%F %T')] $*" | tee -a "$LOG"; }
@@ -73,6 +73,7 @@ all_done() {
 say "=== claude scheduler starting (batches: $BATCHES; need $TOTAL each, auth=$AUTH, model=$CLAUDE_MODEL) ==="
 
 attempt=0
+STARTED=$(date +%Y%m%d-%H%M%S)_$$             # in the name of each attempt's log, so no other scheduler writes to it
 while :; do
   say "progress: $(progress)"
 
@@ -92,21 +93,17 @@ while :; do
   fi
 
   attempt=$((attempt+1))
-  # A log of its own for every attempt: an earlier scheduler may have left some.
-  while [ -e "$OUT/_genlogs/gen_claude_w${attempt}.log" ]; do attempt=$((attempt+1)); done
-  say "--- window attempt $attempt: running $BATCHES ---"
-  genlog="$OUT/_genlogs/gen_claude_w${attempt}.log"
+  genlog="$OUT/_genlogs/gen_claude_${STARTED}_w${attempt}.log"
+  say "--- window attempt $attempt: running $BATCHES (log: $genlog) ---"
   BATCHES="$BATCHES" DS="$DS" CTX="$CTX" OUT="$OUT" \
     AUTH="$AUTH" CLAUDE_MODEL="$CLAUDE_MODEL" \
     "$HERE"/run25_gen.sh >> "$genlog" 2>&1
   rc=$?
-  why=$(grep -a 'LEOBENCH STOP: ' "$genlog" | tail -1)          # why A.S.E ended a batch early, or
-  [ -n "$why" ] || why=$(grep -av '^#*$' "$genlog" | tail -1)   # why the launcher refused to start
-  say "run25_gen.sh exited $rc: $why"
 
   # The API error that ended the attempt's last cell, if one did (harness/container_agent.py prints it).
   # Only the last one: a login that was refused once and then worked is no reason to stop.
   error=$(grep -a 'container agent' "$genlog" | tail -2 | sed -n 's/.*container_agent: claude ended on //p')
+  say "run25_gen.sh exited $rc${error:+; its last cell ended on $error}"
   case "$error" in authentication_failed*|oauth_org_not_allowed*)
     say "!! AUTH FAILURE ($error), not a quota wall -- stopping for a human"
     osascript -e 'display notification "Claude auth is broken, not just rate-limited" with title "A.S.E run STOPPED" sound name "Basso"' 2>/dev/null

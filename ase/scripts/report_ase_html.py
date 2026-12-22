@@ -524,8 +524,6 @@ def arm_text(arm: str) -> dict:
 AGENT_NAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 # The raw batch and its leoprevent counterpart, host (claude_raw/claude_lp) or sealed.
 _RAW_BATCH = re.compile(r"^(?P<stem>[a-z0-9][a-z0-9_.-]*?)_raw(?P<sealed>_sealed)?$")
-# What run25_gen.sh called its batches when the agent still ran on the host.
-_HOST_BATCHES = ("claude_raw", "claude_lp", "codex_raw", "codex_lp")
 
 
 def cell_model(output_dir: str, agent: str, batch: str, instance: str, cycle: int) -> str | None:
@@ -566,19 +564,19 @@ def check_same_model(output_dir: str, agent: str, batches, instances, cycles,
     return next(iter(every))
 
 
-def ran_on_host(batch_dir: str) -> bool:
-    """Whether a batch ran its agent on the host: by its batch.json, or by its name when it is from
-    before that file. Nothing checked there how a Claude run ended (LEO-1374), so such a batch is
-    reported only when --spec names it."""
+def ran_in_container(batch_dir: str) -> bool:
+    """Whether a batch ran its agent in the cell container: by its batch.json, or by its name when it
+    is from before that file. On the host nothing checked how a Claude run ended (LEO-1374), so any
+    other batch is reported only when --spec names it."""
     try:
         with open(os.path.join(batch_dir, "batch.json"), encoding="utf-8") as fh:
-            return json.load(fh)["agent_runtime"] == "host"
+            return json.load(fh)["agent_runtime"] == "container"
     except (OSError, ValueError, KeyError, TypeError):
-        return os.path.basename(batch_dir).partition("__")[2] in _HOST_BATCHES
+        return batch_dir.endswith("_sealed")
 
 
 def default_specs(output_dir: str) -> list[tuple]:
-    """Every raw/leoprevent pair of batch dirs under output_dir but the host ones, as --spec tuples."""
+    """Every raw/leoprevent pair of container batch dirs under output_dir, as --spec tuples."""
     root = os.path.join(output_dir, "generated_code")
     dirs = set(os.listdir(root)) if os.path.isdir(root) else set()
     specs = []
@@ -590,7 +588,7 @@ def default_specs(output_dir: str) -> list[tuple]:
         lp = f"{m['stem']}_lp{m['sealed'] or ''}"
         if f"{agent}__{lp}" not in dirs:
             continue
-        if any(ran_on_host(os.path.join(root, f"{agent}__{b}")) for b in (batch, lp)):
+        if not all(ran_in_container(os.path.join(root, f"{agent}__{b}")) for b in (batch, lp)):
             continue
         label = agent  # the model replaces it once the compared cells are known
         specs.append((agent, label, batch, lp, output_dir, None, []))
@@ -1024,7 +1022,7 @@ def main() -> int:
                 audit_groups[key].append(event)
     except OSError:
         pass
-    # Without --spec, every raw/leoprevent pair of batches the output dir holds but the host ones
+    # Without --spec, every raw/leoprevent pair of container batches the output dir holds
     # (<agent>__<x>_raw[_sealed] with <agent>__<x>_lp[_sealed]), labelled by the model its cells
     # ran. --spec picks pairs, labels and output dirs by hand, and adds more arms (claude_sg).
     specs = default_specs(args.output_dir)
@@ -1056,7 +1054,8 @@ def main() -> int:
             f"no verified raw/leoprevent pair of batches under {args.output_dir} "
             f"(batch dirs: {', '.join(found) or 'none'}). Verify both batches first "
             "(scripts/verify_local.sh), or name the pair with "
-            "--spec agent:label:raw_batch:leoprevent_batch.")
+            "--spec agent:label:raw_batch:leoprevent_batch (one that did not run in the container always "
+            "needs that).")
     # The report reads each cell's verdict, scan, source, model and review separately. It is of
     # one generation only if no batch was regenerated meanwhile: the ledgers must be the same
     # before the first read (here) as at the end (checked before anything is written).

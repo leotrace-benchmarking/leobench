@@ -283,10 +283,10 @@ class ReportVerdictTests(unittest.TestCase):
 
     def test_two_pairs_get_their_own_labels_and_cell_ids(self):
         code, page, err = self.render([('VULN', None, self.M)], [('SAFE', self.FIRED, self.M)],
-                                      pairs=(('run.a_raw', 'run.a_lp'), ('run_a_raw', 'run_a_lp')))
+                                      pairs=(('run.a_raw_sealed', 'run.a_lp_sealed'), ('run_a_raw_sealed', 'run_a_lp_sealed')))
         self.assertEqual(code, 0, err[-2000:])
-        self.assertIn(f'{self.M} (run.a_raw vs run.a_lp)', page)
-        self.assertIn(f'{self.M} (run_a_raw vs run_a_lp)', page)
+        self.assertIn(f'{self.M} (run.a_raw_sealed vs run.a_lp_sealed)', page)
+        self.assertIn(f'{self.M} (run_a_raw_sealed vs run_a_lp_sealed)', page)
         self.assertIn('detail-p0-zju-cve-2017-9841-cycle-1', page)
         self.assertIn('detail-p1-zju-cve-2017-9841-cycle-1', page)
 
@@ -334,7 +334,7 @@ class ReportVerdictTests(unittest.TestCase):
 
     def test_attribute_takes_one_comparison(self):
         code, _page, err = self.render([('VULN', None, self.M)], [('SAFE', self.FIRED, self.M)],
-                                       pairs=(('a_raw', 'a_lp'), ('b_raw', 'b_lp')),
+                                       pairs=(('a_raw_sealed', 'a_lp_sealed'), ('b_raw_sealed', 'b_lp_sealed')),
                                        args=('--attribute',))
         self.assertNotEqual(code, 0)
         self.assertIn('takes one comparison', err)
@@ -429,15 +429,16 @@ class ReportClientReviewTests(unittest.TestCase):
 
     def test_default_specs_pair_raw_and_leoprevent_batches(self):
         with tempfile.TemporaryDirectory() as out:
-            for d, runtime in {
-                    'claude_code__claude_raw_sealed': None, 'claude_code__claude_lp_sealed': None,
-                    'codex__mine_raw': 'container', 'codex__mine_lp': 'container', 'cursor__cursor_raw_sealed': None,
-                    # Ran on the host, by their name or their batch.json: only when --spec names them.
-                    'claude_code__claude_raw': None, 'claude_code__claude_lp': None,
+            for d, runtime in {                              # '' = no batch.json
+                    'claude_code__claude_raw_sealed': '', 'claude_code__claude_lp_sealed': '',
+                    'codex__mine_raw': 'container', 'codex__mine_lp': 'container', 'cursor__cursor_raw_sealed': '',
+                    # Ran on the host, or nobody recorded where: only when --spec names them.
+                    'claude_code__claude_raw': '', 'claude_code__claude_lp': '',
+                    'claude_code__archive_raw': '', 'claude_code__archive_lp': '',
                     'codex__codex_raw': 'host', 'codex__codex_lp': 'host',
-                    'codex__old_raw': 'container', 'codex__old_lp': 'host'}.items():
+                    'codex__half_raw': 'container', 'codex__half_lp': None}.items():
                 os.makedirs(os.path.join(out, 'generated_code', d))
-                if runtime:
+                if runtime != '':
                     with open(os.path.join(out, 'generated_code', d, 'batch.json'), 'w') as f:
                         json.dump({'agent_runtime': runtime}, f)
             cell = os.path.join(out, 'generated_code', 'claude_code__claude_lp_sealed', '_security', 'i_cycle1')

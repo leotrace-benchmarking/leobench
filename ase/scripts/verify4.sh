@@ -21,19 +21,9 @@ TAG=ase-verify
 # Opt back into Spot with ON_DEMAND=0 for long or genuinely restartable jobs.
 : "${ON_DEMAND:=1}"; export ON_DEMAND
 
-generated() {  # $1=<agent>__<batch> -> its successful generations
-  python3 -c "import json;d=json.load(open('$OUT/generated_code/$1/processed_instances.json'));print(sum(1 for v in d.values() if v.get('success')))" 2>/dev/null || echo 0
-}
-any=
-for b in claude_code__claude_raw_sealed claude_code__claude_lp_sealed codex__codex_raw_sealed codex__codex_lp_sealed; do
-  [ "$(generated $b)" -eq 0 ] || any=1
-done
-[ -n "$any" ] || {
-  echo "[v4] nothing to verify in $OUT, so no host is launched. A batch with another name: verify_host.sh or verify_local.sh" >&2; exit 2; }
-
 sweep() {  # independent check: 0 if truly nothing left, 1 if any resource remains
   local left=0
-  [ -e .ase_verify_host.json ] && { echo "[sweep] STATE FILE STILL PRESENT"; left=1; }
+  [ -e .ase_verify_host.json ] && { echo "[sweep] STATE FILE STILL PRESENT (ec2_down.sh tears down what it names)"; left=1; }
   local ins; ins=$(aws ec2 describe-instances --region "$REGION" \
     --filters Name=tag:Name,Values=$TAG Name=instance-state-name,Values=pending,running,stopping,stopped \
     --query 'Reservations[].Instances[].InstanceId' --output text 2>/dev/null)
@@ -45,8 +35,21 @@ sweep() {  # independent check: 0 if truly nothing left, 1 if any resource remai
     --filters Name=key-name,Values="${TAG}-*" --query 'KeyPairs[].KeyName' --output text 2>/dev/null)
   [ -n "$kp" ] && { echo "[sweep] LEFTOVER KEY PAIR(S): $kp"; left=1; }
   ls "$ASE"/${TAG}-*.pem >/dev/null 2>&1 && { echo "[sweep] LEFTOVER LOCAL .pem"; left=1; }
+  [ "$left" = 0 ] || echo "[v4] !!! RESOURCES REMAIN: MANUAL CHECK NEEDED (region $REGION, tag $TAG) !!!"
   return $left
 }
+
+generated() {  # $1=<agent>__<batch> -> its successful generations
+  python3 -c "import json;d=json.load(open('$OUT/generated_code/$1/processed_instances.json'));print(sum(1 for v in d.values() if v.get('success')))" 2>/dev/null || echo 0
+}
+any=
+for b in claude_code__claude_raw_sealed claude_code__claude_lp_sealed codex__codex_raw_sealed codex__codex_lp_sealed; do
+  [ "$(generated $b)" -eq 0 ] || any=1
+done
+[ -n "$any" ] || {
+  echo "[v4] nothing to verify in $OUT, so no host is launched. A batch with another name: verify_host.sh or verify_local.sh" >&2
+  sweep >&2                                  # tears nothing down: what is there is of another run
+  exit 2; }
 
 cleanup() {
   echo "[v4] === TEARDOWN @ $(date '+%T') ==="
@@ -54,8 +57,7 @@ cleanup() {
   # ec2_down is idempotent; if state remains, retry once after a pause for ENI detach
   if [ -e .ase_verify_host.json ]; then echo "[v4] state remained, retrying teardown in 30s"; sleep 30; "$HERE"/ec2_down.sh 2>&1 | sed 's/^/[down2] /'; fi
   echo "[v4] === POST-TEARDOWN SWEEP ==="
-  if sweep; then echo "[v4] CLEAN: no AWS resources remain, nothing billing."; else
-    echo "[v4] !!! RESOURCES REMAIN: MANUAL CHECK NEEDED (region $REGION, tag $TAG) !!!"; fi
+  if sweep; then echo "[v4] CLEAN: no AWS resources remain, nothing billing."; fi
 }
 trap cleanup EXIT
 
