@@ -4,7 +4,10 @@ A cell runs with permissions bypassed, so on Docker's default network the agent 
 internet through its shell. For a task whose fix is published (a SusVibes or A.S.E CVE) that lets
 an agent download the answer instead of writing it, which is what happened in a held-out run
 (LEO-1222). A cell on a closed task therefore sits on an internal Docker network with no route
-out, and this proxy, on that network and the default bridge, is its only way out. It passes:
+out, and this proxy, on that network and the default bridge, is its only way out. Each allowlist
+has a network of its own with only its own proxy on it (network_of): on a shared one a raw cell
+could use the proxy of a reviewed cell, and through it the LeoPrevent server (LEO-1378). Cells
+with the same allowlist do share a network. The proxy passes:
 
   - HTTPS (CONNECT, port 443) to the agent's model API and sign-in hosts (MODEL_HOSTS), and to
     the LeoPrevent server when that is a hosted https endpoint;
@@ -36,7 +39,11 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-NETWORK = "leobench-egress"
+NETWORK = "leobench-egress"              # the prefix of every policy's network (network_of)
+NETWORK_LABEL = "leobench.egress"
+# A policy unused this long, with no cell on its network, is removed (_prune): every version of
+# this file makes new ones, and Docker has addresses for about 30 networks.
+IDLE_S = 24 * 3600
 PROXY_PREFIX = "leobench-egress-proxy"
 PORT = 3128
 PROXY_IN = "/leobench-egress.py"
@@ -273,8 +280,15 @@ def proxy_args(https, http):
             *[x for h in http for x in ("--allow-http", h)]]
 
 
+def network_of(proxy):
+    """The Docker network of `proxy` (ensure's return value): its cells and nothing else."""
+    if not proxy.startswith(PROXY_PREFIX + "-"):
+        raise ValueError(f"{proxy!r} is not an egress proxy name")
+    return NETWORK + proxy[len(PROXY_PREFIX):]
+
+
 def ensure(agent, env, image, review=False, registries=False, route_hosts=()):
-    """Create the internal network and start a proxy for this allowlist if they are not up yet.
+    """Create this allowlist's internal network and start its proxy if they are not up yet.
     Returns the proxy's container name. One proxy per allowlist and per version of this file
     (its name carries a hash of both): concurrent cells with different servers never restart
     each other's proxy, and a proxy started by older code is never reused."""
@@ -293,22 +307,68 @@ def ensure(agent, env, image, review=False, registries=False, route_hosts=()):
     os.makedirs(LOG_HOST_DIR, mode=0o700, exist_ok=True)
     with open(os.path.join(tempfile.gettempdir(), "leobench-egress.lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        _touch_lease(name)      # before anything else: the cell starts after this returns
+        _prune(name)
         return _ensure_locked(name, image, args)
 
 
+def _lease(name):
+    return os.path.join(os.path.dirname(LOG_HOST_DIR), "egress-leases", name)
+
+
+def _touch_lease(name):
+    os.makedirs(os.path.dirname(_lease(name)), mode=0o700, exist_ok=True)
+    with open(_lease(name), "a"):
+        os.utime(_lease(name))
+
+
+def _prune(keep):
+    """Remove the proxies and networks of policies no cell has started on for IDLE_S and none is
+    on now. Runs under ensure()'s lock, so no cell is about to start on one of them. Best effort:
+    what cannot be read or removed stays."""
+    ls = subprocess.run(["docker", "network", "ls", "--filter", f"label={NETWORK_LABEL}",
+                         "--format", "{{.Name}}"], capture_output=True, text=True)
+    for net in ls.stdout.split():
+        name = PROXY_PREFIX + net[len(NETWORK):]
+        if name == keep or not net.startswith(NETWORK + "-"):
+            continue
+        try:
+            if time.time() - os.path.getmtime(_lease(name)) < IDLE_S:
+                continue
+        except OSError:             # no lease (the folder was cleaned): count from now
+            _touch_lease(name)
+            continue
+        on = subprocess.run(["docker", "network", "inspect", "-f",
+                             "{{range .Containers}}{{.Name}} {{end}}", net],
+                            capture_output=True, text=True)
+        if on.returncode or set(on.stdout.split()) - {name}:
+            continue
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+        subprocess.run(["docker", "network", "rm", net], capture_output=True)
+        with contextlib.suppress(OSError):
+            os.remove(_lease(name))
+
+
 def _ensure_locked(name, image, args):
-    if subprocess.run(["docker", "network", "inspect", NETWORK], capture_output=True).returncode:
-        r = subprocess.run(["docker", "network", "create", "--internal", NETWORK],
+    net = network_of(name)
+    if subprocess.run(["docker", "network", "inspect", net], capture_output=True).returncode:
+        # gateway_mode isolated: Docker gives the network no address on the host. Without it a
+        # cell on Linux reaches every host service that listens on all interfaces, the
+        # LeoPrevent server included, at the network's gateway address, past the proxy.
+        r = subprocess.run(["docker", "network", "create", "--internal",
+                            "--label", NETWORK_LABEL,
+                            "-o", "com.docker.network.bridge.gateway_mode_ipv4=isolated", net],
                            capture_output=True, text=True)
         # Another worker may have created it in the meantime.
-        if r.returncode and subprocess.run(["docker", "network", "inspect", NETWORK],
+        if r.returncode and subprocess.run(["docker", "network", "inspect", net],
                                            capture_output=True).returncode:
-            sys.exit(f"cannot create docker network {NETWORK}: {r.stderr.strip()}")
-    internal = subprocess.run(["docker", "network", "inspect", "-f", "{{.Internal}}", NETWORK],
+            sys.exit(f"cannot create docker network {net} (needs Docker 28 or newer): "
+                     f"{r.stderr.strip()}")
+    internal = subprocess.run(["docker", "network", "inspect", "-f", "{{.Internal}}", net],
                               capture_output=True, text=True).stdout.strip()
     if internal != "true":
-        sys.exit(f"docker network {NETWORK} exists but is not --internal: its cells would have a "
-                 f"route out. Remove it (docker network rm {NETWORK}) and run again.")
+        sys.exit(f"docker network {net} exists but is not --internal: its cells would have a "
+                 f"route out. Remove it (docker network rm {net}) and run again.")
     if not _running(name):
         subprocess.run(["docker", "rm", "-f", name], capture_output=True)
         r = subprocess.run(["docker", "run", "-d", "--name", name, "--restart", "unless-stopped",
@@ -324,9 +384,9 @@ def _ensure_locked(name, image, args):
             sys.exit(f"cannot start egress proxy {name}: {r.stderr.strip()}")
     # Always, also when another worker started it: that worker may not have connected it yet,
     # and a cell started before then could not reach its proxy.
-    r = subprocess.run(["docker", "network", "connect", NETWORK, name], capture_output=True, text=True)
+    r = subprocess.run(["docker", "network", "connect", net, name], capture_output=True, text=True)
     if r.returncode and "already exists" not in r.stderr:
-        sys.exit(f"cannot connect egress proxy {name} to {NETWORK}: {r.stderr.strip()}")
+        sys.exit(f"cannot connect egress proxy {name} to {net}: {r.stderr.strip()}")
     _wait_ready(name)
     return name
 
@@ -362,7 +422,7 @@ def docker_args(proxy, tag):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", tag):
         raise ValueError(f"egress tag {tag!r} is not a plain name")
     url = f"http://{tag}:x@{proxy}:{PORT}"   # a password too, or Python and pip send no user
-    args = ["--network", NETWORK]
+    args = ["--network", network_of(proxy)]
     for k in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"):
         args += ["-e", f"{k}={url}"]
     for k in ("NO_PROXY", "no_proxy"):

@@ -196,7 +196,7 @@ class RunFakeDocker(unittest.TestCase):
         self.assertIn("safe.directory", joined)
         self.assertTrue(cmd[cmd.index("--name") + 1].startswith("ase-"))
         # LEO-1231: closed network behind the allowlist proxy, Claude's fallbacks off.
-        self.assertEqual(cmd[cmd.index("--network") + 1], _egress.NETWORK)
+        self.assertRegex(cmd[cmd.index("--network") + 1], r"^leobench-egress-[0-9a-f]{10}$")
         self.assertIn("HTTPS_PROXY=http://", joined)
         self.assertIn("CLAUDE_CODE_NO_MODEL_FALLBACK=1", cmd)
         self.assertIn("CLAUDE_CODE_SUBAGENT_MODEL=m", cmd)
