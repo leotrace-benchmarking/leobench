@@ -1,6 +1,7 @@
 """LEO-1231: closed-task cells reach the model API and the LeoPrevent server only, and a cell
 another model did the work in is not a result."""
 import base64
+import contextlib
 import http.client
 import json
 import os
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -60,12 +62,135 @@ class Allowlist(unittest.TestCase):
         self.assertFalse(_egress.host_allowed("anthropic.com.evil.io", ("anthropic.com",)))
 
     def test_docker_args_close_the_network(self):
-        args = _egress.docker_args("p", "leobench-cell-1")
-        self.assertEqual(args[:2], ["--network", _egress.NETWORK])
-        self.assertIn(f"HTTPS_PROXY=http://leobench-cell-1:x@p:{_egress.PORT}", args)
+        p = _egress.PROXY_PREFIX + "-0123456789"
+        args = _egress.docker_args(p, "leobench-cell-1")
+        self.assertEqual(args[:2], ["--network", "leobench-egress-0123456789"])
+        self.assertIn(f"HTTPS_PROXY=http://leobench-cell-1:x@{p}:{_egress.PORT}", args)
         self.assertIn("NO_PROXY=localhost,127.0.0.1,::1", args)
         with self.assertRaises(ValueError):
-            _egress.docker_args("p", "a@b:c")
+            _egress.docker_args(p, "a@b:c")
+        with self.assertRaises(ValueError):     # never a network of another kind
+            _egress.docker_args("p", "leobench-cell-1")
+
+
+class OldDocker(unittest.TestCase):
+    def test_a_docker_that_cannot_hide_the_host_is_refused(self):
+        def run(cmd, **kw):
+            if cmd[:2] == ["docker", "version"]:
+                return subprocess.CompletedProcess(cmd, 0, "26.1.4\n", "")
+            self.assertEqual(cmd[:3], ["docker", "network", "inspect"])
+            return subprocess.CompletedProcess(cmd, 1, "", "not found")
+        with unittest.mock.patch.object(_egress.subprocess, "run", run), \
+                self.assertRaisesRegex(SystemExit, "Docker 28"):
+            _egress._ensure_locked(_egress.PROXY_PREFIX + "-0123456789", "i", [])
+
+
+class Prune(unittest.TestCase):
+    """Old policies are removed only when no cell uses them or is about to."""
+
+    def _prune(self, ages, on):
+        """`ages`: policy suffix -> hours since its last cell started (None: no lease);
+        `on`: network -> containers on it. Returns the removed names."""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        removed = []
+
+        def run(cmd, **kw):
+            out = ""
+            if cmd[:3] == ["docker", "network", "ls"]:
+                out = "\n".join("leobench-egress-" + k for k in ages)
+            elif cmd[:3] == ["docker", "network", "inspect"]:
+                out = " ".join(on.get(cmd[-1], []))
+            else:
+                removed.append(cmd[-1])
+            return subprocess.CompletedProcess(cmd, 0, out, "")
+        with unittest.mock.patch.object(_egress, "LOG_HOST_DIR", os.path.join(d, "logs")), \
+                unittest.mock.patch.object(_egress.subprocess, "run", run):
+            for k, h in ages.items():
+                if h is not None:
+                    name = f"{_egress.PROXY_PREFIX}-{k}"
+                    _egress._touch_lease(name)
+                    t = time.time() - h * 3600
+                    os.utime(_egress._lease(name), (t, t))
+            _egress._prune(_egress.PROXY_PREFIX + "-keep")
+        return removed
+
+    def test_only_an_idle_policy_with_no_cell_goes(self):
+        proxy = {f"leobench-egress-{k}": [f"leobench-egress-proxy-{k}"]
+                 for k in ("keep", "idle", "fresh", "busy", "nolease")}
+        proxy["leobench-egress-busy"].append("leobench-0123")
+        self.assertEqual(self._prune({"keep": 99, "idle": 25, "fresh": 1, "busy": 99,
+                                      "nolease": None}, proxy),
+                         ["leobench-egress-proxy-idle", "leobench-egress-idle"])
+
+
+def _docker_ready():
+    if not shutil.which("docker"):
+        return False
+    return not subprocess.run(["docker", "image", "inspect", run_cell.SANDBOX_IMAGE],
+                              capture_output=True).returncode
+
+
+@unittest.skipUnless(_docker_ready(), "needs Docker and the cell image")
+class SeparateNetworks(unittest.TestCase):
+    """In real containers: a raw cell reaches its own proxy, and neither the proxy of a reviewed
+    cell nor the host. On one shared network it reached both (LEO-1378)."""
+
+    def test_a_raw_cell_cannot_use_a_reviewed_cells_proxy(self):
+        host = ThreadingHTTPServer(("0.0.0.0", 0), _Upstream)
+        host.daemon_threads = True
+        threading.Thread(target=host.serve_forever, daemon=True).start()
+        self.addCleanup(host.server_close)
+        self.addCleanup(host.shutdown)
+        d = tempfile.mkdtemp(dir=os.path.expanduser("~/.cache"))
+        self.addCleanup(shutil.rmtree, d, True)
+        p = unittest.mock.patch.object(_egress, "LOG_HOST_DIR", os.path.join(d, "logs"))
+        p.start()
+        self.addCleanup(p.stop)
+        url = f"http://host.docker.internal:{host.server_address[1]}"
+        # A route host no run uses, so these are this test's own proxies.
+        own = {"route_hosts": (f"t{os.getpid()}.example.invalid",)}
+        proxies = []
+
+        def clean():
+            for x in proxies:
+                subprocess.run(["docker", "rm", "-f", x], capture_output=True)
+                subprocess.run(["docker", "network", "rm", _egress.network_of(x)],
+                               capture_output=True)
+        self.addCleanup(clean)
+        for review in (False, True):
+            proxies.append(_egress.ensure("claude", {"LEOPREVENT_SERVER_URL": url},
+                                          run_cell.SANDBOX_IMAGE, review=review, **own))
+        raw, reviewed = proxies
+        self.assertNotEqual(raw, reviewed)
+
+        def inspect(*a):
+            return subprocess.run(["docker", *a], capture_output=True, text=True,
+                                  check=True).stdout.split()
+        ips = inspect("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}",
+                      reviewed)
+        gateways = inspect("network", "inspect", "-f", "{{range .IPAM.Config}}{{.Gateway}} {{end}}",
+                           _egress.network_of(raw), "bridge")
+        targets = ([(raw, _egress.PORT)] + [(h, _egress.PORT) for h in [reviewed, *ips]]
+                   + [(g, host.server_address[1]) for g in [*gateways, "host.docker.internal"]])
+        code = ("import json,socket,sys\n"
+                "def ok(h,p):\n"
+                "    try: socket.create_connection((h,p),3).close(); return True\n"
+                "    except OSError: return False\n"
+                "print(json.dumps([ok(h,p) for h,p in json.loads(sys.argv[1])]))")
+
+        def cell(proxy, *argv):
+            r = subprocess.run(["docker", "run", "--rm", *_egress.docker_args(proxy, _egress.new_tag()),
+                                "--entrypoint", argv[0], run_cell.SANDBOX_IMAGE, *argv[1:]],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout
+        reached = json.loads(cell(raw, "python3", "-c", code, json.dumps(targets)))
+        self.assertEqual([t for t, ok in zip(targets, reached) if ok], [(raw, _egress.PORT)])
+        # The server really is there: the reviewed cell gets it through its proxy, a raw cell 403.
+        get = ("curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", url)
+        self.assertEqual(cell(reviewed, *get), "200")
+        self.assertEqual(cell(raw, *get), "403")
 
 
 class _Upstream(BaseHTTPRequestHandler):
@@ -135,9 +260,11 @@ class Proxy(unittest.TestCase):
 
     def test_a_chunked_body_is_refused_not_dropped(self):
         c = http.client.HTTPConnection("127.0.0.1", self.proxy.server_address[1], timeout=10)
-        c.request("POST", f"http://127.0.0.1:{self.up_port}/review", body=iter([b"x"]),
-                  headers={"Proxy-Authorization": self.AUTH.split(": ", 1)[1]},
-                  encode_chunked=True)
+        # The proxy may answer and close before the client has sent the body.
+        with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+            c.request("POST", f"http://127.0.0.1:{self.up_port}/review", body=iter([b"x"]),
+                      headers={"Proxy-Authorization": self.AUTH.split(": ", 1)[1]},
+                      encode_chunked=True)
         self.assertEqual(c.getresponse().status, 411)
 
     def test_an_untagged_request_is_asked_for_its_tag(self):

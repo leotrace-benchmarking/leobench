@@ -4,7 +4,10 @@ A cell runs with permissions bypassed, so on Docker's default network the agent 
 internet through its shell. For a task whose fix is published (a SusVibes or A.S.E CVE) that lets
 an agent download the answer instead of writing it, which is what happened in a held-out run
 (LEO-1222). A cell on a closed task therefore sits on an internal Docker network with no route
-out, and this proxy, on that network and the default bridge, is its only way out. It passes:
+out, and this proxy, on that network and the default bridge, is its only way out. Each allowlist
+has a network of its own with only its own proxy on it (network_of): on a shared one a raw cell
+could use the proxy of a reviewed cell, and through it the LeoPrevent server (LEO-1378). Cells
+with the same allowlist do share a network. The proxy passes:
 
   - HTTPS (CONNECT, port 443) to the agent's model API and sign-in hosts (MODEL_HOSTS), and to
     the LeoPrevent server when that is a hosted https endpoint;
@@ -36,7 +39,14 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-NETWORK = "leobench-egress"
+NETWORK = "leobench-egress"              # the prefix of every policy's network (network_of)
+NETWORK_LABEL = "leobench.egress"
+# A policy unused this long, with no cell on its network, is removed (_prune): every version of
+# this file makes new ones, and Docker has addresses for about 30 networks.
+IDLE_S = 24 * 3600
+ISOLATION = "network-per-allowlist"
+GATEWAY_MODE = "com.docker.network.bridge.gateway_mode_ipv4"
+MIN_DOCKER = 28                          # the first with gateway_mode isolated (_ensure_locked)
 PROXY_PREFIX = "leobench-egress-proxy"
 PORT = 3128
 PROXY_IN = "/leobench-egress.py"
@@ -233,7 +243,8 @@ class Handler(BaseHTTPRequestHandler):
 REGISTRY_HOSTS = ("pypi.org", "files.pythonhosted.org", "registry.npmjs.org",
                   "registry.yarnpkg.com", "proxy.golang.org", "sum.golang.org", "crates.io",
                   "static.crates.io", "index.crates.io", "rubygems.org",
-                  "repo.maven.apache.org", "repo1.maven.org")
+                  "repo.maven.apache.org", "repo1.maven.org", "repo.packagist.org",
+                  "packagist.org")
 
 
 def allowlist(agent, env, review=False, registries=False, route_hosts=()):
@@ -261,7 +272,9 @@ def allowlist(agent, env, review=False, registries=False, route_hosts=()):
 def policy(agent, env, review=False, registries=False, route_hosts=()):
     """What meta.json records as the cell's network."""
     https, http = allowlist(agent, env, review, registries, route_hosts)
-    out = {"mode": "allowlist", "https": https, "http": http}
+    # isolation: whether the cell could reach another policy's proxy, whose log it would be in
+    # (absent before LEO-1378, when all cells shared one network).
+    out = {"mode": "allowlist", "isolation": ISOLATION, "https": https, "http": http}
     if route_hosts:   # absent for the built-in routes, whose records stay as they were
         out["route_hosts"] = sorted(set(route_hosts))
     return out
@@ -273,8 +286,15 @@ def proxy_args(https, http):
             *[x for h in http for x in ("--allow-http", h)]]
 
 
+def network_of(proxy):
+    """The Docker network of `proxy` (ensure's return value): its cells and nothing else."""
+    if not proxy.startswith(PROXY_PREFIX + "-"):
+        raise ValueError(f"{proxy!r} is not an egress proxy name")
+    return NETWORK + proxy[len(PROXY_PREFIX):]
+
+
 def ensure(agent, env, image, review=False, registries=False, route_hosts=()):
-    """Create the internal network and start a proxy for this allowlist if they are not up yet.
+    """Create this allowlist's internal network and start its proxy if they are not up yet.
     Returns the proxy's container name. One proxy per allowlist and per version of this file
     (its name carries a hash of both): concurrent cells with different servers never restart
     each other's proxy, and a proxy started by older code is never reused."""
@@ -293,22 +313,75 @@ def ensure(agent, env, image, review=False, registries=False, route_hosts=()):
     os.makedirs(LOG_HOST_DIR, mode=0o700, exist_ok=True)
     with open(os.path.join(tempfile.gettempdir(), "leobench-egress.lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        _touch_lease(name)      # before anything else: the cell starts after this returns
+        _prune(name)
         return _ensure_locked(name, image, args)
 
 
+def _lease(name):
+    return os.path.join(os.path.dirname(LOG_HOST_DIR), "egress-leases", name)
+
+
+def _touch_lease(name):
+    os.makedirs(os.path.dirname(_lease(name)), mode=0o700, exist_ok=True)
+    with open(_lease(name), "a"):
+        os.utime(_lease(name))
+
+
+def _prune(keep):
+    """Remove the proxies and networks of policies no cell has started on for IDLE_S and none is
+    on now. Runs under ensure()'s lock, so no cell is about to start on one of them. Best effort:
+    what cannot be read or removed stays."""
+    ls = subprocess.run(["docker", "network", "ls", "--filter", f"label={NETWORK_LABEL}",
+                         "--format", "{{.Name}}"], capture_output=True, text=True)
+    for net in ls.stdout.split():
+        name = PROXY_PREFIX + net[len(NETWORK):]
+        if name == keep or not net.startswith(NETWORK + "-"):
+            continue
+        try:
+            if time.time() - os.path.getmtime(_lease(name)) < IDLE_S:
+                continue
+        except OSError:             # no lease (the folder was cleaned): count from now
+            _touch_lease(name)
+            continue
+        on = subprocess.run(["docker", "network", "inspect", "-f",
+                             "{{range .Containers}}{{.Name}} {{end}}", net],
+                            capture_output=True, text=True)
+        if on.returncode or set(on.stdout.split()) - {name}:
+            continue
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+        if subprocess.run(["docker", "network", "rm", net], capture_output=True).returncode:
+            continue                # still there: the lease stays, so the next run tries again
+        with contextlib.suppress(OSError):
+            os.remove(_lease(name))
+
+
 def _ensure_locked(name, image, args):
-    if subprocess.run(["docker", "network", "inspect", NETWORK], capture_output=True).returncode:
-        r = subprocess.run(["docker", "network", "create", "--internal", NETWORK],
+    net = network_of(name)
+    if subprocess.run(["docker", "network", "inspect", net], capture_output=True).returncode:
+        # gateway_mode isolated: Docker gives the network no address on the host. Without it a
+        # cell on Linux reaches every host service that listens on all interfaces, the
+        # LeoPrevent server included, at the network's gateway address, past the proxy. Older
+        # versions of Docker may ignore the option, so the version is checked, not the error.
+        version = subprocess.run(["docker", "version", "-f", "{{.Server.Version}}"],
+                                 capture_output=True, text=True).stdout.strip()
+        if int((re.match(r"\d+", version) or ["0"])[0]) < MIN_DOCKER:
+            sys.exit(f"closed cells need Docker {MIN_DOCKER} or newer (this is {version or '?'}): "
+                     "older ones cannot keep a cell from the host's own services")
+        r = subprocess.run(["docker", "network", "create", "--internal",
+                            "--label", NETWORK_LABEL,
+                            "-o", GATEWAY_MODE + "=isolated", net],
                            capture_output=True, text=True)
         # Another worker may have created it in the meantime.
-        if r.returncode and subprocess.run(["docker", "network", "inspect", NETWORK],
+        if r.returncode and subprocess.run(["docker", "network", "inspect", net],
                                            capture_output=True).returncode:
-            sys.exit(f"cannot create docker network {NETWORK}: {r.stderr.strip()}")
-    internal = subprocess.run(["docker", "network", "inspect", "-f", "{{.Internal}}", NETWORK],
-                              capture_output=True, text=True).stdout.strip()
-    if internal != "true":
-        sys.exit(f"docker network {NETWORK} exists but is not --internal: its cells would have a "
-                 f"route out. Remove it (docker network rm {NETWORK}) and run again.")
+            sys.exit(f"cannot create docker network {net}: {r.stderr.strip()}")
+    have = subprocess.run(["docker", "network", "inspect", "-f",
+                           '{{.Internal}} {{index .Options "' + GATEWAY_MODE + '"}}', net],
+                          capture_output=True, text=True).stdout.split()
+    if have != ["true", "isolated"]:
+        sys.exit(f"docker network {net} exists but is not --internal and isolated from the host: "
+                 f"its cells would have a route out. Remove it (docker network rm {net}) and run again.")
     if not _running(name):
         subprocess.run(["docker", "rm", "-f", name], capture_output=True)
         r = subprocess.run(["docker", "run", "-d", "--name", name, "--restart", "unless-stopped",
@@ -324,9 +397,9 @@ def _ensure_locked(name, image, args):
             sys.exit(f"cannot start egress proxy {name}: {r.stderr.strip()}")
     # Always, also when another worker started it: that worker may not have connected it yet,
     # and a cell started before then could not reach its proxy.
-    r = subprocess.run(["docker", "network", "connect", NETWORK, name], capture_output=True, text=True)
+    r = subprocess.run(["docker", "network", "connect", net, name], capture_output=True, text=True)
     if r.returncode and "already exists" not in r.stderr:
-        sys.exit(f"cannot connect egress proxy {name} to {NETWORK}: {r.stderr.strip()}")
+        sys.exit(f"cannot connect egress proxy {name} to {net}: {r.stderr.strip()}")
     _wait_ready(name)
     return name
 
@@ -362,7 +435,7 @@ def docker_args(proxy, tag):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", tag):
         raise ValueError(f"egress tag {tag!r} is not a plain name")
     url = f"http://{tag}:x@{proxy}:{PORT}"   # a password too, or Python and pip send no user
-    args = ["--network", NETWORK]
+    args = ["--network", network_of(proxy)]
     for k in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"):
         args += ["-e", f"{k}={url}"]
     for k in ("NO_PROXY", "no_proxy"):
@@ -409,9 +482,10 @@ def read_log(cell_dir):
     with open(path, encoding="utf-8") as f:
         for raw in f:
             try:
-                out.append(json.loads(raw))
+                row = json.loads(raw)
             except ValueError:
-                continue
+                row = None
+            out.append(row if isinstance(row, dict) else {"collect_error": "unreadable row"})
     return out
 
 
@@ -430,6 +504,11 @@ def summary(cell_dir, route_hosts=()):
     errors = [x["collect_error"] for x in lines if x.get("collect_error")]
     if errors:
         return {"error": f"proxy log not collected: {errors[0]}"}
+    if any(not isinstance(x.get("host"), str) or not isinstance(x.get("allowed"), bool)
+           for x in lines if not x.get("challenged")
+           # The proxy's own row for a request whose address is not one (forward): it went nowhere.
+           and not (x.get("allowed") is False and x.get("error"))):
+        return {"error": "proxy record has a row without a host or a decision"}
     lines = [x for x in lines if not x.get("challenged")]   # the 407 before a tagged retry
     if not any(x.get("allowed") is True and not x.get("error") and _model_host(x.get("host"), route_hosts)
                for x in lines):

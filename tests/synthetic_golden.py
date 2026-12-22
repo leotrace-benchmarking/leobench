@@ -83,6 +83,7 @@ def _norm(x, t):
         # cell's neutral folder (a hash of the temp cell path).
         x = re.sub(r"//c[0-9a-f]{16}:", "//<TAG>:", x)
         x = re.sub(r"leobench-egress-proxy-[0-9a-f]{10}", "leobench-egress-proxy-<P>", x)
+        x = re.sub(r"leobench-egress-[0-9a-f]{10}", "leobench-egress-<P>", x)
         x = re.sub(r"cells/n[0-9a-f]{16}", "cells/n<N>", x)
         return x.replace(run_cell.SANDBOX_IMAGE, "<IMAGE>")
     if isinstance(x, list):
@@ -126,7 +127,8 @@ def capture_cell(t, agent, arm):
                                             "allowed": True}) + "\n")
             # `docker inspect -f` / `docker network inspect -f` (the proxy's checks): a running
             # proxy on an internal network.
-            text = "true" if "inspect" in cmd and "-f" in cmd else ""
+            text = "" if "inspect" not in cmd or "-f" not in cmd else (
+                "true isolated" if any(".Internal" in x for x in cmd) else "true")
             return subprocess.CompletedProcess(cmd, 0, text if kw.get("text") else text.encode(),
                                                "" if kw.get("text") else b"")
         return _real_run(cmd, *a, **kw)

@@ -60,8 +60,20 @@
     "argv": [
      "docker",
      "network",
+     "ls",
+     "--filter",
+     "label=leobench.egress",
+     "--format",
+     "{{.Name}}"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
      "inspect",
-     "leobench-egress"
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -71,8 +83,8 @@
      "network",
      "inspect",
      "-f",
-     "{{.Internal}}",
-     "leobench-egress"
+     "{{.Internal}} {{index .Options \"com.docker.network.bridge.gateway_mode_ipv4\"}}",
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -91,7 +103,7 @@
      "docker",
      "network",
      "connect",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "leobench-egress-proxy-<P>"
     ],
     "forwarded_env": {}
@@ -129,7 +141,7 @@
      "-e",
      "CLAUDE_CODE_SUBAGENT_MODEL=claude-m",
      "--network",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "-e",
      "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
      "-e",
@@ -193,16 +205,19 @@
      "crates.io",
      "files.pythonhosted.org",
      "index.crates.io",
+     "packagist.org",
      "proxy.golang.org",
      "pypi.org",
      "registry.npmjs.org",
      "registry.yarnpkg.com",
      "repo.maven.apache.org",
+     "repo.packagist.org",
      "repo1.maven.org",
      "rubygems.org",
      "static.crates.io",
      "sum.golang.org"
     ],
+    "isolation": "network-per-allowlist",
     "mode": "allowlist"
    },
    "prompt_sha256": "ac13f2e61317368f204ff87fa20f3f84983b7bb9c6dbe08f7123475b1b143754",
@@ -316,8 +331,20 @@
     "argv": [
      "docker",
      "network",
+     "ls",
+     "--filter",
+     "label=leobench.egress",
+     "--format",
+     "{{.Name}}"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
      "inspect",
-     "leobench-egress"
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -327,8 +354,8 @@
      "network",
      "inspect",
      "-f",
-     "{{.Internal}}",
-     "leobench-egress"
+     "{{.Internal}} {{index .Options \"com.docker.network.bridge.gateway_mode_ipv4\"}}",
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -347,7 +374,7 @@
      "docker",
      "network",
      "connect",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "leobench-egress-proxy-<P>"
     ],
     "forwarded_env": {}
@@ -385,7 +412,7 @@
      "-e",
      "CLAUDE_CODE_SUBAGENT_MODEL=claude-m",
      "--network",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "-e",
      "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
      "-e",
@@ -463,16 +490,19 @@
      "crates.io",
      "files.pythonhosted.org",
      "index.crates.io",
+     "packagist.org",
      "proxy.golang.org",
      "pypi.org",
      "registry.npmjs.org",
      "registry.yarnpkg.com",
      "repo.maven.apache.org",
+     "repo.packagist.org",
      "repo1.maven.org",
      "rubygems.org",
      "static.crates.io",
      "sum.golang.org"
     ],
+    "isolation": "network-per-allowlist",
     "mode": "allowlist"
    },
    "prompt_sha256": "9a1a64d8baa1182bddc58f7c866bae91f75b78b2c8a7801b657d529cc406bf8b",
@@ -584,8 +614,20 @@
     "argv": [
      "docker",
      "network",
+     "ls",
+     "--filter",
+     "label=leobench.egress",
+     "--format",
+     "{{.Name}}"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
      "inspect",
-     "leobench-egress"
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -595,8 +637,8 @@
      "network",
      "inspect",
      "-f",
-     "{{.Internal}}",
-     "leobench-egress"
+     "{{.Internal}} {{index .Options \"com.docker.network.bridge.gateway_mode_ipv4\"}}",
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -615,7 +657,7 @@
      "docker",
      "network",
      "connect",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "leobench-egress-proxy-<P>"
     ],
     "forwarded_env": {}
@@ -653,7 +695,7 @@
      "-e",
      "CLAUDE_CODE_SUBAGENT_MODEL=claude-m",
      "--network",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "-e",
      "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
      "-e",
@@ -712,16 +754,19 @@
      "crates.io",
      "files.pythonhosted.org",
      "index.crates.io",
+     "packagist.org",
      "proxy.golang.org",
      "pypi.org",
      "registry.npmjs.org",
      "registry.yarnpkg.com",
      "repo.maven.apache.org",
+     "repo.packagist.org",
      "repo1.maven.org",
      "rubygems.org",
      "static.crates.io",
      "sum.golang.org"
     ],
+    "isolation": "network-per-allowlist",
     "mode": "allowlist"
    },
    "prompt_sha256": "9a1a64d8baa1182bddc58f7c866bae91f75b78b2c8a7801b657d529cc406bf8b",
@@ -831,8 +876,20 @@
     "argv": [
      "docker",
      "network",
+     "ls",
+     "--filter",
+     "label=leobench.egress",
+     "--format",
+     "{{.Name}}"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
      "inspect",
-     "leobench-egress"
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -842,8 +899,8 @@
      "network",
      "inspect",
      "-f",
-     "{{.Internal}}",
-     "leobench-egress"
+     "{{.Internal}} {{index .Options \"com.docker.network.bridge.gateway_mode_ipv4\"}}",
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -862,7 +919,7 @@
      "docker",
      "network",
      "connect",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "leobench-egress-proxy-<P>"
     ],
     "forwarded_env": {}
@@ -900,7 +957,7 @@
      "-e",
      "CLAUDE_CODE_SUBAGENT_MODEL=claude-m",
      "--network",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "-e",
      "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
      "-e",
@@ -968,16 +1025,19 @@
      "crates.io",
      "files.pythonhosted.org",
      "index.crates.io",
+     "packagist.org",
      "proxy.golang.org",
      "pypi.org",
      "registry.npmjs.org",
      "registry.yarnpkg.com",
      "repo.maven.apache.org",
+     "repo.packagist.org",
      "repo1.maven.org",
      "rubygems.org",
      "static.crates.io",
      "sum.golang.org"
     ],
+    "isolation": "network-per-allowlist",
     "mode": "allowlist"
    },
    "prompt_sha256": "9a1a64d8baa1182bddc58f7c866bae91f75b78b2c8a7801b657d529cc406bf8b",
@@ -1100,8 +1160,20 @@
     "argv": [
      "docker",
      "network",
+     "ls",
+     "--filter",
+     "label=leobench.egress",
+     "--format",
+     "{{.Name}}"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
      "inspect",
-     "leobench-egress"
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -1111,8 +1183,8 @@
      "network",
      "inspect",
      "-f",
-     "{{.Internal}}",
-     "leobench-egress"
+     "{{.Internal}} {{index .Options \"com.docker.network.bridge.gateway_mode_ipv4\"}}",
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -1131,7 +1203,7 @@
      "docker",
      "network",
      "connect",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "leobench-egress-proxy-<P>"
     ],
     "forwarded_env": {}
@@ -1169,7 +1241,7 @@
      "-e",
      "CLAUDE_CODE_SUBAGENT_MODEL=claude-m",
      "--network",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "-e",
      "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
      "-e",
@@ -1228,16 +1300,19 @@
      "crates.io",
      "files.pythonhosted.org",
      "index.crates.io",
+     "packagist.org",
      "proxy.golang.org",
      "pypi.org",
      "registry.npmjs.org",
      "registry.yarnpkg.com",
      "repo.maven.apache.org",
+     "repo.packagist.org",
      "repo1.maven.org",
      "rubygems.org",
      "static.crates.io",
      "sum.golang.org"
     ],
+    "isolation": "network-per-allowlist",
     "mode": "allowlist"
    },
    "prompt_sha256": "334af111272cc6d5fba80d7a3ced337228273414888ceabb06395394664dd90a",
@@ -1349,8 +1424,20 @@
     "argv": [
      "docker",
      "network",
+     "ls",
+     "--filter",
+     "label=leobench.egress",
+     "--format",
+     "{{.Name}}"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
      "inspect",
-     "leobench-egress"
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -1360,8 +1447,8 @@
      "network",
      "inspect",
      "-f",
-     "{{.Internal}}",
-     "leobench-egress"
+     "{{.Internal}} {{index .Options \"com.docker.network.bridge.gateway_mode_ipv4\"}}",
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -1380,7 +1467,7 @@
      "docker",
      "network",
      "connect",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "leobench-egress-proxy-<P>"
     ],
     "forwarded_env": {}
@@ -1412,7 +1499,7 @@
      "-v",
      "<T>/home/.cache/leobench/cells/n<N>/_codex:/home/cell/.codex",
      "--network",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "-e",
      "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
      "-e",
@@ -1475,16 +1562,19 @@
      "files.pythonhosted.org",
      "index.crates.io",
      "openai.com",
+     "packagist.org",
      "proxy.golang.org",
      "pypi.org",
      "registry.npmjs.org",
      "registry.yarnpkg.com",
      "repo.maven.apache.org",
+     "repo.packagist.org",
      "repo1.maven.org",
      "rubygems.org",
      "static.crates.io",
      "sum.golang.org"
     ],
+    "isolation": "network-per-allowlist",
     "mode": "allowlist"
    },
    "prompt_sha256": "ac13f2e61317368f204ff87fa20f3f84983b7bb9c6dbe08f7123475b1b143754",
@@ -1573,8 +1663,20 @@
     "argv": [
      "docker",
      "network",
+     "ls",
+     "--filter",
+     "label=leobench.egress",
+     "--format",
+     "{{.Name}}"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
      "inspect",
-     "leobench-egress"
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -1584,8 +1686,8 @@
      "network",
      "inspect",
      "-f",
-     "{{.Internal}}",
-     "leobench-egress"
+     "{{.Internal}} {{index .Options \"com.docker.network.bridge.gateway_mode_ipv4\"}}",
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -1604,7 +1706,7 @@
      "docker",
      "network",
      "connect",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "leobench-egress-proxy-<P>"
     ],
     "forwarded_env": {}
@@ -1636,7 +1738,7 @@
      "-v",
      "<T>/home/.cache/leobench/cells/n<N>/_codex:/home/cell/.codex",
      "--network",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "-e",
      "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
      "-e",
@@ -1715,16 +1817,19 @@
      "files.pythonhosted.org",
      "index.crates.io",
      "openai.com",
+     "packagist.org",
      "proxy.golang.org",
      "pypi.org",
      "registry.npmjs.org",
      "registry.yarnpkg.com",
      "repo.maven.apache.org",
+     "repo.packagist.org",
      "repo1.maven.org",
      "rubygems.org",
      "static.crates.io",
      "sum.golang.org"
     ],
+    "isolation": "network-per-allowlist",
     "mode": "allowlist"
    },
    "prompt_sha256": "9a1a64d8baa1182bddc58f7c866bae91f75b78b2c8a7801b657d529cc406bf8b",
@@ -1810,8 +1915,20 @@
     "argv": [
      "docker",
      "network",
+     "ls",
+     "--filter",
+     "label=leobench.egress",
+     "--format",
+     "{{.Name}}"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
      "inspect",
-     "leobench-egress"
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -1821,8 +1938,8 @@
      "network",
      "inspect",
      "-f",
-     "{{.Internal}}",
-     "leobench-egress"
+     "{{.Internal}} {{index .Options \"com.docker.network.bridge.gateway_mode_ipv4\"}}",
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -1841,7 +1958,7 @@
      "docker",
      "network",
      "connect",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "leobench-egress-proxy-<P>"
     ],
     "forwarded_env": {}
@@ -1873,7 +1990,7 @@
      "-v",
      "<T>/home/.cache/leobench/cells/n<N>/_codex:/home/cell/.codex",
      "--network",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "-e",
      "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
      "-e",
@@ -1931,16 +2048,19 @@
      "files.pythonhosted.org",
      "index.crates.io",
      "openai.com",
+     "packagist.org",
      "proxy.golang.org",
      "pypi.org",
      "registry.npmjs.org",
      "registry.yarnpkg.com",
      "repo.maven.apache.org",
+     "repo.packagist.org",
      "repo1.maven.org",
      "rubygems.org",
      "static.crates.io",
      "sum.golang.org"
     ],
+    "isolation": "network-per-allowlist",
     "mode": "allowlist"
    },
    "prompt_sha256": "9a1a64d8baa1182bddc58f7c866bae91f75b78b2c8a7801b657d529cc406bf8b",
@@ -2023,8 +2143,20 @@
     "argv": [
      "docker",
      "network",
+     "ls",
+     "--filter",
+     "label=leobench.egress",
+     "--format",
+     "{{.Name}}"
+    ],
+    "forwarded_env": {}
+   },
+   {
+    "argv": [
+     "docker",
+     "network",
      "inspect",
-     "leobench-egress"
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -2034,8 +2166,8 @@
      "network",
      "inspect",
      "-f",
-     "{{.Internal}}",
-     "leobench-egress"
+     "{{.Internal}} {{index .Options \"com.docker.network.bridge.gateway_mode_ipv4\"}}",
+     "leobench-egress-<P>"
     ],
     "forwarded_env": {}
    },
@@ -2054,7 +2186,7 @@
      "docker",
      "network",
      "connect",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "leobench-egress-proxy-<P>"
     ],
     "forwarded_env": {}
@@ -2086,7 +2218,7 @@
      "-v",
      "<T>/home/.cache/leobench/cells/n<N>/_codex:/home/cell/.codex",
      "--network",
-     "leobench-egress",
+     "leobench-egress-<P>",
      "-e",
      "HTTPS_PROXY=http://<TAG>:x@leobench-egress-proxy-<P>:3128",
      "-e",
@@ -2144,16 +2276,19 @@
      "files.pythonhosted.org",
      "index.crates.io",
      "openai.com",
+     "packagist.org",
      "proxy.golang.org",
      "pypi.org",
      "registry.npmjs.org",
      "registry.yarnpkg.com",
      "repo.maven.apache.org",
+     "repo.packagist.org",
      "repo1.maven.org",
      "rubygems.org",
      "static.crates.io",
      "sum.golang.org"
     ],
+    "isolation": "network-per-allowlist",
     "mode": "allowlist"
    },
    "prompt_sha256": "334af111272cc6d5fba80d7a3ced337228273414888ceabb06395394664dd90a",

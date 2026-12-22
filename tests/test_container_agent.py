@@ -150,7 +150,8 @@ class RunFakeDocker(unittest.TestCase):
                     rc = self.docker_hook(cmd) or 0         # the agent's exit code
             # `docker inspect -f ...` / `docker network inspect -f ...` (the egress proxy's
             # checks): answer "true", a running proxy on an internal network.
-            text = "true" if "inspect" in cmd and "-f" in cmd else ""
+            text = "" if "inspect" not in cmd or "-f" not in cmd else (
+                "true isolated" if any(".Internal" in x for x in cmd) else "true")
             out = text if kw.get("text") else text.encode()
             return subprocess.CompletedProcess(cmd, rc, out, out)
         return _real_run(cmd, *a, **kw)
@@ -196,7 +197,7 @@ class RunFakeDocker(unittest.TestCase):
         self.assertIn("safe.directory", joined)
         self.assertTrue(cmd[cmd.index("--name") + 1].startswith("ase-"))
         # LEO-1231: closed network behind the allowlist proxy, Claude's fallbacks off.
-        self.assertEqual(cmd[cmd.index("--network") + 1], _egress.NETWORK)
+        self.assertRegex(cmd[cmd.index("--network") + 1], r"^leobench-egress-[0-9a-f]{10}$")
         self.assertIn("HTTPS_PROXY=http://", joined)
         self.assertIn("CLAUDE_CODE_NO_MODEL_FALLBACK=1", cmd)
         self.assertIn("CLAUDE_CODE_SUBAGENT_MODEL=m", cmd)

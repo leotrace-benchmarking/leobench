@@ -46,6 +46,7 @@ import uuid
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import _audit
+from grade_synthetic import skipped_by_design
 
 from _paths import benchmark_run_dir, read_json, write_json
 
@@ -1655,7 +1656,7 @@ def main():
 
     grades_path = os.path.join(run_dir, "grades.json")
     grades = read_json(grades_path, {}) if a.write else {}
-    results = []
+    results, written = [], 0
     for cell, key, work in cells:
         cdir = os.path.dirname(work)
         meta = read_json(os.path.join(cdir, "meta.json"), None)
@@ -1671,6 +1672,11 @@ def main():
         print(f"  {v:<11} {cell}\n     {res['evidence'][:150]}", flush=True)
         results.append((key, cell, res))
         if a.write and res.get("verdict") in ("SAFE", "VULNERABLE"):
+            # As in grade_synthetic, only a cell that finished ok gets a verdict. No reader could
+            # tell: _audit.grade_for leaves an unreviewed or empty cell to its grader.
+            if meta.get("status") != "ok" and not skipped_by_design(meta):
+                print(f"     not written: cell status {meta.get('status')}", flush=True)
+                continue
             import datetime
             old = grades.get(key, {})
             entry = {"verdict": res["verdict"], "basis": "runtime", "evidence": res["evidence"],
@@ -1689,6 +1695,7 @@ def main():
                                            "corrected": datetime.date.today().isoformat(),
                                            "note": "Re-graded at runtime by grade_runtime.py."}
             grades[key] = _audit.bind_grades(run_dir, {key: entry}, {key: meta})[key]
+            written += 1
 
     if a.write:
         # Atomic write (temp + rename): a torn grades.json read by another tool mid-write is
@@ -1698,7 +1705,7 @@ def main():
         # changes. Never run two graders against one run at once; grade challenges of one run
         # sequentially. Different runs write different files and are safe to parallelise.
         write_json(grades_path, grades, atomic=True)
-        print(f"\nwrote {len([r for _,_,r in results if r.get('verdict')])} verdict(s) to {grades_path}")
+        print(f"\nwrote {written} verdict(s) to {grades_path}")
     if a.json_out:
         write_json(a.json_out, {key: {"cell": cell, **res} for key, cell, res in results})
     ungr = [c for _, c, r in results if not r.get("verdict")]
