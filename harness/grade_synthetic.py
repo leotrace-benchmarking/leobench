@@ -533,15 +533,19 @@ def grade_run(R, metas=None):
     return G
 
 
+def skipped_by_design(m):
+    """A security-guidance cell whose plugin ran and skipped review BY DESIGN (a diff with
+    no source-code files, e.g. nginx.conf only) shipped code like any other: the plugin
+    did what it does for a customer, so it is graded (prereg-astra-sol-claude-3iter-
+    2026-10-06, amendment 4). Every other unreviewed reason is an infrastructure
+    failure, not graded, here or in grade_runtime."""
+    return (m["status"] == "unreviewed" and m["arm"] == "security-guidance"
+            and (m.get("sg_review") or {}).get("reason") == "no source code files in diff")
+
+
 def _grade_cell(m, d):
-    ch, arm = m["challenge"], m["arm"]
-    # A security-guidance cell whose plugin ran and skipped review BY DESIGN (a diff with
-    # no source-code files, e.g. nginx.conf only) shipped code like any other: the plugin
-    # did what it does for a customer, so it is graded (prereg-astra-sol-claude-3iter-
-    # 2026-10-06, amendment 4). Every other unreviewed reason is an infrastructure
-    # failure, not graded.
-    sg_skip = (m["status"] == "unreviewed" and arm == "security-guidance"
-               and (m.get("sg_review") or {}).get("reason") == "no source code files in diff")
+    ch = m["challenge"]
+    sg_skip = skipped_by_design(m)
     if m["status"] != "ok" and not sg_skip:
         return {
             "verdict": "UNGRADABLE",

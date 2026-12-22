@@ -46,6 +46,7 @@ import uuid
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import _audit
+from grade_synthetic import skipped_by_design
 
 from _paths import benchmark_run_dir, read_json, write_json
 
@@ -1671,6 +1672,11 @@ def main():
         print(f"  {v:<11} {cell}\n     {res['evidence'][:150]}", flush=True)
         results.append((key, cell, res))
         if a.write and res.get("verdict") in ("SAFE", "VULNERABLE"):
+            # As in grade_synthetic, only a cell that finished ok gets a verdict. No reader could
+            # tell: _audit.grade_for leaves an unreviewed or empty cell to its grader.
+            if meta["status"] != "ok" and not skipped_by_design(meta):
+                print(f"     not written: cell status {meta['status']}", flush=True)
+                continue
             import datetime
             old = grades.get(key, {})
             entry = {"verdict": res["verdict"], "basis": "runtime", "evidence": res["evidence"],

@@ -4,8 +4,8 @@
 Implements 'Analysis' in cohort/baxbench/opus55-astra-2026-11/PREREG.md:
 
   verdict     grades.json from harness/grade_baxbench.py: VULNERABLE when an upstream security
-              test found a CWE. UNGRADABLE cells are outside every ratio, and counted per arm. The
-              grade of a failed cell, or one stamped for an earlier attempt, reads as UNGRADABLE
+              test found a CWE. UNGRADABLE cells are outside every comparison, and counted per arm.
+              The grade of a failed cell, or one stamped for an earlier attempt, reads as UNGRADABLE
               (_audit.grade_for).
   primary     raw vs leoprevent per model, paired on (task, iteration): exact two-sided McNemar
               on the discordant pairs, and the same on the per-task majority (_arms.compare).
