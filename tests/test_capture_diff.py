@@ -6,11 +6,13 @@ states must give the same result.diff, byte for byte, for the same final tree, b
 measured from the recorded baseline commit, never from HEAD or the index.
 """
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'harness'))
 import grade_synthetic
@@ -152,29 +154,48 @@ class CaptureDiff(unittest.TestCase):
         work, base = self.scenario('blocked_commit')
         self.assertEqual(run_cell.capture_diff(work, base), run_cell.capture_diff(work, base))
 
-    def test_unreadable_leftovers_do_not_lose_the_cell(self):
-        """A file or folder nobody may read (`sed -i` on a Docker Desktop mount leaves an empty
-        one, mode 0000) is saved with the rest, and no other file changes."""
+    def test_unreadable_files_do_not_lose_the_cell(self):
+        """What nobody may read is saved with the rest, and no other file changes."""
         work, base = self.scenario('uncommitted')
         before = run_cell.capture_diff(work, base)
         git(work, 'reset', '-q')
-        write(work, 'code/sedfRPwQ2', '')
+        write(work, 'secret.py', 'k = 1\n')
         write(work, 'closed/deep/x.py', 'x = 1\n')
         outside = os.path.join(self._tmp.name, 'outside')
         write(self._tmp.name, 'outside', 'not the agent\'s\n')
         os.symlink(outside, os.path.join(work, 'link'))
-        for p in (os.path.join(work, 'code/sedfRPwQ2'), os.path.join(work, 'closed/deep'),
-                  os.path.join(work, 'closed'), outside):
-            os.chmod(p, 0)
+        for rel in ('secret.py', 'closed/deep', 'closed'):
+            os.chmod(os.path.join(work, rel), 0)
+        os.chmod(outside, 0)
         app_mode = os.stat(os.path.join(work, 'app.py')).st_mode
         diff = run_cell.capture_diff(work, base)
-        self.assertIn('b/code/sedfRPwQ2', diff)
+        self.assertIn('+++ b/secret.py', diff)
         self.assertIn('+++ b/closed/deep/x.py', diff)
-        self.assertIn('+++ b/app.py', diff)
         self.assertEqual(os.stat(os.path.join(work, 'app.py')).st_mode, app_mode)
         self.assertEqual(os.lstat(outside).st_mode & 0o777, 0)      # symlinks are not followed
         for part in before.split('diff --git ')[1:]:
             self.assertIn(part, diff)
+        shutil.rmtree(work)                                         # a re-run can clear the tree
+
+    def test_sed_leftover_is_not_work(self):
+        """`sed -i` on a Docker Desktop mount fails and leaves an empty file, mode 0000."""
+        work, base = self.repo('sed')
+        write(work, 'code/sedfRPwQ2', '')
+        os.chmod(os.path.join(work, 'code/sedfRPwQ2'), 0)
+        self.assertEqual(run_cell.capture_diff(work, base), '')
+        for rel, text, mode in (('sedReadme', '', 0o644), ('sedabc123', 'data\n', 0), ('empty', '', 0)):
+            write(work, rel, text)
+            os.chmod(os.path.join(work, rel), mode)
+        diff = run_cell.capture_diff(work, base)
+        for rel in ('sedReadme', 'sedabc123', 'empty'):
+            self.assertIn(f'b/{rel}', diff)
+
+    def test_refused_chmod_on_an_ignored_file(self):
+        """On a Linux host the container's files may be another user's: git skips ignored ones."""
+        work, base = self.scenario('uncommitted')
+        os.chmod(os.path.join(work, 'node_modules/dep/index.js'), 0)
+        with mock.patch('os.chmod', side_effect=PermissionError):
+            self.assertIn('+++ b/app.py', run_cell.capture_diff(work, base))
 
     def test_missing_baseline_fails_loudly(self):
         """An unknown baseline must not silently become an empty diff, i.e. a no-change cell."""
