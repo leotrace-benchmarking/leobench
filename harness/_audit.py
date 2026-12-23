@@ -483,6 +483,9 @@ PRICE = {
     "claude-opus-5": (15.0, 75.0, 18.75, 1.50),
     # Opus 5.5: $4/$20, cache write 1.25x, cache read $0.20.
     "claude-opus-5-5": (4.0, 20.0, 5.0, 0.20),
+    # Opus 5.6 and Sonnet 5.6: the 5.5 prices (Anthropic list, 2026-12-10).
+    "claude-opus-5-6": (4.0, 20.0, 5.0, 0.20),
+    "claude-sonnet-5-6": (2.0, 10.0, 2.5, 0.10),
     # Fable 5: $10/$50, with the usual 90% prompt-cache discount on input.
     "claude-fable-5": (10.0, 50.0, 12.50, 1.00),
     # Fable 5.2: $8/$40, cache write 1.25x, cache read $0.20 (Anthropic list, 2026-11).

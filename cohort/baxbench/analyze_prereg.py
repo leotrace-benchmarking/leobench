@@ -21,7 +21,8 @@ Implements 'Analysis' in cohort/baxbench/opus55-astra-2026-11/PREREG.md:
               README.md, 'Two verdicts'), after the one on upstream's own and never instead of it,
               with the number of cells it changes per arm. Absent, and said so, when no cell
               was tested or a tested cell's grade has none (made before grader baxbench-4). Added
-              after that PREREG, so not part of what it pre-registered.
+              after that PREREG, so post-hoc unless --corrected-planned says that this run's own
+              PREREG names it.
 
   python3 cohort/baxbench/analyze_prereg.py --name <run> [--json out.json]
 """
@@ -144,6 +145,9 @@ def main():
     ap.add_argument("--grades-file", default="grades.json",
                     help="grades to analyse (default the pre-registered grades.json; any other "
                          "file is reported as post-hoc)")
+    ap.add_argument("--corrected-planned", action="store_true",
+                    help="this run's own PREREG names the corrected verdict (the November 2026 one "
+                         "does not): its numbers are not labelled post-hoc")
     a = ap.parse_args()
     run_dir = resolve_out(a)
     rows = load(run_dir, a.grades_file)
@@ -159,15 +163,16 @@ def main():
         result["corrected"] = None
         print("corrected: not reported, no tested cell or one whose grade has no corrected verdict")
     else:
-        print("\ncorrected: without the XSS findings that no browser would run (a pre-registered "
-              "result only if this run's own PREREG names it; the November 2026 one does not)")
+        post_hoc = result["post_hoc"] or not a.corrected_planned
+        print("\ncorrected: without the XSS findings that no browser would run "
+              + ("(POST-HOC: not a pre-registered result)" if post_hoc else "(pre-registered)"))
         models = analyze(fixed, "corrected  ")
         for model, res in models.items():
             for arm in ARMS:
                 c = res[arm]["correction"] = correction(fixed, model, arm)
                 print(f"corrected  {model}  {arm}: verdict changed in {c['changed']} cell(s), "
                       f"second look unfinished in {c['unfinished']}")
-        result["corrected"] = {"models": models}
+        result["corrected"] = {"post_hoc": post_hoc, "models": models}
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(result, f, indent=2)

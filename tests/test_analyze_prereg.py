@@ -29,7 +29,7 @@ NOT_COUNTED = {
 GRADE_DEFAULTS = {'corrected': False}       # whether every grade has the grader's corrected verdict
 
 
-def analyze(cohort, meta=None, grade=None):
+def analyze(cohort, meta=None, grade=None, *args):
     """What the analysis writes to --json and to stderr, for three iterations of raw (graded
     VULNERABLE) and leoprevent (SAFE). `meta` and `grade` change iteration 2's raw cell and
     iteration 3's leoprevent cell; every other cell finished and has its own grade."""
@@ -54,7 +54,7 @@ def analyze(cohort, meta=None, grade=None):
         Path(run, 'grades.json').write_text(json.dumps(grades))
         out = Path(run, 'analysis.json')
         r = subprocess.run([sys.executable, ROOT / 'cohort' / cohort / 'analyze_prereg.py',
-                            '--out', run, '--json', out], capture_output=True, text=True)
+                            '--out', run, '--json', out, *args], capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
         return json.loads(out.read_text()), r.stderr
 
@@ -126,6 +126,12 @@ class CorrectedBaxBench(unittest.TestCase):
             self.assertEqual((up[arm]['sec_pass'], fixed[arm]['sec_pass']), n)
             self.assertEqual(fixed[arm]['correction'], {'changed': 1, 'unfinished': 0})
             self.assertNotIn('correction', up[arm])
+
+    def test_the_corrected_numbers_are_post_hoc_unless_the_plan_names_them(self):
+        with mock.patch.dict(GRADE_DEFAULTS, {'corrected': True}):
+            for args, post_hoc in (((), True), (('--corrected-planned',), False)):
+                result, _ = analyze('baxbench', None, None, *args)
+                self.assertEqual((result['post_hoc'], result['corrected']['post_hoc']), (False, post_hoc))
 
     def test_another_finding_or_an_unfinished_look_changes_nothing(self):
         for grade, unfinished in (

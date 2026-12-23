@@ -115,7 +115,7 @@ RUN install -d -m 0755 /etc/apt/keyrings \
 # in /opt/agents and are linked from /usr/bin, the same names a global install creates. The
 # auto-updater is off: the version is pinned, and an update would change it mid-run. (Under
 # the global install it failed anyway, the cell user cannot write there.)
-ARG CLAUDE_CODE_VERSION=2.1.322
+ARG CLAUDE_CODE_VERSION=2.1.354
 ARG CODEX_VERSION=0.167.1
 ENV DISABLE_AUTOUPDATER=1
 COPY agents/package.json agents/package-lock.json /opt/agents/

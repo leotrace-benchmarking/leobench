@@ -27,7 +27,7 @@ FROM node:22.23.4-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68ae
 # Dockerfile for why, for why lifecycle scripts are off except Claude Code's install.cjs, and
 # for the bump procedure (here: the ARGs and agents-susvibes/). Codex
 # is pinned separately from the ordinary sandbox, so this cohort keeps the build it ran on.
-ARG CLAUDE_CODE_VERSION=2.1.322
+ARG CLAUDE_CODE_VERSION=2.1.354
 ARG CODEX_VERSION=0.167.1
 ARG TARGETARCH
 COPY agents-susvibes/package.json agents-susvibes/package-lock.json /opt/agents/
