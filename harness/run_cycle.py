@@ -355,14 +355,13 @@ def main():
     # The cells about to run, those another process is running here (whatever its arms), and
     # every other one the run already holds: its reports cover them all.
     cells_glob = os.path.join(glob.escape(a.out), "*", "iteration-*", "*", "*")
-    running = [p.split(os.sep)[-5:-1] for p in sorted(glob.glob(os.path.join(cells_glob, ".claim")))
-               if claim_is_live(p)]
-    planned = jobs + [(ch, model, arm, int(it.removeprefix("iteration-")))
-                      for ch, it, model, arm in running if model in model_agent]
-    ours = set(planned)
+    ours = set(jobs)
     records = [{"arm": arm, "model": model, "network": (
                     {} if a.cohort in CLOSED_COHORTS and _network.closed(model_agent[model], arm)
-                    else _egress.OPEN)} for _ch, model, arm, _i in planned]
+                    else _egress.OPEN)} for _ch, model, arm, _i in jobs]
+    claims = [read_json(p, None) or {} for p in sorted(glob.glob(os.path.join(cells_glob, ".claim")))
+              if claim_is_live(p)]
+    records += [c for c in claims if c.get("arm")]
     for path in glob.glob(os.path.join(cells_glob, "meta.json")):
         m = read_json(path, None) or {}
         if m.get("arm") and (m.get("challenge"), m.get("model"), m["arm"], m.get("iteration")) not in ours:
@@ -558,9 +557,10 @@ def claim_is_live(claim_path, stale_min=STALE_CLAIM_MIN):
     Age is still the backstop for PID reuse: a claim whose PID is alive but which is older
     than the stale window is treated as dead, since that is far more likely to be an
     unrelated recycled PID than a genuinely hours-long cell."""
-    if not os.path.isfile(claim_path):
-        return False
-    age_min = (time.time() - os.path.getmtime(claim_path)) / 60
+    try:
+        age_min = (time.time() - os.path.getmtime(claim_path)) / 60
+    except OSError:
+        return False                      # no claim, or its worker just finished
     if age_min >= stale_min:
         return False
     pid = (read_json(claim_path, {}) or {}).get("pid")

@@ -26,6 +26,8 @@ import synthetic_golden  # noqa: E402
 import test_ase_launcher  # noqa: E402
 import test_container_agent  # noqa: E402
 
+import run_cycle  # noqa: E402
+
 CLOSED = {'mode': 'allowlist', 'https': [], 'http': []}
 WARNS = _network.TITLE
 PLUGIN = '''
@@ -180,12 +182,32 @@ class Synthetic(Plugins):
     def test_launch_counts_what_another_process_is_running(self):
         d = self.dir / 'run/challenge-01/iteration-1/claude-m/raw'
         d.mkdir(parents=True)
-        (d / '.claim').write_text(json.dumps({'pid': os.getpid()}))
+        (d / '.claim').write_text(json.dumps({'pid': os.getpid(), 'model': 'claude-m', 'arm': 'raw', 'network': CLOSED}))
         text = self.cycle('raw,vendor')
         self.assertIn('1 claimed by another process', text)
         self.assertEqual(lines(text), ('vendor', 'raw'))
-        # Also when this launch does not ask for that arm.
+        # Also when this launch does not ask for that arm, or that model.
         self.assertEqual(lines(self.cycle('vendor')), ('vendor', 'raw'))
+        d.parent.rename(d.parent.with_name('claude-other'))
+        claim = d.parent.with_name('claude-other') / 'raw/.claim'
+        claim.write_text(claim.read_text().replace('claude-m', 'claude-other'))
+        self.assertEqual(lines(self.cycle('vendor')), ('vendor (claude-m)', 'raw (claude-other)'))
+
+    def test_a_claim_says_the_cells_network(self):
+        claims = {}
+
+        def write(path, value, *a, **kw):
+            if path.endswith('.claim'):
+                claims[value['arm']] = _network.is_open(value)
+            return write_json(path, value, *a, **kw)
+        write_json = run_cell.write_json
+        for arm in ('raw', 'vendor'):
+            with tempfile.TemporaryDirectory() as t, mock.patch.object(run_cell, 'write_json', write), \
+                    mock.patch.object(run_cell, 'ARMS', [*run_cell.BUILTIN_ARMS, *self.arms]), \
+                    mock.patch.dict(os.environ, {'LEOBENCH_LOCK_DIR': t}):
+                synthetic_golden.capture_cell(t, 'claude', arm)
+        self.assertEqual(claims, {'raw': False, 'vendor': True})
+        self.assertFalse(run_cycle.claim_is_live(str(self.dir / 'gone/.claim')))
 
     def run_main(self, main, *args):
         out = io.StringIO()

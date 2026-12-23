@@ -401,8 +401,12 @@ def main():
     join_key = f"leobench+{git_ident}@local"
 
     # Claim marker: lets status.py distinguish "a worker is on this" from "not started",
-    # and lets a concurrent run_cycle skip a cell someone else is already running.
-    write_json(os.path.join(out, ".claim"), {"pid": os.getpid(), "started_utc": started})
+    # and lets a concurrent run_cycle skip a cell someone else is already running. It says which
+    # network the cell gets, for the warning of a launch beside it (_network.py).
+    egress = a.cohort in CLOSED_COHORTS and _network.closed(a.agent, a.arm)
+    write_json(os.path.join(out, ".claim"), {
+        "pid": os.getpid(), "started_utc": started, "model": a.model, "arm": a.arm,
+        "network": {"mode": "allowlist"} if egress else _egress.OPEN})
 
     # The agent works in a STABLE directory under this cell, not a random temp dir.
     #
@@ -492,8 +496,7 @@ def main():
         # public package registries. A SusVibes task is a published CVE fix, so its cells get
         # no registry (the project's own release carries the fix). A plug-in arm calls its
         # vendor (unless it says needs_network = False) and a plug-in cohort has needs of its
-        # own: open network (LEO-1231 follow-up).
-        egress = a.cohort in CLOSED_COHORTS and _network.closed(a.agent, a.arm)
+        # own: open network (LEO-1231 follow-up). `egress` was decided above, with the claim.
         registries = not susvibes
         if egress:
             ensure_sandbox_image(a.platform)      # the proxy runs in the cell image
