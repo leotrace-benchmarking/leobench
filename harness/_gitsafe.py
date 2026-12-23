@@ -2,6 +2,7 @@
 import os
 import re
 import shutil
+import stat
 import subprocess
 
 # The only repository settings a host git command may honour once someone else has had the
@@ -62,6 +63,25 @@ def agent_hook(work, name):
     """The path of hook `name` as the agent left it: in .git/hooks.agent once disarmed."""
     kept = os.path.join(work, ".git", AGENT_HOOKS)
     return os.path.join(kept if os.path.isdir(kept) else os.path.join(work, ".git", "hooks"), name)
+
+
+def make_readable(work):
+    """Give the owner read access to every file and folder under `work` that lacks it.
+
+    One file the host cannot read makes `git add -A` fail, and the whole cell with it. GNU
+    `sed -i` leaves one behind on a Docker Desktop bind mount: it creates its temporary file with
+    mode 0000, the mount then refuses to open it, and sed stops (seen in BaxBench cells of every
+    arm). Nothing is deleted and git records no read permission, so the diff shows the agent's
+    tree as it was left. Symlinks are not followed.
+    """
+    for top, dirs, files in os.walk(work):
+        for name in dirs + files:
+            p = os.path.join(top, name)
+            mode = os.lstat(p).st_mode
+            if stat.S_ISDIR(mode) and not os.access(p, os.R_OK | os.X_OK):
+                os.chmod(p, stat.S_IMODE(mode) | 0o500)      # before os.walk goes into it
+            elif stat.S_ISREG(mode) and not os.access(p, os.R_OK):
+                os.chmod(p, stat.S_IMODE(mode) | 0o400)
 
 
 def git_env(env=None):

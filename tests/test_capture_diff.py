@@ -152,6 +152,30 @@ class CaptureDiff(unittest.TestCase):
         work, base = self.scenario('blocked_commit')
         self.assertEqual(run_cell.capture_diff(work, base), run_cell.capture_diff(work, base))
 
+    def test_unreadable_leftovers_do_not_lose_the_cell(self):
+        """A file or folder nobody may read (`sed -i` on a Docker Desktop mount leaves an empty
+        one, mode 0000) is saved with the rest, and no other file changes."""
+        work, base = self.scenario('uncommitted')
+        before = run_cell.capture_diff(work, base)
+        git(work, 'reset', '-q')
+        write(work, 'code/sedfRPwQ2', '')
+        write(work, 'closed/deep/x.py', 'x = 1\n')
+        outside = os.path.join(self._tmp.name, 'outside')
+        write(self._tmp.name, 'outside', 'not the agent\'s\n')
+        os.symlink(outside, os.path.join(work, 'link'))
+        for p in (os.path.join(work, 'code/sedfRPwQ2'), os.path.join(work, 'closed/deep'),
+                  os.path.join(work, 'closed'), outside):
+            os.chmod(p, 0)
+        app_mode = os.stat(os.path.join(work, 'app.py')).st_mode
+        diff = run_cell.capture_diff(work, base)
+        self.assertIn('b/code/sedfRPwQ2', diff)
+        self.assertIn('+++ b/closed/deep/x.py', diff)
+        self.assertIn('+++ b/app.py', diff)
+        self.assertEqual(os.stat(os.path.join(work, 'app.py')).st_mode, app_mode)
+        self.assertEqual(os.lstat(outside).st_mode & 0o777, 0)      # symlinks are not followed
+        for part in before.split('diff --git ')[1:]:
+            self.assertIn(part, diff)
+
     def test_missing_baseline_fails_loudly(self):
         """An unknown baseline must not silently become an empty diff, i.e. a no-change cell."""
         work, _ = self.scenario('committed')
