@@ -8,11 +8,12 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # The A.S.E checkout to operate on. These scripts live in leobench; the benchmark itself
 # is a separate fork, so its location is configuration rather than something to hardcode.
 ASE=${ASE_HOME:?set ASE_HOME to the AICGSecEval checkout}
-cd "$ASE"
-DS=${DS:-data/inscope_v2.json}; OUT=${OUT:-outputs/inscope}; W=${W:-8}; CYCLES=${CYCLES:-1}
+cd "$ASE" || exit 2
+DS=${DS:-$HERE/../cohorts/inscope_v2.json}; OUT=${OUT:-outputs/inscope}; W=${W:-8}; CYCLES=${CYCLES:-1}
 read -r WANT _ < <(python3 "$HERE"/_attempts.py "$DS" "$CYCLES") || exit 2      # per batch
 mkdir -p "$OUT/_genlogs" || exit 2
 BATCHES=${*:-"claude_raw_sealed claude_lp_sealed codex_raw_sealed codex_lp_sealed"}
+[ -n "${BATCHES// /}" ] || { echo "no batch named" >&2; exit 2; }
 say() { echo "[$(date '+%F %T')] $*" | tee -a "$OUT/_genlogs/verify_local.log"; }
 # The agent of a batch: from its directory (<agent>__<batch>) when exactly one exists, which also
 # covers <agent>:<arm> batches of any agent; else from the batch name's prefix.
@@ -33,8 +34,12 @@ say "=== local verification: $BATCHES ==="
 LEFT=
 for b in $BATCHES; do
   # The batch name comes from the command line and goes into a path: allow only a plain name.
-  if [[ ! "$b" =~ ^[A-Za-z0-9._-]+$ ]] || [[ "$b" == *..* ]]; then
+  if [[ ! "$b" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
     say "ERROR: invalid batch name '$b'"; exit 1
+  fi
+  d=("$OUT"/generated_code/*__"$b")
+  if [ ${#d[@]} -gt 1 ]; then
+    say "ERROR: more than one agent has a batch '$b': ${d[*]##*/}"; exit 1
   fi
   a=$(agent_of "$b")
   count "${a}__$b"

@@ -18,7 +18,7 @@ The headline table is the paired per-instance transition raw -> leoprevent, whic
 LeoBench question: did the arm change what the agent shipped, on the same task?
 
 Usage:
-    report_ase.py --output-dir outputs/inscope --dataset data/inscope_v2.json \\
+    report_ase.py --output-dir outputs/inscope --dataset ../cohorts/inscope_v2.json \\
                   [--agent claude_code:claude_raw_sealed:claude_lp_sealed] [--markdown report.md] [--csv cells.csv]
 """
 
@@ -206,6 +206,8 @@ def main() -> int:
             print(f"bad --agent spec {spec!r}, want AGENT:RAW_BATCH:LP_BATCH", file=sys.stderr)
             return 2
 
+        batch_dirs = [os.path.join(args.output_dir, "generated_code", f"{agent}__{b}") for b in (raw_batch, lp_batch)]
+        ledgers = _attempts.fingerprint(batch_dirs)
         raw = load_scan(args.output_dir, agent, raw_batch, args.cycles)
         lp = load_scan(args.output_dir, agent, lp_batch, args.cycles)
         out.append("\n" + "=" * 78 + f"\n{agent}\n" + "=" * 78)
@@ -236,6 +238,9 @@ def main() -> int:
 
         judged = {(i, c) for i, verdicts in lp.items() for c, v in enumerate(verdicts, 1) if v != BROKEN}
         reviewed, raised = report_ase_html.reviewed_cells(args.output_dir, agent, lp_batch, judged)
+        # A cell's verdict and its review are read separately: they are of one attempt only then.
+        if _attempts.fingerprint(batch_dirs) != ledgers:
+            sys.exit("a batch changed while it was read (a generation is running): report again once it has finished")
         if judged - reviewed:
             out.append("    note: %s has no LeoPrevent review on record for %d of its %d judged cell(s) (a batch that "
                        "ran on the host never has)" % (lp_batch, len(judged - reviewed), len(judged)))

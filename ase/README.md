@@ -128,7 +128,8 @@ $L/scripts/report_ase_html.py --output-dir $O --dataset $L/cohorts/inscope25_v2.
 
 `run25_gen.sh` ends with `RUN25 GEN DONE` and exit code 0 only when every cell asked for is there, and
 `verify_local.sh` with exit code 0 only when every one is verified. Otherwise their last lines name the
-batches that are not complete, and the same command goes on where it stopped.
+batches that are not complete, and the same command goes on where it stopped. Without `DS`, `CTX` and `OUT`
+the scripts use `cohorts/inscope_v2.json`, its context and `outputs/inscope` in the A.S.E checkout.
 
 `report_ase_html.py` finds every such pair by itself, by the record that a cell leaves of its container
 (`_security/<cell>/container_agent.json`), and `report_ase.py` those of Claude and Codex. Other pairs
@@ -153,10 +154,10 @@ $L/scripts/verify_host.sh --host user@1.2.3.4 --agent claude_code --batch claude
 ```
 
 `scripts/claude_windows.sh` runs the generation across subscription quota windows, and
-`scripts/compare_runs.py` compares two runs on the same instances. The reports take each cell's
+`scripts/compare_runs.py` compares two runs on the cells that both have. The reports take each cell's
 review evidence (did LeoPrevent raise anything, which rules, how many review calls) from that
 cell's own plugin log. The older host batches have none, so no pair of theirs counts as prevented
-or regressed. Only `report_ase_html.py --attribute`, which also checks that the agent changed the
+or regressed, and `compare_runs.py` compares them only with `--allow-unreviewed`. Only `report_ase_html.py --attribute`, which also checks that the agent changed the
 targeted code after the review, matches the server's audit log to cells; it takes one comparison
 whose cells all record their model.
 
@@ -165,8 +166,8 @@ whose cells all record their model.
 `claude_windows.sh` uses a Claude plan to the end: it goes on until the account refuses a cell. That
 refusal costs nothing and says when the spent window resets. Two minutes after that the script goes on
 where it stopped. After any other failure it tries again in 30 minutes. A refused login ends it, and
-so do three such attempts in a row that finish no cell: a missing token or a wrong model does not pass
-by itself. It holds no floor, because a cell cannot see how much of the plan is left.
+so do 12 such attempts in a row that finish no cell (`IDLE_LIMIT`), about six hours: an outage has passed
+by then, a missing token or a wrong model has not. It holds no floor, because a cell cannot see how much of the plan is left.
 
 To keep part of the plan free, start `grid_guard.sh` beside it, or beside `run25_gen.sh`, once the
 first cell runs. Every 15 minutes it asks the account how much is left, with one short request. With

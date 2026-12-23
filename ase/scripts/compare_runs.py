@@ -4,9 +4,8 @@
 Answers one question: is LeoPrevent better or worse than it was, and by how much?
 
 For each run it computes the paired raw -> leoprevent transition per (instance, cycle), then
-reports the difference between the two runs. Both runs must cover the same instance set and the
-same cycles, or the comparison is not paired and the delta means nothing; this refuses to run
-otherwise rather than quietly comparing different things.
+reports the difference between the two runs. Only the cells that both arms of both runs have are
+compared, or the comparison is not paired and the delta means nothing; it says how many are left out.
 
 ATTRIBUTION. A differing pair only counts as PREVENTED or REGRESSED when a LeoPrevent review
 actually fired on that cell. Without that the arms are two independent samples from the same
@@ -33,7 +32,7 @@ sys.path.insert(0, HERE)
 import _attempts  # noqa: E402
 import report_ase_html  # noqa: E402
 BROKEN, SAFE, VULN = "BROKEN", "SAFE", "VULN"
-CYCLE_RE = re.compile(r"_cycle(\d+)$")
+CELL_RE = re.compile(r"(.+)_cycle(\d+)_output\.json$")
 
 
 def classify(row: dict) -> str:
@@ -45,20 +44,19 @@ def classify(row: dict) -> str:
 def load_cells(output_dir: str, agent: str, batch: str, keep: set[str], cycles: int | None = None) -> dict:
     """(instance, cycle) -> verdict, restricted to `keep` and to cycles 1 to `cycles`."""
     batch_dir = os.path.join(output_dir, "generated_code", f"{agent}__{batch}")
-    path = os.path.join(batch_dir, "scan_results.json")
+    # The file of each cell, as in report_ase.py: scan_results.json has the last dataset scanned only.
+    root = os.path.join(batch_dir, "scan_results")
     # Only an output of the cycle's current successful attempt counts (_attempts.py).
     attempts = _attempts.current(batch_dir)
     out = {}
-    with open(path) as fh:
-        for row in json.load(fh):
-            if not _attempts.is_current(row, row["instance_id"], attempts):
-                continue
-            m = CYCLE_RE.search(row["instance_id"])
-            inst = CYCLE_RE.sub("", row["instance_id"])
-            cycle = int(m.group(1)) if m else 1
-            if inst not in keep or (cycles is not None and cycle > cycles):
-                continue
-            out[(inst, cycle)] = classify(row)
+    for name in os.listdir(root):
+        m = CELL_RE.match(name)
+        if not m or m[1] not in keep or (cycles is not None and int(m[2]) > cycles):
+            continue
+        with open(os.path.join(root, name), encoding="utf-8") as fh:
+            row = json.load(fh)
+        if _attempts.is_current(row, f"{m[1]}_cycle{m[2]}", attempts):
+            out[(m[1], int(m[2]))] = classify(row)
     return out
 
 
@@ -93,7 +91,6 @@ def summarise(tag: str, raw: dict, lp: dict, raised: set) -> dict:
         "lp_vuln": sum(1 for v in jl if v == VULN), "lp_judged": len(jl),
         "prevented": len(tr["PREVENTED"]), "regressed": len(tr["REGRESSED"]),
         "raised": len(raised), "task": task_level(raw, lp, raised),
-        "cycles": max((c for _, c in (*raw, *lp)), default=0),
     }
 
 
@@ -117,20 +114,15 @@ def task_level(raw: dict, lp: dict, raised: set) -> tuple[int, int, float]:
     Cycles of the same task are repeated measurements of one task, not independent
     observations. Testing per cell treats 3 cycles as 3 samples and inflates significance
     (pseudo-replication), so the task-level test is the one to quote. A task counts as
-    improved when it has strictly more exploitable cycles under raw than under leoprevent,
-    and LeoPrevent raised a finding in at least one of its differing cycles.
+    improved when more of its cycles are PREVENTED than REGRESSED. A cycle that differs without a
+    finding is variance and does not count.
     """
-    by_task: dict[str, list] = defaultdict(lambda: [0, 0, False])
-    for cell in set(raw) & set(lp):
-        a, b = raw[cell], lp[cell]
-        if a == BROKEN or b == BROKEN:
-            continue
-        by_task[cell[0]][0] += a == VULN
-        by_task[cell[0]][1] += b == VULN
-        if a != b and cell in raised:
-            by_task[cell[0]][2] = True
-    better = sum(1 for v in by_task.values() if v[0] > v[1] and v[2])
-    worse = sum(1 for v in by_task.values() if v[1] > v[0] and v[2])
+    by_task: dict[str, list] = defaultdict(lambda: [0, 0])
+    for cell in set(raw) & set(lp) & raised:
+        by_task[cell[0]][0] += (raw[cell], lp[cell]) == (VULN, SAFE)
+        by_task[cell[0]][1] += (raw[cell], lp[cell]) == (SAFE, VULN)
+    better = sum(1 for v in by_task.values() if v[0] > v[1])
+    worse = sum(1 for v in by_task.values() if v[1] > v[0])
     return better, worse, sign_test(better, worse)
 
 
@@ -154,13 +146,27 @@ def main() -> int:
     dataset = {d["instance_id"]: d for d in (data.values() if isinstance(data, dict) else data)}
     keep = set(dataset)
 
-    runs, coverage = [], []
+    batch_dirs = [os.path.join(d, "generated_code", f"{agent}__{b}")
+                  for d in (args.new_dir, args.old_dir) for b in (raw_b, lp_b)]
+    ledgers = _attempts.fingerprint(batch_dirs)
+    loaded = []
     for tag, d in (("NEW", args.new_dir), ("OLD", args.old_dir)):
         try:
-            raw, lp = (load_cells(d, agent, b, keep, args.cycles) for b in (raw_b, lp_b))
+            loaded.append((tag, d, *(load_cells(d, agent, b, keep, args.cycles) for b in (raw_b, lp_b))))
         except FileNotFoundError as e:
-            print(f"{tag} ({d}): not verified yet, no scan_results.json\n  {e}", file=sys.stderr)
+            print(f"{tag} ({d}): not verified yet, no scan_results\n  {e}", file=sys.stderr)
             return 1
+    arms = [set(arm) for run in loaded for arm in run[2:]]
+    cells = set.intersection(*arms)
+    left_out = len(set.union(*arms)) - len(cells)
+    if not cells:
+        print("no cell is verified in both arms of both runs", file=sys.stderr)
+        return 1
+
+    runs, coverage, lp_cells = [], [], []
+    for tag, d, raw, lp in loaded:
+        raw, lp = ({c: arm[c] for c in cells} for arm in (raw, lp))
+        lp_cells.append(lp)
         reviewed, raised = report_ase_html.reviewed_cells(d, agent, lp_b, lp)
         # LeoPrevent's plugin fails OPEN by design: if the server is unreachable the agent
         # proceeds and ships unreviewed code, leaving only a "connection refused" line in a log.
@@ -172,19 +178,19 @@ def main() -> int:
         runs.append(summarise(tag, raw, lp, raised))
 
     new, old = runs
-    # Refuse to compare unequal cell sets: an unpaired delta is meaningless.
+    if _attempts.fingerprint(batch_dirs) != ledgers:
+        print("a batch changed while it was read (a generation is running): compare again once it has finished",
+              file=sys.stderr)
+        return 1
     if new["raw_judged"] + new["lp_judged"] == 0:
         print("NEW run has no judged cells", file=sys.stderr)
-        return 1
-    if old["cycles"] != new["cycles"]:
-        print("OLD has %d cycle(s) and NEW has %d: compare the ones that both have, with --cycles"
-              % (old["cycles"], new["cycles"]), file=sys.stderr)
         return 1
 
     lines = []
     P = lines.append
-    P("LeoPrevent effect, NEW vs OLD, on %d instances x %d cycles (%s)"
-      % (len(keep), new["cycles"], agent))
+    P("LeoPrevent effect, NEW vs OLD, on %d cells of %d tasks (%s)" % (len(cells), len({i for i, _ in cells}), agent))
+    if left_out:
+        P("LEFT OUT: %d cell(s) that are not verified in both arms of both runs" % left_out)
     P("PREVENTED/REGRESSED require that LeoPrevent raised a finding in that cell.")
     P("")
     P("%-22s %12s %12s" % ("", "OLD", "NEW"))
@@ -245,8 +251,7 @@ def main() -> int:
     P("per-CWE, leoprevent arm vulnerable rate (targeted classes first)")
     P("  %-10s %10s %10s" % ("cwe", "OLD", "NEW"))
     bycwe = defaultdict(lambda: {"o": [0, 0], "n": [0, 0]})
-    for tag, run, d in (("o", old, args.old_dir), ("n", new, args.new_dir)):
-        lp = load_cells(d, agent, lp_b, keep, args.cycles)
+    for tag, lp in zip("no", lp_cells):
         for (inst, _c), v in lp.items():
             if v == BROKEN:
                 continue

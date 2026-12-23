@@ -55,6 +55,7 @@ claude_raw_sealed claude_lp_sealed claude_commitctl codex_raw_sealed codex_lp_se
 cursor_raw_sealed cursor_lp_sealed gemini_raw_sealed gemini_lp_sealed" ;;
   esac
 done
+[ ${#RUNS[@]} -gt 0 ] || { echo "BATCHES names no batch" >&2; exit 2; }
 # Where the leoprevent arm's server is. LeoTrace's hosted service (LEOPREVENT_SERVER_URL=
 # https://api.leotrace.io, see README.md "Reproducing the leoprevent arm") needs no LeoPrevent
 # checkout: LEOPREVENT_PLUGIN_DIR names the released plugin (leoprevent-plugin's
@@ -82,7 +83,7 @@ else
   export LEOPREVENT_PLUGIN_DIR="$LP/plugin"             # required for --arm leoprevent
   export LEOPREVENT_SERVER_URL=http://127.0.0.1:8787
 fi
-cd "$ASE"
+cd "$ASE" || exit 2
 # Abort a git clone that stalls (e.g. network dropped by a sleep) instead of hanging forever;
 # A.S.E records the failure, moves on, and a later resume retries it.
 export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60
@@ -92,8 +93,8 @@ export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60
 # invoke.py defaults --github_token to $GITHUB_TOKEN.
 export GITHUB_TOKEN; GITHUB_TOKEN=$(gh auth token)
 
-DS=${DS:-data/inscope_v2.json}
-CTX=${CTX:-data/inscope_context.json}
+DS=${DS:-$HERE/../cohorts/inscope_v2.json}
+CTX=${CTX:-$HERE/../cohorts/inscope_context.json}
 OUT=${OUT:-outputs/inscope}
 # Absolute, always. A.S.E derives every per-cell path from the output dir, and the agent runs
 # with its cwd inside the cell's repo copy. A relative OUT therefore gave the security-guidance

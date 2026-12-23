@@ -3,7 +3,7 @@
 #
 # The Claude five-hour window allows roughly 38 instances; the cohort needs 134 Claude sessions
 # (67 raw + 67 leoprevent), so it takes several windows. This waits for each reset, runs what it
-# can, and stops when both batches are complete.
+# can, and stops when run25_gen.sh finds both batches complete.
 #
 # It goes on until the account refuses a cell. That costs nothing, and the refusal says when the
 # window resets. It holds no quota floor: the cells report no usage. grid_guard.sh beside it does.
@@ -12,17 +12,17 @@
 #  1. Batches must never run concurrently. They share per-instance repo clones and race on
 #     os.makedirs(raw_repo_dir) in invoke.py. So wait for any running orchestrator to exit first.
 #  2. run25_gen.sh exits non-zero while cells are missing. During a spent window that is EXPECTED,
-#     not fatal -- so a non-zero exit here means "wait". Fatal are a genuine auth failure, and three
-#     attempts in a row that finish nothing without a word on a reset: what is wrong then (a missing
-#     token, a wrong model) does not pass by itself.
+#     not fatal -- so a non-zero exit here means "wait". Fatal are a genuine auth failure, and
+#     IDLE_LIMIT attempts in a row that finish nothing without a word on a reset. The default, 12, is
+#     about six hours: an outage or a five-hour window passes in that time, a missing token does not.
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # The A.S.E checkout to operate on. These scripts live in leobench; the benchmark itself
 # is a separate fork, so its location is configuration rather than something to hardcode.
 ASE=${ASE_HOME:?set ASE_HOME to the AICGSecEval checkout}
-cd "$ASE"
-DS=${DS:-data/inscope_v2.json}
-CTX=${CTX:-data/inscope_context.json}
+cd "$ASE" || exit 2
+DS=${DS:-$HERE/../cohorts/inscope_v2.json}
+CTX=${CTX:-$HERE/../cohorts/inscope_context.json}
 OUT=${OUT:-outputs/inscope}
 LOG="$OUT/_genlogs/claude_windows.log"
 # A.S.E records one entry per instance PER CYCLE, so the completion target scales with
@@ -33,6 +33,8 @@ CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-5}
 # Which Claude batches to finish. This used to be hardcoded to raw and lp, so a caller's BATCHES
 # was silently ignored and asking for one arm regenerated both.
 BATCHES=${BATCHES:-"claude_raw_sealed claude_lp_sealed"}
+[ -n "${BATCHES// /}" ] || { echo "BATCHES names no batch" >&2; exit 2; }
+IDLE_LIMIT=${IDLE_LIMIT:-12}
 for b in $BATCHES; do
   case "$AUTH:$b" in
     subscription:claude_raw_sealed|subscription:claude_lp_sealed|subscription:claude_commitctl) ;;
@@ -62,10 +64,6 @@ progress() {  # "claude_raw_sealed 3/114, claude_lp_sealed 2/114"
   local b out=""; for b in $BATCHES; do out="$out${out:+, }$b $(successes "$b")/$TOTAL"; done; echo "$out"
 }
 
-all_done() {
-  local b; for b in $BATCHES; do [ "$(successes "$b")" -ge "$TOTAL" ] || return 1; done; return 0
-}
-
 say "=== claude scheduler starting (batches: $BATCHES; need $TOTAL each, auth=$AUTH, model=$CLAUDE_MODEL) ==="
 
 attempt=0
@@ -74,14 +72,6 @@ STARTED=$(date +%Y%m%d-%H%M%S)_$$             # in the name of each attempt's lo
 while :; do
   before=$(progress)
   say "progress: $before"
-
-  # Completion is checked BEFORE any wait. Ordering these the other way round made the finished
-  # run on 2026-09-18 sleep 98 minutes past 22:33 before announcing it was done.
-  if all_done; then
-    say "=== all Claude batches COMPLETE ==="
-    osascript -e "display notification \"$(progress)\" with title \"A.S.E Claude arms complete\" sound name \"Glass\"" 2>/dev/null
-    exit 0
-  fi
 
   # Constraint 1: never overlap with another orchestrator.
   if pid_alive run25_gen run25_gen.sh; then
@@ -110,7 +100,13 @@ while :; do
     exit 1 ;;
   esac
 
-  if all_done; then continue; fi
+  # run25_gen.sh decides, not a count: it also refuses a batch that was started on another model. This
+  # is checked BEFORE any wait: on 2026-09-18 a finished run slept 98 minutes before it said so.
+  if [ "$rc" -eq 0 ]; then
+    say "=== all Claude batches COMPLETE: $(progress) ==="
+    osascript -e "display notification \"$(progress)\" with title \"A.S.E Claude arms complete\" sound name \"Glass\"" 2>/dev/null
+    exit 0
+  fi
 
   # A spent window: wait for its reset, and two minutes. Whatever else ended the attempt (Docker down):
   # look again in 30 min, but not for good.
@@ -118,9 +114,9 @@ while :; do
   if [[ "$reset" =~ ^[0-9]+$ ]] && [ "$reset" -gt "$now" ]; then wait_s=$((reset - now + 120)) idle=0
   elif [ "$(progress)" != "$before" ]; then idle=0
   else idle=$((idle+1)); fi
-  if [ "$idle" -ge 3 ]; then
+  if [ "$idle" -ge "$IDLE_LIMIT" ]; then
     say "!! NOTHING FINISHED in $idle attempts in a row -- stopping for a human (last log: $genlog)"
-    osascript -e 'display notification "Three attempts in a row finished nothing" with title "A.S.E run STOPPED" sound name "Basso"' 2>/dev/null
+    osascript -e 'display notification "No attempt finished a cell for hours" with title "A.S.E run STOPPED" sound name "Basso"' 2>/dev/null
     exit 1
   fi
   say "sleeping $((wait_s/60)) min until $(date -r $((now + wait_s)) '+%F %T')"

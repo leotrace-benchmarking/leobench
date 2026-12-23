@@ -28,6 +28,7 @@ sys.path[:0] = [str(SCRIPTS), str(ROOT / 'harness')]
 import compare_runs  # noqa: E402
 import container_agent  # noqa: E402
 import report_ase  # noqa: E402
+import report_ase_html  # noqa: E402
 
 HOST = ('claude_raw', 'claude_lp', 'claude_sg', 'codex_raw', 'codex_lp')
 SEALED = ['claude_raw_sealed', 'claude_lp_sealed', 'codex_raw_sealed', 'codex_lp_sealed']
@@ -212,14 +213,21 @@ class LauncherTests(Scripts):
                          [('claude_raw_sealed', '0 of 1'), ('claude_lp_sealed', 'skipped')])
 
     def test_without_settings_each_script_finds_what_the_one_before_it_made(self):
-        (self.ase / 'data').mkdir()
-        shutil.copy(self.tmp / 'ds.json', self.ase / 'data' / 'inscope_v2.json')
-        for script, batches in (('run25_gen.sh', SEALED), ('claude_windows.sh', []),
+        for script, batches in (('run25_gen.sh', SEALED), ('claude_windows.sh', SEALED[:2]),
                                 ('verify_local.sh', SEALED), ('verify_local.sh', [])):
             with self.subTest(script, batches=batches):
                 (self.tmp / 'calls').unlink(missing_ok=True)
                 r = self.run_script(script, DS='', OUT='')
                 self.assertEqual((r.returncode, [b for b, _ in self.calls()]), (0, batches), r.stdout + r.stderr)
+        made = self.ase / 'outputs/inscope/generated_code/codex__codex_lp_sealed/processed_instances.json'
+        self.assertEqual(len(json.loads(made.read_text())), 38)          # the cohort in this repository
+
+    def test_nothing_is_done_without_a_batch_or_the_ase_checkout(self):
+        for script in ('run25_gen.sh', 'claude_windows.sh', 'verify_local.sh'):
+            for args, env in ((['  '], {'BATCHES': '  '}), ([], {'ASE_HOME': str(self.tmp / 'none')})):
+                with self.subTest(script, **env):
+                    r = self.run_script(script, *args, **env)
+                    self.assertEqual((r.returncode, self.calls()), (2, []), r.stdout + r.stderr)
 
     def test_a_script_that_cannot_read_its_dataset_does_not_start(self):
         for script in ('run25_gen.sh', 'claude_windows.sh', 'verify_local.sh'):
@@ -312,7 +320,7 @@ class ClaudeWindowsTests(Scripts):
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
                 self.assertEqual((self.lines('sleeps'), len(self.calls())), (['1800'], 3))
 
-    def test_three_attempts_in_a_row_that_finish_nothing_stop_for_a_human(self):
+    def test_attempts_in_a_row_that_finish_nothing_stop_for_a_human(self):
         reset = int(time.time()) + 3600
         spent, half = cell('rate_limit', reset), '1800'
         for outcomes, code, sleeps in (([no_cell()] * 3, 1, [half] * 2),
@@ -321,12 +329,25 @@ class ClaudeWindowsTests(Scripts):
                                        # A spent window is no failure.
                                        ([cell()] * 2 + [spent] + [cell()] * 2, 0, [half, half, 'reset', half, half])):
             with self.subTest(sleeps):
-                r = self.attempts(*outcomes)
+                r = self.attempts(*outcomes, IDLE_LIMIT='3')
                 self.assertEqual(r.returncode, code, r.stdout + r.stderr)
                 self.assertEqual(['reset' if 3600 < int(s) <= 3720 else s for s in self.lines('sleeps')], sleeps)
                 last = re.findall(r'\(log: (.*)\) ---', r.stdout)[-1]
                 self.assertEqual(f'NOTHING FINISHED in 3 attempts in a row -- stopping for a human (last log: {last})'
                                  in r.stdout, code == 1, r.stdout)
+
+    def test_an_outage_of_five_hours_is_waited_out(self):
+        for failures, code in ((11, 0), (12, 1)):
+            with self.subTest(failures):
+                r = self.attempts(*[cell('server_error')] * failures)
+                self.assertEqual((r.returncode, self.lines('sleeps')), (code, ['1800'] * 11), r.stdout + r.stderr)
+
+    def test_a_batch_of_another_model_is_not_complete(self):
+        (self.tmp / 'outcomes').write_text(json.dumps(['ok', 1]))        # A.S.E refuses to go on with it
+        self.assertEqual(self.run_script('run25_gen.sh', BATCHES='claude_raw_sealed').returncode, 0)
+        r = self.run_script('claude_windows.sh', BATCHES='claude_raw_sealed', IDLE_LIMIT='1')
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertNotIn('COMPLETE', r.stdout)
 
     def test_a_refused_login_stops_for_a_human_unless_a_later_cell_got_in(self):
         for error in ('authentication_failed', 'oauth_org_not_allowed'):
@@ -357,7 +378,7 @@ class ClaudeWindowsTests(Scripts):
     @unittest.skipUnless(shutil.which('ps'), 'the scripts look for each other with ps')
     def test_waits_for_an_active_run_and_then_does_what_that_one_left(self):
         done = 'generated_code/claude_code__claude_raw_sealed/processed_instances.json'
-        for left, finishes in ((1, ''), (0, f'mkdir -p "out/{Path(done).parent}"; echo \'{{"t_cycle1": {{"success": 1}}}}\' > "out/{done}"\n')):
+        for left, finishes in (('nothing', ''), ('all', f'mkdir -p "out/{Path(done).parent}"; echo \'{{"t_cycle1": {{"success": 1}}}}\' > "out/{done}"\n')):
             with self.subTest(left=left):
                 self.fresh()
                 pid = self.active('run25_gen.sh')
@@ -365,7 +386,8 @@ class ClaudeWindowsTests(Scripts):
                 r = self.run_script('claude_windows.sh', BATCHES='claude_raw_sealed')
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
                 self.assertEqual((self.lines('sleeps'), self.lines('early')), (['120'], []))
-                self.assertEqual(len(self.calls()), left)
+                self.assertEqual(len(self.calls()), 1)
+                self.assertIn(f"progress: claude_raw_sealed {int(left == 'all')}/1\n[", r.stdout.split('waiting')[1])
 
     def test_what_it_cannot_finish_or_hold_is_refused_at_once(self):
         # Else it waits for a batch that never completes, or its user counts on a floor.
@@ -437,6 +459,14 @@ class VerifyLocalTests(Scripts):
         r = self.run_script('verify_local.sh', 'claude_raw_sealed')
         self.assertEqual((r.returncode, len(self.calls())), (0, 1), r.stdout + r.stderr)
         self.assertIn('claude_raw_sealed already scanned (1/1) - skipping', r.stdout)
+
+    def test_a_name_that_two_agents_have_is_refused(self):
+        self.generated('pilot..v2', t_cycle1='x')
+        self.assertEqual(self.run_script('verify_local.sh', 'pilot..v2').returncode, 0)     # run25_gen.sh takes it too
+        (self.out / 'generated_code' / 'codex__pilot..v2').mkdir()
+        r = self.run_script('verify_local.sh', 'pilot..v2')
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("more than one agent has a batch 'pilot..v2'", r.stdout)
 
     def test_a_batch_that_is_not_verified_is_named_at_the_end(self):
         for batch in SEALED[:2]:
@@ -535,13 +565,37 @@ class ReportTests(Scripts):
                 self.assertRegex(text, rf'(?m)^  NEW +{2 if review else 0} of +2 reviewed')
                 self.assertEqual('REFUSING: leoprevent cells ran without a review' in text, code == 2)
                 self.assertEqual(self._compare('--allow-unreviewed')[0], 0)
-        self.assertIn('1 instances x 2 cycles', text)                    # every recorded one, unless told otherwise
+        self.assertIn('on 2 cells of 1 tasks', text)                     # every recorded one, unless told otherwise
+        self.assertNotIn('LEFT OUT', text)
+        self.assertIn('on 1 cells of 1 tasks', self._compare('--cycles', '1', '--allow-unreviewed')[1])
         old = self.tmp / 'old'
         self.out.rename(old)
         self._verified('claude_code', *SEALED[:2], FINDING)
         code, text, _ = self._compare('--old-dir', str(old))
-        self.assertEqual((code, text), (1, 'OLD has 2 cycle(s) and NEW has 1: compare the ones that both have, with --cycles\n'))
-        self.assertIn('1 instances x 1 cycles', self._compare('--old-dir', str(old), '--cycles', '1')[1])
+        self.assertEqual(code, 2, text)                                  # OLD has no reviews
+        self.assertIn('on 1 cells of 1 tasks', text)
+        self.assertIn('LEFT OUT: 1 cell(s)', text)
+        for scan in (self.out / 'generated_code').glob('*/scan_results/*'):
+            scan.unlink()
+        self.assertEqual(self._compare('--old-dir', str(old))[:2], (1, 'no cell is verified in both arms of both runs\n'))
+
+    def test_only_cycles_with_a_finding_decide_whether_a_task_is_better(self):
+        raw, lp = ({('t', c + 1): v for c, v in enumerate(arm)} for arm in (['VULN', 'VULN', 'SAFE'], ['SAFE', 'SAFE', 'VULN']))
+        for raised, want in ((set(), (0, 0)), ({3}, (0, 1)), ({1, 2, 3}, (1, 0)), ({1, 3}, (0, 0))):
+            with self.subTest(raised):
+                self.assertEqual(compare_runs.task_level(raw, lp, {('t', c) for c in raised})[:2], want)
+
+    def test_a_batch_that_changes_while_it_is_read_gives_no_report(self):
+        self._verified('claude_code', *SEALED[:2], FINDING)
+        ledger = self.out / 'generated_code/claude_code__claude_lp_sealed/processed_instances.json'
+        real = report_ase_html.reviewed_cells
+        def rerun(*args):
+            ledger.write_text(ledger.read_text() + ' ')
+            return real(*args)
+        with mock.patch.object(report_ase_html, 'reviewed_cells', rerun):
+            self.assertEqual(self._compare()[0], 1)
+            with self.assertRaisesRegex(SystemExit, 'a batch changed while it was read'):
+                self._report()
 
     def test_the_finding_has_to_be_in_a_cycle_that_changed_that_way(self):
         more, less = {'t': ['VULNERABLE', 'VULNERABLE', 'SAFE']}, {'t': ['SAFE', 'SAFE', 'VULNERABLE']}
