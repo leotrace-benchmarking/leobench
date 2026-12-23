@@ -26,6 +26,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import _network
 from _arms import order_arms, review_field
 from _audit import (
     cell_run_anchor,
@@ -98,6 +99,9 @@ def main():
     with open(a.html, "w", encoding="utf-8") as f:
         f.write(render_index(by_ch, pages, run_name))
     print(f"{len(cell_runs)} cell-runs on {len(by_ch)} challenge pages -> {a.html}")
+    mixed = _network.warning(_network.rows(cell_runs))
+    if mixed:
+        print(mixed)
 
 
 def render_index(by_ch, pages, run_name):
@@ -146,7 +150,7 @@ def render_index(by_ch, pages, run_name):
     <p class="lede">Each challenge of <code>{html.escape(run_name)}</code> has its own page
     holding its cell-runs in full: the diff the agent produced, what LeoPrevent said about it,
     what the agent said back, and how it was graded. A cell-run is one cell (challenge, model,
-    arm) at one iteration.</p>
+    arm) at one iteration.</p>{_network.warning_html(_network.rows(c for v in by_ch.values() for c in v))}
   </header>
   <div class="metrics">
     <div class="metric"><span class="n">{n}</span><span class="l">cell-runs</span></div>
@@ -199,7 +203,7 @@ def render(cell_runs, run_name, challenge):
     <p class="lede">One section per cell-run of this challenge in
     <code>{html.escape(run_name)}</code>: the diff the agent produced, what LeoPrevent said
     about it, what the agent said back, and how it was graded. A cell-run is one cell
-    (challenge, model, arm) at one iteration. <a href="../cell-runs.html">All challenges</a></p>
+    (challenge, model, arm) at one iteration. <a href="../cell-runs.html">All challenges</a></p>{_network.warning_html(_network.rows(cell_runs))}
   </header>
   <div class="metrics">
     <div class="metric"><span class="n">{n}</span><span class="l">cell-runs</span></div>

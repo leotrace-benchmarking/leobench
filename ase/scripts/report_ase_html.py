@@ -1169,6 +1169,7 @@ def main() -> int:
     by_cwe = defaultdict(lambda: defaultdict(Counter))
 
     current_verdicts: dict[tuple[str, str, int], str] = {}
+    networks = []
 
     for pair_index, (agent, label, raw_batch, lp_batch, out_dir, _model, extra) in enumerate(specs):
         raw_by_cycle = {cycle: load_arm(out_dir, agent, raw_batch, cycle) for cycle in cycles}
@@ -1182,6 +1183,8 @@ def main() -> int:
             for cycle, verdicts in by_cycle.items():
                 for inst, v in verdicts.items():
                     current_verdicts[(agent, batch, inst, cycle)] = v
+            networks += _network.ase_rows(out_dir, agent, batch, cells=[
+                (i, cycle) for cycle, verdicts in by_cycle.items() for i in verdicts if i in dataset])
         x_state = {arm: arm_state(out_dir, agent, arm, batch) for arm, batch in extra}
         x_count = {arm: Counter() for arm, _ in extra}
         for cycle in cycles:
@@ -1814,11 +1817,6 @@ def main() -> int:
         "generation failures remain visible and unjudged."
         if excluded_instances else ""
     )
-    networks = [row for agent, _l, raw_b, lp_b, out_dir, _m, extra in specs
-                for b in (raw_b, lp_b, *(x for _a, x in extra))
-                for row in _network.ase_rows(out_dir, agent, b, cells=[
-                    (i, c) for (ag, batch, i, c), v in current_verdicts.items()
-                    if (ag, batch) == (agent, b) and i in dataset and v != BROKEN])]
     html_doc = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LeoBench A.S.E {esc(cycle_label)} result</title>

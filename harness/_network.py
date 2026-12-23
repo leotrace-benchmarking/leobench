@@ -20,6 +20,7 @@ import argparse
 import glob
 import html
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -57,20 +58,18 @@ def rows(records):
 
 
 def ase_rows(output_dir, agent, batch, label=None, cells=None):
-    """[(label, open)] of an A.S.E batch's cells; `cells` ((instance, cycle) pairs) limits them to
-    the compared ones. A cell with no run record in a batch that has them is left out: nothing
-    says what it had."""
-    sec = os.path.join(output_dir, "generated_code", f"{agent}__{batch}", "_security")
-    label = label or batch
-    names = [os.path.basename(os.path.dirname(p))
-             for p in glob.glob(os.path.join(glob.escape(sec), "*", "container_agent.json"))]
-    if cells is not None:
-        wanted = [f"{instance}_cycle{cycle}" for instance, cycle in cells]
-        if not names:
-            return [(label, True)] * len(wanted)      # ran on the host
-        names = sorted(set(names) & set(wanted))
-    records = (read_json(os.path.join(sec, n, "container_agent.json"), None) for n in names)
-    return [(label, is_open(r)) for r in records if isinstance(r, dict)]
+    """[(label, open)] of an A.S.E batch's finished cells, those its ledger names as successful;
+    `cells` ((instance, cycle) pairs) limits them to the compared ones. One without a
+    container_agent.json ran its agent on the host, with open internet."""
+    root = os.path.join(output_dir, "generated_code", f"{agent}__{batch}")
+    ledger = read_json(os.path.join(root, "processed_instances.json"), {})
+    # A name without a cycle, from before there were several, is the first.
+    done = {name if re.search(r"_cycle\d+$", name) else f"{name}_cycle1": name
+            for name, entry in ledger.items() if entry.get("success")}
+    wanted = done if cells is None else {f"{instance}_cycle{cycle}" for instance, cycle in cells}
+    return [(label or batch, is_open(read_json(os.path.join(
+                root, "_security", done[c], "container_agent.json"), {})))
+            for c in sorted(wanted) if c in done]
 
 
 def _groups(cells):

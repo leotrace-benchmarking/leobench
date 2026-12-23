@@ -106,17 +106,19 @@ def main():
     rows = load(run_dir, a.grades_file)
     if not rows:
         sys.exit(f"no GenIaC cell-runs under {run_dir}")
-    mixed = _network.warning(_network.rows(m for m, _ in rows if m["arm"] in ARMS))
+    lock = read_json(os.path.join(HERE, "cohort.lock.json"))
+    mixed = _network.warning(_network.rows(
+        m for m, _ in rows if m["arm"] in ARMS and m["challenge"] in lock["scenarios"]))
     if mixed:
         print(mixed)
-    lock = read_json(os.path.join(HERE, "cohort.lock.json"))
     by_class = collections.defaultdict(set)
     for sid, sc in lock["scenarios"].items():
         by_class[sc["prompt_class"]].add(sid)
     primary = set().union(*(by_class[c] for c in PRIMARY))
 
     result = {"run": os.path.basename(os.path.normpath(run_dir)), "grades_file": a.grades_file,
-              "post_hoc": a.grades_file != "grades.json", "models": {}}
+              "post_hoc": a.grades_file != "grades.json", "models": {},
+              **({"network_warning": mixed} if mixed else {})}
     if result["post_hoc"]:
         print(f"POST-HOC reading from {a.grades_file}: not the pre-registered result")
     for model in sorted({m["model"] for m, _ in rows}):

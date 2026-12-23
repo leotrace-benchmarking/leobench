@@ -109,7 +109,8 @@ def main():
     for m in metas:
         if excluded(m):
             excl[(m["model"], arm_key(m))].add((m["challenge"], m["iteration"]))
-    mixed = _network.warning(_network.rows({**m, "arm": arm_key(m)} for m in metas))
+    mixed = _network.warning(_network.rows({**m, "arm": arm_key(m)}
+                                          for m in metas if not excluded(m)))
     if mixed:
         print(mixed)
     results = {}

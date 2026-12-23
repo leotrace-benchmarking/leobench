@@ -17,6 +17,7 @@ sys.path[:0] = [str(HERE), str(ROOT / 'harness'), str(ROOT / 'ase' / 'scripts')]
 import _network  # noqa: E402
 import _plugins  # noqa: E402
 import agent_cost  # noqa: E402
+import cellrun  # noqa: E402
 import compare_arms  # noqa: E402
 import report  # noqa: E402
 import report_ase_html  # noqa: E402
@@ -162,6 +163,14 @@ class Synthetic(Plugins):
         meta.write_text(meta.read_text().replace('"ok"', '"agent-failed"'))
         self.assertIsNone(lines(self.cycle('raw,secure-prompt')))
 
+    def test_launch_counts_what_another_process_is_running(self):
+        d = self.dir / 'run/challenge-01/iteration-1/claude-m/raw'
+        d.mkdir(parents=True)
+        (d / '.claim').write_text(json.dumps({'pid': os.getpid()}))
+        text = self.cycle('raw,vendor')
+        self.assertIn('1 claimed by another process', text)
+        self.assertEqual(lines(text), ('vendor', 'raw'))
+
     def run_main(self, main, *args):
         out = io.StringIO()
         with mock.patch.object(sys, 'argv', ['x', *args]), contextlib.redirect_stdout(out):
@@ -178,6 +187,12 @@ class Synthetic(Plugins):
             with self.subTest(arm), mock.patch.object(report, 'tee_output'):
                 self.assertEqual(lines(self.run_main(report.main, *args)), warns)
                 self.assertEqual(WARNS.lower() in page.read_text(), bool(warns))
+                pages = self.dir / 'cell-runs.html'
+                with mock.patch.object(cellrun, 'tee_output'):
+                    text = self.run_main(cellrun.main, '--out', str(self.dir / 'run'), '--html', str(pages))
+                self.assertEqual(lines(text), warns)
+                for p in (pages, *(self.dir / 'cell-runs').glob('*.html')):
+                    self.assertEqual(WARNS.lower() in p.read_text(), bool(warns), p)
                 self.assertEqual(lines(self.run_main(
                     lambda: agent_cost.main(['--root', str(self.dir / 'run')]))), warns)
                 r = subprocess.run(analyze, capture_output=True, text=True, timeout=60)
@@ -193,7 +208,7 @@ class Synthetic(Plugins):
             for i, (network, warns) in enumerate(((CLOSED, None), ('open', ('leoprevent', 'raw')))):
                 self.dir = self.dir / f'{cohort}{i}'
                 for arm, had in (('raw', CLOSED), ('vendor', 'open'), ('leoprevent', network)):
-                    self.cell(arm, had, cohort=cohort)
+                    self.cell(arm, had, cohort=cohort, challenge='aws-cfn-001')
                 r = subprocess.run([sys.executable, str(ROOT / f'cohort/{cohort}/analyze_prereg.py'), '--out',
                                     str(self.dir / 'run')], capture_output=True, text=True, timeout=60)
                 self.assertEqual((r.returncode, lines(r.stdout)), (0, warns), r.stderr)
@@ -222,11 +237,14 @@ class Ase(test_ase_launcher.Scripts):
         env = {'LEOBENCH_PLUGINS': str(plugin)}
         r = self.run_script('run25_gen.sh', BATCHES='codex_raw_sealed codex:secure-prompt', **env)
         self.assertEqual((r.returncode, lines(r.stdout)), (0, None), r.stdout + r.stderr)
+        self.fresh()
         r = self.run_script('run25_gen.sh', BATCHES='codex_raw_sealed codex:vendor claude_code:secure-prompt', **env)
         self.assertEqual(lines(r.stdout), ('codex_vendor_sealed',
                                            'codex_raw_sealed, claude_code_secure_prompt_sealed'))
         self.assertLess(r.stdout.index(WARNS), r.stdout.index('RUN25 GEN START'))
         # Raw ran in an earlier launch: the tool's batch on its own is still half of a comparison.
+        self.fresh()
+        self.run_script('run25_gen.sh', BATCHES='codex_raw_sealed')
         self.networks(codex_raw_sealed=CLOSED)
         r = self.run_script('run25_gen.sh', BATCHES='codex:vendor', **env)
         self.assertEqual(lines(r.stdout), ('codex_vendor_sealed', 'codex_raw_sealed (already there)'))
@@ -252,13 +270,22 @@ class Ase(test_ase_launcher.Scripts):
                 text = self._compare('--agent', f'codex:{raw}:{lp}')[1]
                 self.assertEqual(lines(text), (f'NEW {lp}, OLD {lp}', f'NEW {raw}, OLD {raw}') if warns else None)
 
-    def test_a_host_batch_was_open_and_a_cell_without_a_record_is_not_guessed(self):
+    def test_a_finished_cell_without_a_container_record_ran_on_the_host(self):
         self._verified('codex', 'codex_raw', 'codex_lp', cycles=2)
-        cells = [('t', 1), ('t', 2)]
+        cells = [('t', 1), ('t', 2), ('never-ran', 1)]
         self.assertEqual(_network.ase_rows(str(self.out), 'codex', 'codex_raw', cells=cells), [('codex_raw', True)] * 2)
+        # At launch too: a sealed batch beside an old host one.
+        r = self.run_script('run25_gen.sh', BATCHES='codex_raw_sealed')
+        self.assertEqual(lines(r.stdout), ('codex_lp (already there), codex_raw (already there)', 'codex_raw_sealed'))
         self.networks(codex_raw=CLOSED)
         next(self.out.rglob('t_cycle2/container_agent.json')).unlink()
-        self.assertEqual(_network.ase_rows(str(self.out), 'codex', 'codex_raw', cells=cells), [('codex_raw', False)])
+        self.assertEqual(_network.ase_rows(str(self.out), 'codex', 'codex_raw'), [('codex_raw', False), ('codex_raw', True)])
+
+    def test_a_name_without_a_cycle_is_the_first(self):
+        d = self.out / 'generated_code/codex__old'
+        d.mkdir(parents=True)
+        (d / 'processed_instances.json').write_text('{"t": {"success": true}, "u": {"success": false}}')
+        self.assertEqual(_network.ase_rows(str(self.out), 'codex', 'old', cells=[('t', 1), ('u', 1)]), [('old', True)])
 
 
 if __name__ == '__main__':

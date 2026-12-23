@@ -192,6 +192,8 @@ def main() -> int:
         coverage.append((tag, d, len(expected), len(gaps), gaps))
         runs.append(summarise(tag, raw, lp, raised))
 
+    mixed = _network.warning([row for tag, d, *_ in loaded for b in (raw_b, lp_b)
+                              for row in _network.ase_rows(d, agent, b, f"{tag} {b}", cells)])
     new, old = runs
     if _attempts.fingerprint(batch_dirs) != ledgers:
         print("a batch changed while it was read (a generation is running): compare again once it has finished",
@@ -206,8 +208,6 @@ def main() -> int:
     P("LeoPrevent effect, NEW vs OLD, on %d cells of %d tasks (%s)" % (len(cells), len({i for i, _ in cells}), agent))
     if left_out:
         P("LEFT OUT: %d cell(s) that are not verified in both arms of both runs" % left_out)
-    mixed = _network.warning([row for tag, d, *_ in loaded for b in (raw_b, lp_b)
-                              for row in _network.ase_rows(d, agent, b, f"{tag} {b}", cells)])
     if mixed:
         P(mixed)
     P("PREVENTED/REGRESSED require that LeoPrevent raised a finding in that cell.")

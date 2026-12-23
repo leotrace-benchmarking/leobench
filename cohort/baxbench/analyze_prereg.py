@@ -253,7 +253,8 @@ def main():
     if mixed:
         print(mixed)
     result = {"run": os.path.basename(os.path.normpath(run_dir)), "grades_file": a.grades_file,
-              "post_hoc": a.grades_file != "grades.json"}
+              "post_hoc": a.grades_file != "grades.json",
+              **({"network_warning": mixed} if mixed else {})}
     plan = None
     if a.prereg:
         plan = result["prereg"] = planned(a.prereg, run_dir, a.grades_file, rows, a.never_finished)

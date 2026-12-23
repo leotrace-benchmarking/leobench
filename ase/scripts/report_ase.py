@@ -227,8 +227,7 @@ def main() -> int:
 
         networks += [row for b, arm in ((raw_batch, raw), (lp_batch, lp))
                      for row in _network.ase_rows(args.output_dir, agent, b, cells=[
-                         (i, c) for i, verdicts in arm.items()
-                         for c, v in enumerate(verdicts, 1) if v != BROKEN])]
+                         (i, c) for i, verdicts in arm.items() for c in range(1, len(verdicts) + 1)])]
         out.append("  " + rate_line("raw", raw))
         out.append("  " + rate_line("leoprevent", lp))
 
