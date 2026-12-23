@@ -40,6 +40,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _attempts  # noqa: E402
 from report_ase_html import SAFE, VULNERABLE, load_arm, sign_test  # noqa: E402
 import _network  # noqa: E402  (report_ase_html puts harness/ on sys.path)
 import _plugins  # noqa: E402
@@ -293,6 +294,8 @@ def main():
     cycles = list(range(1, args.cycles + 1))
     keep = not args.exclude_sg_no_diff
     ia, ib = {}, {}
+    batch_dirs = [os.path.join(args.output_dir, "generated_code", f"{args.agent}__{b}") for b in (args.a, args.b)]
+    ledgers = _attempts.fingerprint(batch_dirs)
     va, xa = load(args.output_dir, args.agent, args.a, instances, cycles, metas, keep, ia)
     vb, xb = load(args.output_dir, args.agent, args.b, instances, cycles, metas, keep, ib)
     # A commit-control exclusion drops the pair: the partner cell leaves too.
@@ -322,6 +325,8 @@ def main():
     result["network_warning"] = _network.warning(
         [row for b, v in ((args.a, va), (args.b, vb))
          for row in _network.ase_rows(args.output_dir, args.agent, b, cells=v)]) or None
+    if _attempts.fingerprint(batch_dirs) != ledgers:
+        sys.exit("a batch changed while it was read (a generation is running): compare again once it has finished")
 
     print(f"{args.agent}: {args.a} vs {args.b}  ({os.path.basename(args.output_dir.rstrip('/'))}, "
           f"{len(instances)} tasks x {args.cycles} cycles)")

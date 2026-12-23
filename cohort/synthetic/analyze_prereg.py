@@ -120,6 +120,8 @@ def main():
         for arm_a, arm_b in comparisons(cells[model]):
             r = compare(cells[model][arm_a], cells[model][arm_b],
                         exclude=excl[(model, arm_a)] | excl[(model, arm_b)])
+            if mixed:
+                r["network_warning"] = mixed
             results[f"{model}: {arm_a} vs {arm_b}"] = r
             m = r["majority"]
             print(f"{model}: {arm_a} vs {arm_b}\n"

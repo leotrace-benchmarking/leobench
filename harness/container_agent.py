@@ -480,6 +480,8 @@ def _run(work, state, agent, model, arm, prompt, *, effort=None,
     if project_repo and arm == "commit-control":
         run_cell.set_origin(work, project_repo)
 
+    # Before the arm's hooks, which may change env: every arm of a run gets the same hosts.
+    route_hosts = run_cell.auth_route_hosts(auth, agent, env)
     # A plug-in arm (_plugins.py): its prompt, its setup of the repo, its container additions.
     cell = None
     spec = _plugins.ContainerSpec()
@@ -532,7 +534,6 @@ def _run(work, state, agent, model, arm, prompt, *, effort=None,
     # calls its vendor, so it keeps the open network unless it says needs_network = False; the
     # tests' stub agent keeps it too.
     egress = not stub_agent and _network.closed(agent, arm)
-    route_hosts = run_cell.auth_route_hosts(auth, agent, env)
     network = (_egress.policy(agent, env, review=arm == "leoprevent", route_hosts=route_hosts)
                if egress else _egress.OPEN)
 

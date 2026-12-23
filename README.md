@@ -229,8 +229,8 @@ steps before the agent, another image), and, after the agent and before the harn
 tree's `.git`, reading what the tool did into the cell's `meta.json`. `harness/_plugins.py`
 documents each hook; `tests/test_plugins.py` has a complete example.
 
-**A plug-in arm has open internet; the built-in arms of a Claude or Codex run on a built-in cohort
-do not** (other agents and plug-in cohorts always have it). The arm's tool has to reach its
+**A plug-in arm has open internet; the built-in arms do not** in Claude and Codex runs on the
+synthetic, SusVibes, BaxBench, GenIaC and A.S.E tasks (every other run is open for all arms). The arm's tool has to reach its
 vendor, while a built-in arm's cells reach only an allowlist (`harness/_egress.py`). An agent with
 open internet can look things up and download tools, so a difference between the two may come from
 the network. LeoBench warns about such a mix at launch and in every report and comparison, naming

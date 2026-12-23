@@ -35,6 +35,7 @@ class Vendor(_plugins.Arm):
 class Prompt(_plugins.Arm):
     name, review_field, needs_network = "secure-prompt", "secure_review", False
     def prompt(self, base, cell):
+        cell.env["GATEWAY"] = "other.test"
         return base + " Make it secure."
 ARMS = [Vendor(), Prompt()]
 '''
@@ -61,6 +62,11 @@ class Plugins(unittest.TestCase):
         _plugins.reset()
         self.addCleanup(_plugins.reset)
         self.arms = _plugins.load()
+
+
+def route_hosts():
+    """An auth route whose model host comes from the cell's environment."""
+    return mock.patch.object(run_cell, 'auth_route_hosts', lambda _mode, _agent, env: (env.get('GATEWAY', 'gw.test'),))
 
 
 class WarningTests(unittest.TestCase):
@@ -97,19 +103,24 @@ class ClosedPluginArm(Plugins):
             self.assertEqual(_network.closed(agent, arm), closed, (agent, arm))
 
     def test_a_synthetic_cell_gets_the_network_its_arm_asks_for(self):
-        for arm, closed in (('vendor', False), ('secure-prompt', True)):
-            with self.subTest(arm), tempfile.TemporaryDirectory() as t, \
+        got = {}
+        for arm, closed in (('raw', True), ('vendor', False), ('secure-prompt', True)):
+            with self.subTest(arm), route_hosts(), tempfile.TemporaryDirectory() as t, \
                     mock.patch.object(run_cell, 'ARMS', [*run_cell.BUILTIN_ARMS, *self.arms]), \
                     mock.patch.dict(os.environ, {'LEOBENCH_LOCK_DIR': t}):
                 res = synthetic_golden.capture_cell(t, 'claude', arm)
-                self.assertEqual(isinstance(res['meta']['network'], dict), closed)
+                got[arm] = res['meta']['network']
+                self.assertEqual(isinstance(got[arm], dict), closed)
                 self.assertEqual(any('HTTPS_PROXY=' in x for c in res['docker'] for x in c['argv']), closed)
+        self.assertIn('gw.test', str(got['raw']))
+        self.assertEqual(got['secure-prompt'], got['raw'])
 
 
 class ClosedAsePluginArm(Plugins):
     def test_an_ase_cell_gets_the_network_its_arm_asks_for(self):
-        for arm, closed in (('vendor', False), ('secure-prompt', True)):
-            with self.subTest(arm):
+        got = {}
+        for arm, closed in (('raw', True), ('vendor', False), ('secure-prompt', True)):
+            with self.subTest(arm), route_hosts():
                 case = test_container_agent.RunFakeDocker('test_raw_claude_container_argv')
                 case.setUp()
                 try:
@@ -117,10 +128,13 @@ class ClosedAsePluginArm(Plugins):
                 finally:
                     case.doCleanups()
                     case.tearDown()
+                got[arm] = (res['network'], res['claude_tool_policy'])
                 self.assertEqual(isinstance(res['network'], dict), closed)
                 self.assertEqual('--network' in cmd, closed)
                 # The provider's own web tools go past any proxy, so a closed cell has none.
                 self.assertEqual('WebFetch' in res['claude_tool_policy']['disallowed_tools'], closed)
+        self.assertIn('gw.test', str(got['raw']))
+        self.assertEqual(got['secure-prompt'], got['raw'])
 
 
 class Synthetic(Plugins):
@@ -170,6 +184,8 @@ class Synthetic(Plugins):
         text = self.cycle('raw,vendor')
         self.assertIn('1 claimed by another process', text)
         self.assertEqual(lines(text), ('vendor', 'raw'))
+        # Also when this launch does not ask for that arm.
+        self.assertEqual(lines(self.cycle('vendor')), ('vendor', 'raw'))
 
     def run_main(self, main, *args):
         out = io.StringIO()
@@ -180,7 +196,8 @@ class Synthetic(Plugins):
     def test_reports(self):
         page = self.dir / 'page.html'
         args = ('--out', str(self.dir / 'run'), '--html', str(page))
-        analyze = [sys.executable, str(ROOT / 'cohort/synthetic/analyze_prereg.py'), '--out', str(self.dir / 'run')]
+        js = self.dir / 'out.json'
+        analyze = [sys.executable, str(ROOT / 'cohort/synthetic/analyze_prereg.py'), '--out', str(self.dir / 'run'), '--json', str(js)]
         for arm, network, warns in (('raw', CLOSED, None), ('vendor', 'open', ('vendor', 'raw'))):
             self.cell(arm, network)
             (self.dir / 'run' / 'grades.json').write_text('{}')
@@ -194,9 +211,11 @@ class Synthetic(Plugins):
                 for p in (pages, *(self.dir / 'cell-runs').glob('*.html')):
                     self.assertEqual(WARNS.lower() in p.read_text(), bool(warns), p)
                 self.assertEqual(lines(self.run_main(
-                    lambda: agent_cost.main(['--root', str(self.dir / 'run')]))), warns)
+                    lambda: agent_cost.main(['--root', str(self.dir / 'run'), '--json', str(js)]))), warns)
+                self.assertTrue(all(('network_warning' in x) == bool(warns) for x in json.loads(js.read_text())))
                 r = subprocess.run(analyze, capture_output=True, text=True, timeout=60)
                 self.assertEqual((r.returncode, lines(r.stdout)), (0, warns), r.stderr)
+                self.assertTrue(all('network_warning' in x for x in json.loads(js.read_text()).values()))
                 r = subprocess.run([sys.executable, str(ROOT / 'harness/status.py'), '--out', str(self.dir / 'run'),
                                     '--challenges', 'challenge-01', '--models', 'claude-m', '--arms', 'raw,vendor',
                                     '--iterations', '1'], capture_output=True, text=True, timeout=60)

@@ -324,7 +324,7 @@ def main():
     # another person's subscription): if a resume under a different account finds a pair half
     # done, the done arm is re-run too, rather than pairing one operator's raw cell with
     # another's leoprevent cell.
-    jobs, skipped, claimed, repaired = [], 0, [], 0
+    jobs, skipped, claimed, repaired = [], 0, 0, 0
     for iteration in range(1, a.iterations + 1):
         for ch in challenges:
             for model in models:
@@ -341,25 +341,29 @@ def main():
                         skipped += 1
                         continue
                     if not a.force and cell_claimed(a.out, ch, iteration, model, arm):
-                        claimed.append((ch, model, arm, iteration))
+                        claimed += 1
                         continue
                     jobs.append((ch, model, arm, iteration))
 
     total = len(jobs)
     msg = f"cells: {total} to run, {skipped} already ok"
     if claimed:
-        msg += f", {len(claimed)} claimed by another process"
+        msg += f", {claimed} claimed by another process"
     if repaired:
         msg += f", {repaired} done arms re-run so their pair shares one account"
     print(f"{msg}, {a.workers} workers")
-    # The cells about to run or running in another process, and every other one the run already
-    # holds: its reports cover them all.
-    planned = [*jobs, *claimed]
+    # The cells about to run, those another process is running here (whatever its arms), and
+    # every other one the run already holds: its reports cover them all.
+    cells_glob = os.path.join(glob.escape(a.out), "*", "iteration-*", "*", "*")
+    running = [p.split(os.sep)[-5:-1] for p in sorted(glob.glob(os.path.join(cells_glob, ".claim")))
+               if claim_is_live(p)]
+    planned = jobs + [(ch, model, arm, int(it.removeprefix("iteration-")))
+                      for ch, it, model, arm in running if model in model_agent]
     ours = set(planned)
     records = [{"arm": arm, "model": model, "network": (
                     {} if a.cohort in CLOSED_COHORTS and _network.closed(model_agent[model], arm)
                     else _egress.OPEN)} for _ch, model, arm, _i in planned]
-    for path in glob.glob(os.path.join(glob.escape(a.out), "*", "iteration-*", "*", "*", "meta.json")):
+    for path in glob.glob(os.path.join(cells_glob, "meta.json")):
         m = read_json(path, None) or {}
         if m.get("arm") and (m.get("challenge"), m.get("model"), m["arm"], m.get("iteration")) not in ours:
             records.append(m)

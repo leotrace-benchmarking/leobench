@@ -449,6 +449,8 @@ def main():
 
         workdir = (_susvibes.WORKDIR if susvibes else _baxbench.WORKDIR if baxbench
                    else "/work")
+        # Before the arm's hooks, which may change env: every arm of a run gets the same hosts.
+        route_hosts = auth_route_hosts(a.auth, a.agent, env)
         # A plug-in arm (_plugins.py): its prompt, its setup of the working tree, and what
         # its container gets. None of this runs for a built-in arm.
         arm_spec = arm_cell = None
@@ -495,7 +497,6 @@ def main():
         registries = not susvibes
         if egress:
             ensure_sandbox_image(a.platform)      # the proxy runs in the cell image
-        route_hosts = auth_route_hosts(a.auth, a.agent, env)
         network = (_egress.policy(a.agent, env, review=a.arm == "leoprevent",
                                   registries=registries, route_hosts=route_hosts)
                    if egress else _egress.OPEN)

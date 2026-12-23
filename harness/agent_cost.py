@@ -54,7 +54,8 @@ def main(argv=None):
               f"costed from their session logs now")
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
-            json.dump([{"model": m, "arm": arm, **s} for (m, arm), s in summary.items()],
+            json.dump([{"model": m, "arm": arm, **s,
+                        **({"network_warning": mixed} if mixed else {})} for (m, arm), s in summary.items()],
                       f, indent=2)
     return 0
 
