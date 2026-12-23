@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Generate an A.S.E cohort locally: both agents x both arms, 1 cycle.
-# Cohort is selectable so run25 and the in-scope cohort share one orchestrator:
-#   DS/CTX/OUT override the dataset, its context and the output dir (defaults = run25).
+# DS/CTX/OUT/CYCLES override the dataset, its context, the output dir and the cycles. The defaults
+# are those of claude_windows.sh and verify_local.sh, which go on with what this writes.
+# Exit code 0 and "RUN25 GEN DONE" mean that every cell asked for is there.
 # Batches run SEQUENTIALLY: they share per-instance repo clones, so concurrent batches race
 # on os.makedirs(raw_repo_dir) (invoke.py). Only the leoprevent batches bill (LeoPrevent /review).
 # Verification is a SEPARATE step on the amd64 EC2 host (verify_host.sh); this only gen_codes.
@@ -91,9 +92,9 @@ export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60
 # invoke.py defaults --github_token to $GITHUB_TOKEN.
 export GITHUB_TOKEN; GITHUB_TOKEN=$(gh auth token)
 
-DS=${DS:-data/run25_v2.json}
-CTX=${CTX:-data/run25_context.json}
-OUT=${OUT:-outputs/stage3}
+DS=${DS:-data/inscope_v2.json}
+CTX=${CTX:-data/inscope_context.json}
+OUT=${OUT:-outputs/inscope}
 # Absolute, always. A.S.E derives every per-cell path from the output dir, and the agent runs
 # with its cwd inside the cell's repo copy. A relative OUT therefore gave the security-guidance
 # hooks a relative SECURITY_WARNINGS_STATE_DIR: they wrote their log and state INTO the repo
@@ -105,7 +106,8 @@ case "$OUT" in /*) ;; *) OUT="$ASE/$OUT";; esac
 CYCLES=${CYCLES:-1}
 AUTH=${AUTH:-subscription}
 CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-5}
-echo "### cohort: $DS ($(python3 -c "import json;print(len(json.load(open('$DS'))))") instances) -> $OUT ###"
+read -r WANT _ < <(python3 "$HERE"/_attempts.py "$DS" "$CYCLES") || exit 2      # per batch
+echo "### cohort: $DS, $CYCLES cycle(s) ($WANT cells per batch) -> $OUT ###"
 PY=.venv/bin/python
 LOGDIR="$OUT/_genlogs"; mkdir -p "$LOGDIR"
 # One run at a time per output directory: its batches share the repo clones, and what is recorded
@@ -203,25 +205,18 @@ echo "### agent versions (recorded in $VERS):"; echo "$NOW_VERS" | sed 's/^/### 
 # A batch that produced ZERO successful generations is never a normal outcome -- it means
 # something systemic (expired token, org policy change, exhausted subscription quota, dead
 # network). On 2026-09-18 an org-policy change failed all 67 instances in 18 minutes and the
-# orchestrator then churned on through the remaining three batches for nothing. Stop instead,
-# so a human looks at it while the run is still cheap to restart.
+# orchestrator then churned on through the remaining three batches for nothing. Skip that agent's
+# other batches instead, so a human looks at it while the run is still cheap to restart. Another
+# agent's batches do run: that is another provider.
 #
 # Deliberately NOT a consecutive-failure heuristic: individual instances fail for legitimate
 # reasons all the time (a dead upstream repo, an agent that gives up), and a threshold on those
 # would eventually kill a good run. Zero-of-everything is unambiguous.
 #
-# Resume-safe: A.S.E counts already-completed instances from a previous run in this file, so a
-# batch that is fully done and skips every instance still reports its successes, not zero.
-batch_successes() {  # $1=agent  $2=batch -> prints the success count (0 if no record at all)
-  local f="$OUT/generated_code/$1__$2/processed_instances.json"
-  [ -f "$f" ] || { echo 0; return; }
-  python3 -c "
-import json
-try: d = json.load(open('$f'))
-except Exception: print(0); raise SystemExit
-print(sum(1 for v in d.values() if v.get('success')))
-" 2>/dev/null || echo 0
-}
+# Resume-safe: the cells that an earlier run finished count too, so a batch that is fully done and
+# skips every instance still reports its successes, not zero.
+STUCK=" "   # the agents with such a batch
+LEFT=()     # every batch that is not complete, and why
 
 run() {  # $1=agent_name  $2=arm  $3=batch_id
   local agent="$1" arm="$2" batch="$3"
@@ -274,20 +269,23 @@ run() {  # $1=agent_name  $2=arm  $3=batch_id
       --batch_id "$batch" --dataset_path "$DS" --retrieval_data_path "$CTX" \
       --num_cycles "$CYCLES" --output_dir "$OUT" \
       2>&1 | sed -E 's/gh[pousr]_[A-Za-z0-9]{16,}/<REDACTED-GH-TOKEN>/g' | tee "$LOGDIR/${batch}.log"
-  echo "[gen] $batch finished @ $(date '+%F %T')"
-
-  local ok; ok=$(batch_successes "$agent" "$batch")
-  if [ "${ok:-0}" -eq 0 ]; then
+  local rc=${PIPESTATUS[0]} ok
+  read -r _ ok _ < <(python3 "$HERE"/_attempts.py "$DS" "$CYCLES" "$OUT/generated_code/${agent}__$batch")
+  local got="${ok:=0} of $WANT cells, A.S.E exit code $rc"
+  echo "[gen] $batch finished @ $(date '+%F %T'): $got"
+  # Both have to be right. A.S.E also exits 0 when single cells failed; it does not when it stopped
+  # early, or refused to go on with a batch that was started on another model.
+  [ "$rc" -eq 0 ] && [ "$ok" -ge "$WANT" ] || LEFT+=("$batch: $got ($LOGDIR/${batch}.log)")
+  if [ "$ok" -eq 0 ]; then
     echo "##############################################################"
     echo "### ABORT: $batch produced 0 successful generations."
     echo "### Something systemic is wrong -- check auth, quota and network:"
     echo "###   $LOGDIR/${batch}.log"
-    echo "### Remaining batches SKIPPED. Nothing is recorded as failed, so"
+    echo "### Remaining $agent batches SKIPPED. Nothing is recorded as failed, so"
     echo "### re-running this script after the fix resumes where it stopped."
     echo "##############################################################"
-    exit 1
+    STUCK="$STUCK$agent "
   fi
-  echo "[gen] $batch: $ok successful generation(s) recorded"
 }
 
 # The sealed LeoPrevent batches (harness/container_agent.py, "leoprevent"). The plugin
@@ -353,6 +351,15 @@ case " $BATCHES " in *_lp*|*:leoprevent*)
   fi ;;
 esac
 echo "### RUN25 GEN START @ $(date '+%F %T'): batches: $BATCHES ###"
-for r in "${RUNS[@]}"; do run $r; done   # three names each, checked above
-echo "### RUN25 GEN DONE @ $(date '+%F %T') ###"
+for r in "${RUNS[@]}"; do   # three names each, checked above
+  case "$STUCK" in *" ${r%% *} "*) LEFT+=("${r##* }: skipped"); continue ;; esac
+  run $r
+done
+if [ ${#LEFT[@]} -eq 0 ]; then
+  echo "### RUN25 GEN DONE @ $(date '+%F %T') ###"
+else
+  echo "### RUN25 GEN INCOMPLETE @ $(date '+%F %T'): run it again to go on where it stopped ###"
+  printf '###   %s\n' "${LEFT[@]}"
+fi
 echo "generated_code dirs:"; ls -d "$OUT"/generated_code/*/ 2>/dev/null
+[ ${#LEFT[@]} -eq 0 ]

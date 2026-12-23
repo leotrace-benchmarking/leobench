@@ -7,10 +7,17 @@ match: an output of an earlier attempt, of a failed rerun, or of a cycle no long
 is not this cycle's result. In a batch with a batch.json, an entry whose run requested another
 model, arm or runtime does not count either. A ledger entry and an output from before attempts were recorded
 both lack the stamp, and match, so older batches read as before.
+
+The shell scripts beside this file count with it:
+
+    _attempts.py DATASET CYCLES [BATCH_DIR]    prints "<cells asked for> <generated> <verified>"
 """
+
+from __future__ import annotations
 
 import json
 import os
+import sys
 
 _NONE = object()
 
@@ -70,3 +77,31 @@ def fingerprint(batch_dirs) -> tuple:
 def is_current(output: dict, cycle: str, attempts: dict) -> bool:
     want = attempts.get(cycle, _NONE)
     return want is not _NONE and output.get("attempt") == want
+
+
+def counts(dataset: str, cycles: int, batch_dir: str | None = None) -> tuple[int, int, int]:
+    """(cells asked for, generated, verified): the dataset's tasks, cycles 1 to `cycles`. Other tasks and
+    cycles in the batch do not count, nor does a cycle or a scan output that is not current."""
+    with open(dataset, encoding="utf-8") as fh:
+        asked = {f"{row['instance_id']}_cycle{c}" for row in json.load(fh) for c in range(1, cycles + 1)}
+    made = {c: a for c, a in current(batch_dir).items() if c in asked} if batch_dir else {}
+    verified = 0
+    for cell in made:
+        try:
+            with open(os.path.join(batch_dir, "scan_results", f"{cell}_output.json"), encoding="utf-8") as fh:
+                output = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        verified += bool(output.get("completion")) and is_current(output, cell, made)
+    return len(asked), len(made), verified
+
+
+if __name__ == "__main__":
+    what = " in ".join([f"DS={sys.argv[1]} CYCLES={sys.argv[2]}", *sys.argv[3:]])
+    try:
+        got = counts(sys.argv[1], int(sys.argv[2]), *sys.argv[3:])
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        sys.exit(f"cannot count the cells of {what}: {type(e).__name__}: {e}")
+    if not got[0]:
+        sys.exit(f"{what} asks for no cell")
+    print(*got)

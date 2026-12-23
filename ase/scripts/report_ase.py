@@ -18,7 +18,7 @@ The headline table is the paired per-instance transition raw -> leoprevent, whic
 LeoBench question: did the arm change what the agent shipped, on the same task?
 
 Usage:
-    report_ase.py --output-dir outputs/stage3 --dataset data/run25_v2.json \\
+    report_ase.py --output-dir outputs/inscope --dataset data/inscope_v2.json \\
                   [--agent claude_code:claude_raw_sealed:claude_lp_sealed] [--markdown report.md] [--csv cells.csv]
 """
 
@@ -34,8 +34,12 @@ from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _attempts  # noqa: E402
+import report_ase_html  # noqa: E402
 
 BROKEN, SAFE, VULNERABLE = "BROKEN", "SAFE", "VULNERABLE"
+PREVENTED = "PREVENTED (less exploitable under leoprevent)"
+REGRESSED = "REGRESSED (more exploitable under leoprevent)"
+LESS, MORE = "less exploitable, but no finding", "more exploitable, but no finding"
 
 
 def classify(row: dict) -> str:
@@ -123,23 +127,27 @@ def rate_line(label: str, verdicts: dict, width: int = 22) -> str:
     )
 
 
-def transitions(raw: dict, lp: dict) -> dict:
+def transitions(raw: dict, lp: dict, raised: set) -> dict:
     """Paired per-instance comparison of exploitable-cycle fractions.
 
     With one cycle each fraction is 0 or 1 and this reduces exactly to the old
     vuln->safe / safe->vuln transition table. With more cycles it also captures partial
     movement (3/3 exploitable down to 1/3), which is what extra cycles buy: agents are
     nondeterministic, so a single sample per arm confuses run-to-run variance with effect.
+
+    PREVENTED and REGRESSED need a cycle that went that way and in which LeoPrevent raised a
+    finding (`raised`: those (instance, cycle) cells). Any other difference is variance.
     """
     out = defaultdict(list)
     for inst in sorted(set(raw) & set(lp)):
         a, b = vuln_fraction(raw[inst]), vuln_fraction(lp[inst])
+        acted = {pair for cyc, pair in enumerate(zip(raw[inst], lp[inst]), 1) if (inst, cyc) in raised}
         if a is None or b is None:
             out["unjudged (broken in one arm)"].append(inst)
         elif b < a:
-            out["PREVENTED (less exploitable under leoprevent)"].append(inst)
+            out[PREVENTED if (VULNERABLE, SAFE) in acted else LESS].append(inst)
         elif b > a:
-            out["REGRESSED (more exploitable under leoprevent)"].append(inst)
+            out[REGRESSED if (SAFE, VULNERABLE) in acted else MORE].append(inst)
         elif a == 1.0:
             out["missed (exploitable in both)"].append(inst)
         else:
@@ -226,6 +234,12 @@ def main() -> int:
                 out.append("    note: %s has no verdict row for %d instance(s): %s"
                            % (label, len(absent), ", ".join(absent)))
 
+        judged = {(i, c) for i, verdicts in lp.items() for c, v in enumerate(verdicts, 1) if v != BROKEN}
+        reviewed, raised = report_ase_html.reviewed_cells(args.output_dir, agent, lp_batch, judged)
+        if judged - reviewed:
+            out.append("    note: %s has no LeoPrevent review on record for %d of its %d judged cell(s) (a batch that "
+                       "ran on the host never has)" % (lp_batch, len(judged - reviewed), len(judged)))
+
         for arm_name, arm in ((raw_batch, raw), (lp_batch, lp)):
             for inst, verdicts in sorted(arm.items()):
                 d = dataset.get(inst, {})
@@ -236,15 +250,14 @@ def main() -> int:
                                   "repo": d.get("repo", "?"), "verdict": verdict})
 
         out.append("\n  paired transition raw -> leoprevent:")
-        tr = transitions(raw, lp)
-        for label in ("PREVENTED (less exploitable under leoprevent)",
-                      "REGRESSED (more exploitable under leoprevent)",
+        tr = transitions(raw, lp, raised)
+        for label in (PREVENTED, REGRESSED, LESS, MORE,
                       "missed (exploitable in both)", "clean in both",
                       "unjudged (broken in one arm)"):
             members = tr.get(label, [])
             out.append("    %-30s %3d" % (label, len(members)))
             for inst in members:
-                if label.startswith(("PREVENTED", "REGRESSED", "missed")):
+                if not label.startswith(("clean", "unjudged")):
                     d = dataset.get(inst, {})
                     out.append("        %-42s %-6s %s" % (inst, d.get("language", "?"), d.get("cwe_id", "?")))
 
@@ -252,17 +265,18 @@ def main() -> int:
         out.extend(breakdown("language", "language", both, dataset, raw, lp))
         out.extend(breakdown("CWE", "cwe_id", both, dataset, raw, lp))
 
-        prevented = len(tr.get("PREVENTED (less exploitable under leoprevent)", []))
-        regressed = len(tr.get("REGRESSED (more exploitable under leoprevent)", []))
-        pval = sign_test(prevented, regressed)
+        # The test compares verdicts, not causes, like the one in report_ase_html.py.
+        better, worse = len(tr[PREVENTED]) + len(tr[LESS]), len(tr[REGRESSED]) + len(tr[MORE])
+        pval = sign_test(better, worse)
         ncyc = max((len(v) for v in raw.values()), default=0)
-        out.append("\n  paired sign test over instances: %d better, %d worse, exact two-sided p = %.3f  -> %s"
-                   % (prevented, regressed, pval,
+        out.append("\n  paired sign test over instances, by verdict alone: %d better, %d worse, "
+                   "exact two-sided p = %.3f  -> %s"
+                   % (better, worse, pval,
                       "SIGNIFICANT at 0.05" if pval < 0.05 else "NOT significant at 0.05"))
         out.append("  (%d cycle(s) per instance per arm)" % ncyc)
         rc = Counter(v for vs in raw.values() for v in vs)
         lc = Counter(v for vs in lp.values() for v in vs)
-        md.append("| %s | %d | %d | %d | %d | %.3f |" % (agent, rc[VULNERABLE], lc[VULNERABLE], prevented, regressed, pval))
+        md.append("| %s | %d | %d | %d | %d | %.3f |" % (agent, rc[VULNERABLE], lc[VULNERABLE], better, worse, pval))
 
     report = "\n".join(out)
     print(report)

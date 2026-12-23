@@ -11,9 +11,10 @@
 # TWO HARD CONSTRAINTS:
 #  1. Batches must never run concurrently. They share per-instance repo clones and race on
 #     os.makedirs(raw_repo_dir) in invoke.py. So wait for any running orchestrator to exit first.
-#  2. run25_gen.sh's zero-success guard exits 1 when a batch records no successes. During a spent
-#     window that is EXPECTED, not fatal -- so a non-zero exit here means "wait", and only a
-#     genuine auth failure is treated as fatal.
+#  2. run25_gen.sh exits non-zero while cells are missing. During a spent window that is EXPECTED,
+#     not fatal -- so a non-zero exit here means "wait". Fatal are a genuine auth failure, and three
+#     attempts in a row that finish nothing without a word on a reset: what is wrong then (a missing
+#     token, a wrong model) does not pass by itself.
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # The A.S.E checkout to operate on. These scripts live in leobench; the benchmark itself
@@ -46,20 +47,15 @@ if [ -n "${WINDOW_STOP_AT:-}${WINDOW_STOP_AT_5H:-}${WINDOW_STOP_AT_7D:-}" ]; the
        "grid_guard.sh beside it to keep part of the plan free (ase/README.md, Quota floors)" >&2
   exit 2
 fi
+read -r TOTAL _ < <(python3 "$HERE"/_attempts.py "$DS" "$CYCLES") || exit 2
 PIDDIR="$OUT/_genlogs"; . "$HERE"/_procs.sh
 pid_claim claude_windows
-TOTAL=$(python3 -c "import json;print(len(json.load(open('$DS'))) * $CYCLES)")
 
 say() { echo "[$(date '+%F %T')] $*" | tee -a "$LOG"; }
 
 successes() {  # $1=batch
-  local f="$OUT/generated_code/claude_code__$1/processed_instances.json"
-  [ -f "$f" ] || { echo 0; return; }
-  python3 -c "
-import json
-try: d=json.load(open('$f'))
-except Exception: print(0); raise SystemExit
-print(sum(1 for v in d.values() if v.get('success')))" 2>/dev/null || echo 0
+  local n; read -r _ n _ < <(python3 "$HERE"/_attempts.py "$DS" "$CYCLES" "$OUT/generated_code/claude_code__$1")
+  echo "${n:-0}"
 }
 
 progress() {  # "claude_raw_sealed 3/114, claude_lp_sealed 2/114"
@@ -73,9 +69,11 @@ all_done() {
 say "=== claude scheduler starting (batches: $BATCHES; need $TOTAL each, auth=$AUTH, model=$CLAUDE_MODEL) ==="
 
 attempt=0
+idle=0                                        # attempts in a row that finished no cell and named no reset
 STARTED=$(date +%Y%m%d-%H%M%S)_$$             # in the name of each attempt's log, so no other scheduler writes to it
 while :; do
-  say "progress: $(progress)"
+  before=$(progress)
+  say "progress: $before"
 
   # Completion is checked BEFORE any wait. Ordering these the other way round made the finished
   # run on 2026-09-18 sleep 98 minutes past 22:33 before announcing it was done.
@@ -115,9 +113,16 @@ while :; do
   if all_done; then continue; fi
 
   # A spent window: wait for its reset, and two minutes. Whatever else ended the attempt (Docker down):
-  # look again in 30 min.
+  # look again in 30 min, but not for good.
   now=$(date +%s) wait_s=1800 reset=${refused##* }
-  if [[ "$reset" =~ ^[0-9]+$ ]] && [ "$reset" -gt "$now" ]; then wait_s=$((reset - now + 120)); fi
+  if [[ "$reset" =~ ^[0-9]+$ ]] && [ "$reset" -gt "$now" ]; then wait_s=$((reset - now + 120)) idle=0
+  elif [ "$(progress)" != "$before" ]; then idle=0
+  else idle=$((idle+1)); fi
+  if [ "$idle" -ge 3 ]; then
+    say "!! NOTHING FINISHED in $idle attempts in a row -- stopping for a human (last log: $genlog)"
+    osascript -e 'display notification "Three attempts in a row finished nothing" with title "A.S.E run STOPPED" sound name "Basso"' 2>/dev/null
+    exit 1
+  fi
   say "sleeping $((wait_s/60)) min until $(date -r $((now + wait_s)) '+%F %T')"
   sleep "$wait_s"
 done
