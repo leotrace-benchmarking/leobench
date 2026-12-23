@@ -94,6 +94,9 @@ def main():
     ap.add_argument("--name", help="benchmark-run name; writes to benchmark-runs/<name>")
     ap.add_argument("--out", help="explicit output dir; overrides --name")
     ap.add_argument("--force", action="store_true", help="re-run cells already marked ok")
+    ap.add_argument("--no-second-try", action="store_true",
+                    help="a resume keeps cells in which the agent was refused, ran out of time or "
+                         "left nothing, instead of giving them another try")
     ap.add_argument("--platform", default=os.environ.get("LEOBENCH_PLATFORM", ""),
                     help="container platform; defaults to this host's architecture")
     a = ap.parse_args()
@@ -325,11 +328,11 @@ def main():
                 redo = (not a.force
                         and pair_account_split(a.out, ch, iteration, model, arms, _agents.account()))
                 for arm in arms:
-                    if redo and cell_done(a.out, ch, iteration, model, arm):
+                    if redo and cell_done(a.out, ch, iteration, model, arm, a.no_second_try):
                         repaired += 1
                         jobs.append((ch, model, arm, iteration))
                         continue
-                    if not a.force and cell_done(a.out, ch, iteration, model, arm):
+                    if not a.force and cell_done(a.out, ch, iteration, model, arm, a.no_second_try):
                         skipped += 1
                         continue
                     if not a.force and cell_claimed(a.out, ch, iteration, model, arm):
@@ -479,15 +482,22 @@ def main():
         sys.exit(1)
 
 
-def cell_done(out, ch, iteration, model, arm):
+def cell_done(out, ch, iteration, model, arm, no_second_try=False):
     """Has this cell-run already completed successfully?
 
     This is what makes a benchmark-run resumable: re-issuing the same command skips
     whatever finished, so an interruption costs only the cell-runs it had not reached.
+    With no_second_try, what the agent itself failed at is finished too: otherwise the number of
+    tries depends on how often the run was resumed. A tool arm that changed nothing had nothing
+    to review, so its empty cell reads "unreviewed".
     """
     m = os.path.join(out, ch, f"iteration-{iteration}", model, arm, "meta.json")
     # A torn meta.json reads as not-done, so the cell is rebuilt rather than trusted.
-    return (read_json(m, {}) or {}).get("status") == "ok"
+    meta = read_json(m, {}) or {}
+    status = meta.get("status")
+    return status == "ok" or (no_second_try and (
+        status in ("empty", "refused", "timed-out")
+        or (status == "unreviewed" and meta.get("diff_lines") == 0)))
 
 
 def pair_account_split(out, ch, iteration, model, arms, account):

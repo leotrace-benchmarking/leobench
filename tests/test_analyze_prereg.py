@@ -134,16 +134,23 @@ class CorrectedBaxBench(unittest.TestCase):
             sys.modules.pop('analyze_prereg', None)
             import analyze_prereg
         sys.path.pop(0)
-        rows = [({'started_utc': THIS_ATTEMPT}, {})]
+        # The run started at 10:00; its only cell ran again at 13:00, after a plan made at 12:00.
+        rows = [({'started_utc': '2026-12-22T13:00:00Z', 'challenge': 'c', 'iteration': 1, 'model': 'm',
+                  'arm': 'raw'}, {'verdict': 'SAFE'})]
+        grid = {'started_utc': THIS_ATTEMPT, 'challenges': ['c'], 'iterations': 1, 'models': ['m'],
+                'arms': ['raw']}
         full = 'Analysis: run-1 g4.json verdict corrected\n'
         for text, date, later, corrected in (
                 (full, '2026-12-22T09:00:00Z', None, True),
                 ('Analysis: run-1 g4.json verdict\n', '2026-12-22T09:00:00Z', None, False),
-                (full, '2026-12-22T11:00:00Z', None, None),                 # after the first cell
+                (full, '2026-12-22T12:00:00Z', None, None),
                 ('Analysis: other g4.json verdict corrected\n', '2026-12-22T09:00:00Z', None, None),
                 ('Analysis: run-1 g4.json verdict\n', '2026-12-22T09:00:00Z', full, None)):
             with self.subTest(text=text, date=date, later=later), tempfile.TemporaryDirectory() as d:
                 plan = Path(d, 'PREREG.md')
+                run = Path(d, 'run-1')
+                run.mkdir()
+                (run / 'cycle-config.json').write_text(json.dumps(grid))
 
                 def commit(body, when, plan=plan, d=d):
                     plan.write_text('# Plan\n' + body)
@@ -155,10 +162,21 @@ class CorrectedBaxBench(unittest.TestCase):
                     commit(later, '2026-12-22T12:00:00Z')
                 if corrected is None:
                     with self.assertRaises(SystemExit):
-                        analyze_prereg.planned(str(plan), '/x/run-1', 'g4.json', rows)
+                        analyze_prereg.planned(str(plan), str(run), 'g4.json', rows)
                 else:
-                    got = analyze_prereg.planned(str(plan), '/x/run-1', 'g4.json', rows)
+                    got = analyze_prereg.planned(str(plan), str(run), 'g4.json', rows)
                     self.assertEqual(got['corrected'], corrected)
+                    # A planned cell without a grade, or a run whose start is not recorded.
+                    for config in ({**grid, 'arms': ['raw', 'leoprevent']}, {}):
+                        (run / 'cycle-config.json').write_text(json.dumps(config))
+                        with self.assertRaises(SystemExit):
+                            analyze_prereg.planned(str(plan), str(run), 'g4.json', rows)
+
+    def test_rounds_of_one_task_count_as_one_draw(self):
+        d = analyze('baxbench')[0]['models']['m']
+        self.assertEqual((d['primary']['p'], d['dependence']['p_by_task']), (0.25, 1.0))
+        self.assertEqual(d['dependence']['all_pairs'],
+                         {'pairs': 3, 'a_vulnerable': 3, 'b_vulnerable': 0, 'p': 0.25})
 
     def test_without_a_plan_the_corrected_numbers_are_post_hoc(self):
         with mock.patch.dict(GRADE_DEFAULTS, {'corrected': True}):

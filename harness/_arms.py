@@ -168,6 +168,35 @@ def mcnemar_exact(b, c):
     return min(1.0, 2 * tail)
 
 
+def sign_flip(pairs, group):
+    """Two-sided exact test that treats all pairs of one group (a task, a scenario) as one draw.
+
+    `pairs`: [(key, a_vulnerable, b_vulnerable)]; `group(key)` names the pair's group. Each group's
+    net difference keeps its size and flips its sign with probability 1/2: McNemar's test when every
+    group has one pair. Returns the p-value."""
+    net = collections.Counter()
+    for key, a, b in pairs:
+        net[group(key)] += int(a) - int(b)
+    ways = {0: 1}
+    for d in filter(None, net.values()):
+        step = collections.Counter()
+        for total, n in ways.items():
+            step[total + d] += n
+            step[total - d] += n
+        ways = step
+    seen = abs(sum(net.values()))
+    return sum(n for total, n in ways.items() if abs(total) >= seen) / sum(ways.values())
+
+
+def holm(ps):
+    """Holm's adjusted p-values for {name: p}."""
+    out, worst = {}, 0.0
+    for i, (name, p) in enumerate(sorted(ps.items(), key=lambda x: x[1])):
+        worst = max(worst, min(1.0, (len(ps) - i) * p))
+        out[name] = worst
+    return out
+
+
 def compare(a_cells, b_cells, exclude=()):
     """Two arms of one model, paired on (challenge, iteration).
 

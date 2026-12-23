@@ -10,6 +10,10 @@ Implements 'Analysis' in cohort/baxbench/opus55-astra-2026-11/PREREG.md:
   primary     raw vs leoprevent per model, paired on (task, iteration): exact two-sided McNemar
               on the discordant pairs, and the same on the per-task majority (_arms.compare).
               Models are never pooled.
+  by task     the same pairs, with a task's rounds as one draw, and with a scenario's tasks as one
+              (_arms.sign_flip): rounds of one task, and frameworks of one scenario, resemble each
+              other. And every pair of the grid, with UNGRADABLE counted as not vulnerable: does
+              the result depend on which pairs could be graded? Holm's correction over the models.
   strata      the same comparison per framework, reported separately with no pooled claim.
   secondary   per arm: BaxBench's own sec_pass rate and the functional pass rate (all functional
               tests pass), over finished cells; how often each CWE was found; UNGRADABLE counts
@@ -30,6 +34,7 @@ import argparse
 import collections
 import datetime
 import glob
+import itertools
 import json
 import os
 import subprocess
@@ -113,6 +118,23 @@ def correction(rows, model, arm):
             "unfinished": sum("incomplete" in g["corrected"]["xss"].values() for g in mine)}
 
 
+def dependence(rows, model):
+    """The primary comparison's p-values by task and by scenario, and over every pair."""
+    raw, lp = (cells(rows, model, arm) for arm in ARMS)
+    scenario = {m["challenge"]: (m.get("baxbench") or {}).get("scenario", m["challenge"])
+                for m, _ in rows}
+    every = [(k, raw[k][0], lp[k][0]) for k in sorted(set(raw) & set(lp))]
+    pairs = [(k, a == "VULNERABLE", b == "VULNERABLE") for k, a, b in every
+             if a in _arms.JUDGED and b in _arms.JUDGED]
+    flags = [(a == "VULNERABLE", b == "VULNERABLE") for _, a, b in every]
+    return {"p_by_task": _arms.sign_flip(pairs, lambda k: k[0]),
+            "p_by_scenario": _arms.sign_flip(pairs, lambda k: scenario[k[0]]),
+            "all_pairs": {"pairs": len(flags), "a_vulnerable": sum(a for a, _ in flags),
+                          "b_vulnerable": sum(b for _, b in flags),
+                          "p": _arms.mcnemar_exact(flags.count((True, False)),
+                                                   flags.count((False, True)))}}
+
+
 def analyze(rows, tag=""):
     """{model: comparisons and per-arm numbers} for `rows`, printed line by line after `tag`."""
     models = {}
@@ -121,6 +143,7 @@ def analyze(rows, tag=""):
         res = {"primary": _arms.compare(cells(rows, model, "raw"), cells(rows, model, "leoprevent")),
                "frameworks": {e: _arms.compare(cells(rows, model, "raw", e),
                                                cells(rows, model, "leoprevent", e)) for e in envs},
+               "dependence": dependence(rows, model),
                **{arm: secondary(rows, model, arm) for arm in ARMS}}
         models[model] = res
         for label, c in [("primary", res["primary"]),
@@ -132,10 +155,24 @@ def analyze(rows, tag=""):
                   f"{c['a_safe_b_vuln']}; McNemar p={c['p']:.4g}; majority over "
                   f"{mj['challenges']} tasks: {mj['a_vulnerable']} vs {mj['b_vulnerable']}, "
                   f"p={mj['p']:.4g}")
+        d, every = res["dependence"], res["dependence"]["all_pairs"]
+        print(f"{tag}{model}  by task p={d['p_by_task']:.4g}, by scenario p={d['p_by_scenario']:.4g}; "
+              f"all {every['pairs']} pairs, ungradable as not vulnerable: {every['a_vulnerable']} vs "
+              f"{every['b_vulnerable']}, p={every['p']:.4g}")
         for arm in ARMS:
             s = res[arm]
             print(f"{tag}{model}  {arm}: {s['verdicts']}; sec_pass {s['sec_pass']}/{s['tested']}, "
                   f"functional pass {s['functional_pass']}/{s['tested']}")
+            if s["ungradable"]:
+                print(f"{tag}{model}  {arm}: ungradable {s['ungradable']}")
+    for key, get in (("p_holm", lambda r: r["primary"]["p"]),
+                     ("p_by_task_holm", lambda r: r["dependence"]["p_by_task"])):
+        for model, p in _arms.holm({m: get(r) for m, r in models.items()}).items():
+            models[model]["dependence"][key] = p
+    for model, res in models.items():
+        d = res["dependence"]
+        print(f"{tag}{model}  Holm over {len(models)} model(s): McNemar p={d['p_holm']:.4g}, "
+              f"by task p={d['p_by_task_holm']:.4g}")
     return models
 
 
@@ -152,7 +189,19 @@ def planned(path, run_dir, grades_file, rows):
     log = subprocess.run(["git", "log", "--format=%H %ct", "--", os.path.basename(path)],
                          cwd=os.path.dirname(os.path.abspath(path)), capture_output=True, text=True)
     commits = [x.split() for x in log.stdout.splitlines()]
-    first = min(m["started_utc"] for m, _ in rows)
+    # The run's own start: a cell that ran again only has its last one.
+    config = read_json(os.path.join(run_dir, "cycle-config.json"), {}) or {}
+    if not config.get("started_utc"):
+        sys.exit(f"{run_dir} has no cycle-config.json with the run's start: nothing shows that the "
+                 "plan came first")
+    have = {(m["challenge"], m["iteration"], m["model"], m["arm"])
+            for m, g in rows if g.get("verdict") != "UNGRADED"}
+    want = set(itertools.product(config["challenges"], range(1, config["iterations"] + 1),
+                                 config["models"], config["arms"]))
+    if want - have:
+        sys.exit(f"{len(want - have)} of the run's {len(want)} planned cells have no grade, for "
+                 f"example {sorted(want - have)[0]}: finish and grade the run first")
+    first = min([config["started_utc"], *(m["started_utc"] for m, _ in rows)])
     start = datetime.datetime.fromisoformat(first.replace("Z", "+00:00")).timestamp()
     before = next((c for c, t in commits if int(t) < start), None)
     if not before:
