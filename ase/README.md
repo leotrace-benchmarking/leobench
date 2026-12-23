@@ -24,7 +24,7 @@ export ASE_HOME=/path/to/AICGSecEval          # the fork checkout, branch leoben
 Python 3.14 or older: a dependency (`onnxruntime`) has no build for 3.15 yet.
 
 The agent runs in LeoBench's cell container, so Docker 28 or newer must be installed and running. Unless
-`LEOBENCH_SANDBOX_IMAGE` names an image, the launcher builds `leobench-cell:latest` from this
+`LEOBENCH_SANDBOX_IMAGE` names an image, the launcher builds `leobench-cell:claude-<version>-codex-<version>` from this
 checkout on its first run. A named image must already exist; it is never built or rebuilt, since
 it is what earlier cells ran on.
 

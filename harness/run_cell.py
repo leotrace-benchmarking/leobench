@@ -99,7 +99,18 @@ SANDBOX_DIR = os.path.join(HERE, "sandbox")
 # was that the LeoPrevent plugin had no linux/arm64 build. Override with --platform or
 # $LEOBENCH_PLATFORM when a cell needs a specific one.
 DEFAULT_PLATFORM = "linux/arm64" if _platform.machine() in ("arm64", "aarch64") else "linux/amd64"
-SANDBOX_IMAGE = os.environ.get("LEOBENCH_SANDBOX_IMAGE", "leobench-cell:latest")
+
+
+def default_image():
+    """The image built from this checkout's Dockerfile, named by the agents it pins, so a bump
+    builds a new image instead of trusting one that carries the old agents (the same name in
+    ase/scripts/run25_gen.sh)."""
+    with open(os.path.join(HERE, "sandbox", "Dockerfile"), encoding="utf-8") as f:
+        v = dict(re.findall(r"^ARG (CLAUDE_CODE|CODEX)_VERSION=(\S+)", f.read(), re.M))
+    return f"leobench-cell:claude-{v['CLAUDE_CODE']}-codex-{v['CODEX']}"
+
+
+SANDBOX_IMAGE = os.environ.get("LEOBENCH_SANDBOX_IMAGE") or default_image()
 
 
 

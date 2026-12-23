@@ -120,11 +120,12 @@ pid_claim run25_gen
 # the plugin staged from LEOPREVENT_PLUGIN_DIR (see lp_snapshot below).
 LEOBENCH_HOME=$(cd "$HERE/../.." && pwd); export LEOBENCH_HOME
 # The cell image: LEOBENCH_SANDBOX_IMAGE when set (it must exist; a named tag is never built or
-# rebuilt, since it is what earlier cells ran on), else leobench-cell:latest, built from this
-# checkout's harness/sandbox the first time, as the synthetic harness does.
+# rebuilt, since it is what earlier cells ran on), else one named by the agents it pins,
+# built from this checkout's harness/sandbox the first time (run_cell.default_image).
 DEFAULT_IMAGE=
 [ -n "${LEOBENCH_SANDBOX_IMAGE:-}" ] || DEFAULT_IMAGE=1
-export LEOBENCH_SANDBOX_IMAGE=${LEOBENCH_SANDBOX_IMAGE:-leobench-cell:latest}
+pinned() { sed -n "s/^ARG $1_VERSION=//p" "$LEOBENCH_HOME/harness/sandbox/Dockerfile"; }
+export LEOBENCH_SANDBOX_IMAGE=${LEOBENCH_SANDBOX_IMAGE:-leobench-cell:claude-$(pinned CLAUDE_CODE)-codex-$(pinned CODEX)}
 # The Cursor batches (`cursor_raw_sealed`, `cursor_lp_sealed`) need cursor-agent, which
 # images before it do not carry: CURSOR_SANDBOX_IMAGE names an image built from a LeoBench commit
 # with it (harness/sandbox/Dockerfile), and is required, never defaulted to the run image.
@@ -132,7 +133,7 @@ command -v docker >/dev/null || { echo "A.S.E batches need docker" >&2; exit 2; 
 docker info >/dev/null 2>&1 || { echo "docker is installed but its daemon is not running: start Docker Desktop, colima or OrbStack" >&2; exit 2; }
 if ! docker image inspect "$LEOBENCH_SANDBOX_IMAGE" >/dev/null 2>&1; then
   [ -n "$DEFAULT_IMAGE" ] || {
-    echo "A.S.E batches need the cell image $LEOBENCH_SANDBOX_IMAGE (LEOBENCH_SANDBOX_IMAGE); a named image is never built here: build it, or unset LEOBENCH_SANDBOX_IMAGE to build leobench-cell:latest" >&2; exit 2; }
+    echo "A.S.E batches need the cell image $LEOBENCH_SANDBOX_IMAGE (LEOBENCH_SANDBOX_IMAGE); a named image is never built here: build it, or unset LEOBENCH_SANDBOX_IMAGE to build the default image" >&2; exit 2; }
   echo "[gen] building the cell image $LEOBENCH_SANDBOX_IMAGE from $LEOBENCH_HOME/harness/sandbox (first run only, a few minutes)"
   docker build -t "$LEOBENCH_SANDBOX_IMAGE" "$LEOBENCH_HOME/harness/sandbox" >"$LOGDIR/cell-image-build.log" 2>&1 || {
     echo "cell image build failed; see $LOGDIR/cell-image-build.log" >&2; exit 2; }

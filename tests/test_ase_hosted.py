@@ -13,6 +13,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'harness'))
 import check_server  # noqa: E402
+import run_cell  # noqa: E402
 
 sys.path.insert(0, str(ROOT / 'ase' / 'scripts'))
 import report_ase_html  # noqa: E402
@@ -74,7 +75,13 @@ class LauncherServerTests(unittest.TestCase):
         self.assertNotEqual(_server_block({'BATCHES': 'claude_raw_sealed claude_lp_sealed'}).returncode, 0)
 
     def test_default_cell_image_is_built_a_named_one_never(self):
-        self.assertIn('LEOBENCH_SANDBOX_IMAGE=${LEOBENCH_SANDBOX_IMAGE:-leobench-cell:latest}', GEN)
+        # By default the image of run_cell.default_image: named by the agents the Dockerfile pins.
+        lines = [x for x in GEN.splitlines() if x.startswith(('pinned() {', 'export LEOBENCH_SANDBOX_IMAGE='))]
+        env = {k: v for k, v in os.environ.items() if k != 'LEOBENCH_SANDBOX_IMAGE'}
+        got = subprocess.run(['bash', '-c', '\n'.join([*lines, 'echo $LEOBENCH_SANDBOX_IMAGE'])],
+                             env={**env, 'LEOBENCH_HOME': str(ROOT)}, capture_output=True, text=True)
+        self.assertEqual(got.stdout.strip(), run_cell.default_image())
+        self.assertRegex(got.stdout, r'^leobench-cell:claude-[\d.]+-codex-[\d.]+$')
         self.assertIn('a named image is never built here', GEN)
         self.assertNotIn('run-451eeea', GEN)
 

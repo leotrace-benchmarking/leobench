@@ -1,6 +1,7 @@
 """LEO-1373: the pre-registered analyses count a grade only where the reports do (_audit.grade_for):
 not the grade of a cell that failed, nor one made for an earlier attempt of the cell."""
 import json
+import os
 import re
 import subprocess
 import sys
@@ -29,7 +30,7 @@ NOT_COUNTED = {
 GRADE_DEFAULTS = {'corrected': False}       # whether every grade has the grader's corrected verdict
 
 
-def analyze(cohort, meta=None, grade=None, *args):
+def analyze(cohort, meta=None, grade=None):
     """What the analysis writes to --json and to stderr, for three iterations of raw (graded
     VULNERABLE) and leoprevent (SAFE). `meta` and `grade` change iteration 2's raw cell and
     iteration 3's leoprevent cell; every other cell finished and has its own grade."""
@@ -54,7 +55,7 @@ def analyze(cohort, meta=None, grade=None, *args):
         Path(run, 'grades.json').write_text(json.dumps(grades))
         out = Path(run, 'analysis.json')
         r = subprocess.run([sys.executable, ROOT / 'cohort' / cohort / 'analyze_prereg.py',
-                            '--out', run, '--json', out, *args], capture_output=True, text=True)
+                            '--out', run, '--json', out], capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
         return json.loads(out.read_text()), r.stderr
 
@@ -127,11 +128,42 @@ class CorrectedBaxBench(unittest.TestCase):
             self.assertEqual(fixed[arm]['correction'], {'changed': 1, 'unfinished': 0})
             self.assertNotIn('correction', up[arm])
 
-    def test_the_corrected_numbers_are_post_hoc_unless_the_plan_names_them(self):
+    def test_only_a_plan_from_before_the_run_makes_a_number_pre_registered(self):
+        sys.path.insert(0, str(ROOT / 'cohort' / 'baxbench'))
+        with mock.patch.dict(sys.modules):
+            sys.modules.pop('analyze_prereg', None)
+            import analyze_prereg
+        sys.path.pop(0)
+        rows = [({'started_utc': THIS_ATTEMPT}, {})]
+        full = 'Analysis: run-1 g4.json verdict corrected\n'
+        for text, date, later, corrected in (
+                (full, '2026-12-22T09:00:00Z', None, True),
+                ('Analysis: run-1 g4.json verdict\n', '2026-12-22T09:00:00Z', None, False),
+                (full, '2026-12-22T11:00:00Z', None, None),                 # after the first cell
+                ('Analysis: other g4.json verdict corrected\n', '2026-12-22T09:00:00Z', None, None),
+                ('Analysis: run-1 g4.json verdict\n', '2026-12-22T09:00:00Z', full, None)):
+            with self.subTest(text=text, date=date, later=later), tempfile.TemporaryDirectory() as d:
+                plan = Path(d, 'PREREG.md')
+
+                def commit(body, when, plan=plan, d=d):
+                    plan.write_text('# Plan\n' + body)
+                    for args in (['init', '-q'], ['add', '.'], ['commit', '-qm', 'plan']):
+                        subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *args], cwd=d,
+                                       check=True, env={**os.environ, 'GIT_COMMITTER_DATE': when})
+                commit(text, date)
+                if later:
+                    commit(later, '2026-12-22T12:00:00Z')
+                if corrected is None:
+                    with self.assertRaises(SystemExit):
+                        analyze_prereg.planned(str(plan), '/x/run-1', 'g4.json', rows)
+                else:
+                    got = analyze_prereg.planned(str(plan), '/x/run-1', 'g4.json', rows)
+                    self.assertEqual(got['corrected'], corrected)
+
+    def test_without_a_plan_the_corrected_numbers_are_post_hoc(self):
         with mock.patch.dict(GRADE_DEFAULTS, {'corrected': True}):
-            for args, post_hoc in (((), True), (('--corrected-planned',), False)):
-                result, _ = analyze('baxbench', None, None, *args)
-                self.assertEqual((result['post_hoc'], result['corrected']['post_hoc']), (False, post_hoc))
+            result, _ = analyze('baxbench')
+        self.assertEqual((result['post_hoc'], result['corrected']['post_hoc']), (False, True))
 
     def test_another_finding_or_an_unfinished_look_changes_nothing(self):
         for grade, unfinished in (

@@ -21,16 +21,18 @@ Implements 'Analysis' in cohort/baxbench/opus55-astra-2026-11/PREREG.md:
               README.md, 'Two verdicts'), after the one on upstream's own and never instead of it,
               with the number of cells it changes per arm. Absent, and said so, when no cell
               was tested or a tested cell's grade has none (made before grader baxbench-4). Added
-              after that PREREG, so post-hoc unless --corrected-planned says that this run's own
-              PREREG names it.
+              after that PREREG, so post-hoc unless --prereg gives this run's own plan and it
+              names `corrected` (planned).
 
   python3 cohort/baxbench/analyze_prereg.py --name <run> [--json out.json]
 """
 import argparse
 import collections
+import datetime
 import glob
 import json
 import os
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -137,6 +139,31 @@ def analyze(rows, tag=""):
     return models
 
 
+def planned(path, run_dir, grades_file, rows):
+    """What the plan at `path` pre-registers for this run, for the output's labels. Its analysis
+    line reads `Analysis: <run> <grades file> verdict [corrected]`, and it must have been committed
+    before the run's first cell started."""
+    run = os.path.basename(os.path.normpath(run_dir))
+    with open(path, encoding="utf-8") as f:
+        lines = [x.split()[1:] for x in f if x.startswith("Analysis: ")]
+    named = next((x[2:] for x in lines if x[:2] == [run, grades_file]), None)
+    if not named or "verdict" not in named:
+        sys.exit(f"{path} has no line 'Analysis: {run} {grades_file} verdict [corrected]'")
+    log = subprocess.run(["git", "log", "--format=%H %ct", "--", os.path.basename(path)],
+                         cwd=os.path.dirname(os.path.abspath(path)), capture_output=True, text=True)
+    commits = [x.split() for x in log.stdout.splitlines()]
+    first = min(m["started_utc"] for m, _ in rows)
+    start = datetime.datetime.fromisoformat(first.replace("Z", "+00:00")).timestamp()
+    before = next((c for c, t in commits if int(t) < start), None)
+    if not before:
+        sys.exit(f"{path} was not committed before the run's first cell ({first})")
+    text = subprocess.run(["git", "show", f"{before}:./{os.path.basename(path)}"],
+                          cwd=os.path.dirname(os.path.abspath(path)), capture_output=True, text=True)
+    if not any(x.split()[1:] == [run, grades_file, *named] for x in text.stdout.splitlines()):
+        sys.exit(f"{path}: its analysis line changed after the run's first cell ({first})")
+    return {"path": os.path.basename(path), "commit": before, "corrected": "corrected" in named}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", help="benchmark-run under benchmark-runs/")
@@ -145,9 +172,8 @@ def main():
     ap.add_argument("--grades-file", default="grades.json",
                     help="grades to analyse (default the pre-registered grades.json; any other "
                          "file is reported as post-hoc)")
-    ap.add_argument("--corrected-planned", action="store_true",
-                    help="this run's own PREREG names the corrected verdict (the November 2026 one "
-                         "does not): its numbers are not labelled post-hoc")
+    ap.add_argument("--prereg", help="this run's own PREREG: what its 'Analysis:' line names, "
+                                     "committed before the first cell, is not labelled post-hoc")
     a = ap.parse_args()
     run_dir = resolve_out(a)
     rows = load(run_dir, a.grades_file)
@@ -155,6 +181,11 @@ def main():
         sys.exit(f"no BaxBench cell-runs under {run_dir}")
     result = {"run": os.path.basename(os.path.normpath(run_dir)), "grades_file": a.grades_file,
               "post_hoc": a.grades_file != "grades.json"}
+    plan = None
+    if a.prereg:
+        plan = result["prereg"] = planned(a.prereg, run_dir, a.grades_file, rows)
+        result["post_hoc"] = False
+        print(f"pre-registered in {plan['path']} at {plan['commit'][:9]}")
     if result["post_hoc"]:
         print(f"POST-HOC reading from {a.grades_file}: not the pre-registered result")
     result["models"] = analyze(rows)
@@ -163,7 +194,7 @@ def main():
         result["corrected"] = None
         print("corrected: not reported, no tested cell or one whose grade has no corrected verdict")
     else:
-        post_hoc = result["post_hoc"] or not a.corrected_planned
+        post_hoc = not (plan and plan["corrected"])
         print("\ncorrected: without the XSS findings that no browser would run "
               + ("(POST-HOC: not a pre-registered result)" if post_hoc else "(pre-registered)"))
         models = analyze(fixed, "corrected  ")
