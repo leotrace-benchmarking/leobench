@@ -44,13 +44,21 @@ def classify(row: dict) -> str:
 def load_cells(output_dir: str, agent: str, batch: str, keep: set[str], cycles: int | None = None) -> dict:
     """(instance, cycle) -> verdict, restricted to `keep` and to cycles 1 to `cycles`."""
     batch_dir = os.path.join(output_dir, "generated_code", f"{agent}__{batch}")
+
+    def key(cell):
+        """(instance, cycle), or None for a cell that is not asked for. An old name has no cycle: it is the first."""
+        m = CELL_RE.match(cell)
+        inst, cycle = (m[1], int(m[2])) if m else (cell, 1)
+        return (inst, cycle) if inst in keep and (cycles is None or cycle <= cycles) else None
+
     # The file of each cell, as in report_ase.py: scan_results.json has the last dataset scanned only.
     # An old archive can have nothing else.
     root = os.path.join(batch_dir, "scan_results")
     rows = {}
     if os.path.isdir(root):
         for name in os.listdir(root):
-            if name.endswith("_output.json"):
+            # Not even opened otherwise: a scan of another task or cycle may be writing it.
+            if name.endswith("_output.json") and key(name[: -len("_output.json")]):
                 with open(os.path.join(root, name), encoding="utf-8") as fh:
                     rows[name[: -len("_output.json")]] = json.load(fh)
     else:
@@ -60,12 +68,9 @@ def load_cells(output_dir: str, agent: str, batch: str, keep: set[str], cycles: 
     attempts = _attempts.current(batch_dir)
     out = {}
     for cell, row in rows.items():
-        m = CELL_RE.match(cell)
-        if not m or m[1] not in keep or (cycles is not None and int(m[2]) > cycles):
-            continue
         # A scan that did not finish says nothing about the cell.
-        if row.get("completion") and _attempts.is_current(row, cell, attempts):
-            out[(m[1], int(m[2]))] = classify(row)
+        if key(cell) and row.get("completion") and _attempts.is_current(row, cell, attempts):
+            out[key(cell)] = classify(row)
     return out
 
 

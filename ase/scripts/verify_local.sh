@@ -16,10 +16,14 @@ BATCHES=${*:-"claude_raw_sealed claude_lp_sealed codex_raw_sealed codex_lp_seale
 [[ "$BATCHES" == *[![:space:]]* ]] || { echo "no batch named" >&2; exit 2; }
 say() { echo "[$(date '+%F %T')] $*" | tee -a "$OUT/_genlogs/verify_local.log"; }
 # The agents that have this batch, by the directories <agent>__<batch>; without one, by the batch name's prefix.
+# Both names can contain "__": batch.json says where the agent's ends, and before there was one it had none.
 agents_of() {
-  local d found=
+  local d a found=
   for d in "$OUT"/generated_code/*__"$1"; do
-    d=${d##*/}; [ "$d" = "*__$1" ] || [ "${d#*__}" != "$1" ] || found="$found ${d%%__*}"
+    [ -d "$d" ] || continue
+    a=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["agent"])' "$d/batch.json" 2>/dev/null)
+    d=${d##*/}; a=${a:-${d%%__*}}
+    [ "$d" != "${a}__$1" ] || found="$found $a"
   done
   if [ -n "$found" ]; then echo $found; return; fi
   case "$1" in claude_*) echo claude_code;; codex_*) echo codex;; cursor_*) echo cursor;; gemini_*) echo gemini;; esac

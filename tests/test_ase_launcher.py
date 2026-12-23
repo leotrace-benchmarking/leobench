@@ -347,7 +347,7 @@ class ClaudeWindowsTests(Scripts):
         self.assertEqual((r.returncode, self.lines('sleeps')), (0, ['1800'] * 3), r.stdout + r.stderr)
 
     def test_a_limit_that_is_no_number_is_refused(self):
-        for limit in ('12h', '0', '-1'):
+        for limit in ('12h', '0', '-1', '9' * 30):
             r = self.run_script('claude_windows.sh', IDLE_LIMIT=limit)
             self.assertEqual((r.returncode, self.calls()), (2, []), r.stdout + r.stderr)
 
@@ -478,6 +478,14 @@ class VerifyLocalTests(Scripts):
         r = self.run_script('verify_local.sh', 'pilot..v2')
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("more than one agent has a batch 'pilot..v2'", r.stdout)
+        for agent in ('team__prod', 'team_'):                            # a plug-in's agent can have such a name
+            (self.out / 'generated_code' / 'codex__pilot..v2').rename(self.tmp / agent)
+            (self.tmp / agent / 'batch.json').write_text(json.dumps({'agent': agent}))
+            other = (self.tmp / agent).rename(self.out / 'generated_code' / f'{agent}__pilot..v2')
+            r = self.run_script('verify_local.sh', 'pilot..v2')
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn(f'claude_code {agent}', r.stdout)
+            other.rename(self.out / 'generated_code' / 'codex__pilot..v2')
 
     def test_a_batch_that_is_not_verified_is_named_at_the_end(self):
         for batch in SEALED[:2]:
@@ -602,6 +610,21 @@ class ReportTests(Scripts):
         scan.write_text(json.dumps({'completion': False}))
         code, text, _ = self._compare('--old-dir', str(old))
         self.assertEqual((code, 'LEFT OUT: 1 cell(s)' in text, 'is UNCHANGED' in text), (0, True, True), text)
+
+    def test_a_scan_of_a_cell_not_asked_for_is_not_opened(self):
+        self._verified('claude_code', *SEALED[:2], FINDING, cycles=2)
+        scans = self.out / 'generated_code/claude_code__claude_raw_sealed/scan_results'
+        for name in ('t_cycle2', 'other_cycle1', ''):
+            (scans / f'{name}_output.json').write_text('{"compl')        # being written
+        code, text, _ = self._compare('--cycles', '1')
+        self.assertEqual((code, 'on 1 cells of 1 tasks' in text), (0, True), text)
+
+    def test_an_old_archive_without_cycle_numbers_is_cycle_one(self):
+        batch = self.out / 'generated_code/claude_code__old'
+        batch.mkdir(parents=True)
+        (batch / 'processed_instances.json').write_text('{"t": {"success": true}}')
+        (batch / 'scan_results.json').write_text(json.dumps([{'instance_id': 't', 'completion': True}]))
+        self.assertEqual(compare_runs.load_cells(str(self.out), 'claude_code', 'old', {'t'}, 1), {('t', 1): 'BROKEN'})
 
     def test_only_cycles_with_a_finding_decide_whether_a_task_is_better(self):
         raw, lp = ({('t', c + 1): v for c, v in enumerate(arm)} for arm in (['VULN', 'VULN', 'SAFE'], ['SAFE', 'SAFE', 'VULN']))

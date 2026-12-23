@@ -36,7 +36,7 @@ CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-5}
 BATCHES=${BATCHES:-"claude_raw_sealed claude_lp_sealed"}
 [[ "$BATCHES" == *[![:space:]]* ]] || { echo "BATCHES names no batch" >&2; exit 2; }
 IDLE_LIMIT=${IDLE_LIMIT:-12}
-[[ "$IDLE_LIMIT" =~ ^[1-9][0-9]*$ ]] || { echo "IDLE_LIMIT=$IDLE_LIMIT is not a number of attempts" >&2; exit 2; }
+[ "$IDLE_LIMIT" -gt 0 ] 2>/dev/null || { echo "IDLE_LIMIT=$IDLE_LIMIT is not a number of attempts" >&2; exit 2; }
 for b in $BATCHES; do
   case "$AUTH:$b" in
     subscription:claude_raw_sealed|subscription:claude_lp_sealed|subscription:claude_commitctl) ;;
