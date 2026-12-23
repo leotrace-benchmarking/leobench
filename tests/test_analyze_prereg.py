@@ -168,7 +168,7 @@ class CorrectedBaxBench(unittest.TestCase):
                     self.assertEqual(got['corrected'], corrected)
                     # A planned cell that is not there, a cell outside the grid, no recorded start.
                     both = {**grid, 'arms': ['raw', 'leoprevent']}
-                    for config in (both, {**grid, 'arms': ['leoprevent']}, {}):
+                    for config in (both, {**grid, 'arms': ['leoprevent']}, {**grid, 'models': ['m', 'n']}, {}):
                         (run / 'cycle-config.json').write_text(json.dumps(config))
                         with self.assertRaises(SystemExit):
                             analyze_prereg.planned(str(plan), str(run), 'g4.json', rows)

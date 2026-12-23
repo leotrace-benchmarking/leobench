@@ -204,6 +204,10 @@ def planned(path, run_dir, grades_file, rows, never_finished=0):
                           ("have no grade for their latest attempt", old)):
         if keys:
             sys.exit(f"{len(keys)} cells {problem}, for example {sorted(keys)[0]}")
+    # Holm's correction counts the models in the data, so each planned one must be there.
+    gone = set(config["models"]) - {k[2] for k in cell}
+    if gone:
+        sys.exit(f"no cell of {', '.join(sorted(gone))}: the plan's correction is over all its models")
     if len(want - cell.keys()) != never_finished:
         sys.exit(f"{len(want - cell.keys())} planned cells left no meta.json, for example "
                  f"{sorted(want - cell.keys())[:1]}: finish the run, or, once its plan allows no more "

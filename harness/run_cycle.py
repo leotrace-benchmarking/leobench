@@ -329,7 +329,8 @@ def main():
                         and pair_account_split(a.out, ch, iteration, model, arms, _agents.account(),
                                                a.no_second_try))
                 for arm in arms:
-                    if redo and cell_done(a.out, ch, iteration, model, arm, a.no_second_try):
+                    # Only an "ok" arm: with --no-second-try a refused one stays as it is.
+                    if redo and cell_done(a.out, ch, iteration, model, arm):
                         repaired += 1
                         jobs.append((ch, model, arm, iteration))
                         continue
