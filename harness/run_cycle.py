@@ -491,7 +491,8 @@ def cell_done(out, ch, iteration, model, arm, no_second_try=False):
     whatever finished, so an interruption costs only the cell-runs it had not reached.
     With no_second_try, what the agent itself failed at is finished too: otherwise the number of
     tries depends on how often the run was resumed. A tool arm that changed nothing had nothing
-    to review, so its empty cell reads "unreviewed".
+    to review, so its empty cell reads "unreviewed". A plug-in arm's is still retried: its agent
+    does not start when the tool failed to install, and meta.json does not tell the two apart.
     """
     m = os.path.join(out, ch, f"iteration-{iteration}", model, arm, "meta.json")
     # A torn meta.json reads as not-done, so the cell is rebuilt rather than trusted.
@@ -499,7 +500,8 @@ def cell_done(out, ch, iteration, model, arm, no_second_try=False):
     status = meta.get("status")
     return status == "ok" or (no_second_try and (
         status in ("empty", "refused", "timed-out")
-        or (status == "unreviewed" and meta.get("diff_lines") == 0)))
+        or (status == "unreviewed" and meta.get("diff_lines") == 0
+            and bool(meta.get("leoprevent_review") or meta.get("sg_review")))))
 
 
 def pair_account_split(out, ch, iteration, model, arms, account, no_second_try=False):

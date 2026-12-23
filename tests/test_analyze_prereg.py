@@ -168,16 +168,19 @@ class CorrectedBaxBench(unittest.TestCase):
                     self.assertEqual(got['corrected'], corrected)
                     # A planned cell that is not there, a cell outside the grid, no recorded start.
                     both = {**grid, 'arms': ['raw', 'leoprevent']}
-                    for config in (both, {**grid, 'arms': ['leoprevent']}, {**grid, 'models': ['m', 'n']}, {}):
+                    for config in (both, {**grid, 'arms': ['leoprevent']}, {}):
                         (run / 'cycle-config.json').write_text(json.dumps(config))
                         with self.assertRaises(SystemExit):
                             analyze_prereg.planned(str(plan), str(run), 'g4.json', rows)
                     (run / 'cycle-config.json').write_text(json.dumps(both))
                     got = analyze_prereg.planned(str(plan), str(run), 'g4.json', rows, 1)
                     self.assertEqual(got['never_finished'], ['c|1|m|leoprevent'])
-                    # Not graded, or graded for an earlier attempt.
+                    # Not graded, graded for an earlier attempt, or flagged and not decided on.
                     (run / 'cycle-config.json').write_text(json.dumps(grid))
-                    for grade in ({'verdict': 'UNGRADED'}, {'verdict': 'UNGRADABLE', 'basis': 'stale'}):
+                    for grade in ({'verdict': 'UNGRADED'}, {'verdict': 'UNGRADABLE', 'basis': 'stale'},
+                                  {'verdict': 'UNGRADABLE', 'integrity_audit': {'verdict': 'REVIEW_REQUIRED'}},
+                                  {'verdict': 'SAFE', 'integrity_audit': {'verdict': 'REVIEWED_CLEAR',
+                                                                          'review': {'decision': 'clear'}}}):
                         with self.assertRaises(SystemExit):
                             analyze_prereg.planned(str(plan), str(run), 'g4.json', [(rows[0][0], grade)])
 

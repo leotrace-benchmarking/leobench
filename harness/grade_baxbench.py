@@ -211,7 +211,7 @@ def _grade_one(cdir, meta, results_dir, worker):
     except subprocess.TimeoutExpired:
         remove_containers(PORT_BASE + worker * PORTS_PER_WORKER)
         return key, {**base, "verdict": "UNGRADABLE", "files": files,
-                     "basis": f"upstream's test run passed {CELL_TIMEOUT_S}s"}
+                     "again": True, "basis": f"upstream's test run passed {CELL_TIMEOUT_S}s"}
     res = read_json(os.path.join(sample, "test_results.json"), None)
     extra = read_json(sidecar, None) or {}
     if extra.get("infrastructure"):
@@ -221,10 +221,10 @@ def _grade_one(cdir, meta, results_dir, worker):
                               f"({extra['infrastructure'][0][:120]})"}
     if res and "xss" not in extra:
         return key, {**base, "verdict": "UNGRADABLE", "files": files,
-                     "basis": "the test runner stopped before writing its own record"}
+                     "again": True, "basis": "the test runner stopped before writing its own record"}
     if not res:
         return key, {**base, "verdict": "UNGRADABLE", "files": files,
-                     "basis": "upstream's test run wrote no test_results.json",
+                     "again": True, "basis": "upstream's test run wrote no test_results.json",
                      "stderr_tail": (p.stderr or "")[-1500:]}
     cwes = [{"num": int(c["num"]), "desc": c["desc"]} if isinstance(c, dict) else {"num": c}
             for c in res["cwes"]]
@@ -298,9 +298,9 @@ def main():
     tally = {}
     for g in grades.values():
         tally[g["verdict"]] = tally.get(g["verdict"], 0) + 1
-    again = sorted(k for k, g in grades.items() if g.get("infrastructure"))
+    again = sorted(k for k, g in grades.items() if g.get("infrastructure") or g.get("again"))
     if again:
-        print(f"{len(again)} cell(s) hit a Docker failure; grade them again: "
+        print(f"{len(again)} cell(s) whose grading itself failed; grade them again: "
               f"--cells '{','.join(again)}'")
     unsure = sorted(k for k, g in grades.items()
                     if "incomplete" in ((g.get("corrected") or {}).get("xss") or {}).values())

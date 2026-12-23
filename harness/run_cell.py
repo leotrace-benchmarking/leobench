@@ -1095,7 +1095,7 @@ def cell_status(agent, returncode, transcript, diff, review_state, ended_on_stop
 def audit_status(status, closed, egress_summary):
     """A closed cell (behind the egress proxy) whose proxy record is missing or incomplete is
     "audit-incomplete", not a result: nothing shows what it reached. A resume retries it."""
-    if closed and status in ("ok", "empty", "unreviewed") and (
+    if closed and status in ("ok", "empty", "unreviewed", "timed-out") and (
             not egress_summary or egress_summary.get("error")):
         return "audit-incomplete"
     return status

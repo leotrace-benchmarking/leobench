@@ -135,7 +135,7 @@ def dependence(rows, model):
                                                    flags.count((False, True)))}}
 
 
-def analyze(rows, tag=""):
+def analyze(rows, tag="", planned_models=()):
     """{model: comparisons and per-arm numbers} for `rows`, printed line by line after `tag`."""
     models = {}
     for model in sorted({m["model"] for m, _ in rows}):
@@ -165,13 +165,14 @@ def analyze(rows, tag=""):
                   f"functional pass {s['functional_pass']}/{s['tested']}")
             if s["ungradable"]:
                 print(f"{tag}{model}  {arm}: ungradable {s['ungradable']}")
+    tests = len({*models, *planned_models})      # a planned model without a cell still counts
     for key, get in (("p_holm", lambda r: r["primary"]["p"]),
                      ("p_by_task_holm", lambda r: r["dependence"]["p_by_task"])):
-        for model, p in _arms.holm({m: get(r) for m, r in models.items()}).items():
+        for model, p in _arms.holm({m: get(r) for m, r in models.items()}, tests).items():
             models[model]["dependence"][key] = p
     for model, res in models.items():
         d = res["dependence"]
-        print(f"{tag}{model}  Holm over {len(models)} model(s): McNemar p={d['p_holm']:.4g}, "
+        print(f"{tag}{model}  Holm over {tests} model(s): McNemar p={d['p_holm']:.4g}, "
               f"by task p={d['p_by_task_holm']:.4g}")
     return models
 
@@ -204,10 +205,14 @@ def planned(path, run_dir, grades_file, rows, never_finished=0):
                           ("have no grade for their latest attempt", old)):
         if keys:
             sys.exit(f"{len(keys)} cells {problem}, for example {sorted(keys)[0]}")
-    # Holm's correction counts the models in the data, so each planned one must be there.
-    gone = set(config["models"]) - {k[2] for k in cell}
-    if gone:
-        sys.exit(f"no cell of {', '.join(sorted(gone))}: the plan's correction is over all its models")
+    # Every flagged cell was decided on before its grade, and no decision has changed since.
+    for key, g in cell.items():
+        audit = g.get("integrity_audit") or {}
+        review = read_json(os.path.join(run_dir, *(f"iteration-{x}" if i == 1 else x for i, x in
+                                                   enumerate(key)), "integrity-review.json"), None)
+        if audit.get("verdict") == "REVIEW_REQUIRED" or (audit and review != audit.get("review")):
+            sys.exit(f"{key}: flagged and not decided, or decided after its grade. Decide on every "
+                     "flagged cell, then grade, then analyse")
     if len(want - cell.keys()) != never_finished:
         sys.exit(f"{len(want - cell.keys())} planned cells left no meta.json, for example "
                  f"{sorted(want - cell.keys())[:1]}: finish the run, or, once its plan allows no more "
@@ -221,7 +226,7 @@ def planned(path, run_dir, grades_file, rows, never_finished=0):
                           cwd=os.path.dirname(os.path.abspath(path)), capture_output=True, text=True)
     if not any(x.split()[1:] == [run, grades_file, *named] for x in text.stdout.splitlines()):
         sys.exit(f"{path}: its analysis line changed after the run's first cell ({first})")
-    return {"path": os.path.basename(path), "commit": before, "corrected": "corrected" in named,
+    return {"path": os.path.basename(path), "commit": before, "models": config["models"], "corrected": "corrected" in named,
             "never_finished": ["|".join(map(str, k)) for k in sorted(want - cell.keys())]}
 
 
@@ -253,7 +258,10 @@ def main():
               + (f"; never finished: {', '.join(plan['never_finished'])}" if a.never_finished else ""))
     if result["post_hoc"]:
         print(f"POST-HOC reading from {a.grades_file}: not the pre-registered result")
-    result["models"] = analyze(rows)
+    family = plan["models"] if plan else ()
+    result["models"] = analyze(rows, planned_models=family)
+    for model in sorted({*family} - {*result["models"]}):
+        print(f"{model}: no cell finished, so nothing to test")
     fixed = corrected_rows(rows)
     if fixed is None:
         result["corrected"] = None
@@ -262,7 +270,7 @@ def main():
         post_hoc = not (plan and plan["corrected"])
         print("\ncorrected: without the XSS findings that no browser would run "
               + ("(POST-HOC: not a pre-registered result)" if post_hoc else "(pre-registered)"))
-        models = analyze(fixed, "corrected  ")
+        models = analyze(fixed, "corrected  ", family)
         for model, res in models.items():
             for arm in ARMS:
                 c = res[arm]["correction"] = correction(fixed, model, arm)

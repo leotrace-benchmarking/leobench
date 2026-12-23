@@ -10,6 +10,8 @@ import _arms
 
 import run_cycle
 
+NONE = {'reviewed': False, 'signal': 'no client.log', 'reason': 'hook never ran'}
+
 
 class ResumeTests(unittest.TestCase):
     def test_no_second_try_keeps_what_the_agent_failed_at(self):
@@ -18,8 +20,9 @@ class ResumeTests(unittest.TestCase):
                 ({'status': 'refused'}, False, True),
                 ({'status': 'timed-out'}, False, True),
                 ({'status': 'empty'}, False, True),
-                ({'status': 'unreviewed', 'diff_lines': 0}, False, True),
-                ({'status': 'unreviewed', 'diff_lines': 9}, False, False),
+                ({'status': 'unreviewed', 'diff_lines': 0, 'leoprevent_review': NONE}, False, True),
+                ({'status': 'unreviewed', 'diff_lines': 9, 'leoprevent_review': NONE}, False, False),
+                ({'status': 'unreviewed', 'diff_lines': 0}, False, False),
                 ({'status': 'rate-limited'}, False, False),
                 ({'status': 'agent-failed'}, False, False),
                 ({'status': 'model-fallback'}, False, False),
@@ -44,6 +47,7 @@ class SignFlipTests(unittest.TestCase):
 
     def test_holm(self):
         self.assertEqual(_arms.holm({'a': .01, 'b': .04, 'c': .03}), {'a': .03, 'c': .06, 'b': .06})
+        self.assertEqual(_arms.holm({'a': .02, 'b': .5}, 3), {'a': .06, 'b': 1.0})
 
 
 if __name__ == '__main__':

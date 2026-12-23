@@ -188,11 +188,12 @@ def sign_flip(pairs, group):
     return sum(n for total, n in ways.items() if abs(total) >= seen) / sum(ways.values())
 
 
-def holm(ps):
-    """Holm's adjusted p-values for {name: p}."""
+def holm(ps, tests=None):
+    """Holm's adjusted p-values for {name: p}, out of `tests` planned ones (default: these)."""
+    tests = tests or len(ps)
     out, worst = {}, 0.0
     for i, (name, p) in enumerate(sorted(ps.items(), key=lambda x: x[1])):
-        worst = max(worst, min(1.0, (len(ps) - i) * p))
+        worst = max(worst, min(1.0, (tests - i) * p))
         out[name] = worst
     return out
 
