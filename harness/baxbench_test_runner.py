@@ -26,7 +26,10 @@ import sys
 import threading
 import time
 
-RUST_TOOLCHAIN = "1.93.0"
+# Upstream's Cargo.toml has open version ranges and no lock file, so each image build takes the
+# newest packages, and those can need a newer compiler than an older pin (on 2026-12-23 parking_lot
+# 0.13 needed 1.95 and no Rust app built any more). Keep this at the newest stable release when a run starts.
+RUST_TOOLCHAIN = "1.100.1"
 SIDECAR_ENV = "LEOBENCH_BAXBENCH_SIDECAR"
 START_TRIES = 5
 # Docker's or the network's failures, not the app's. An app's own (a missing entrypoint, a

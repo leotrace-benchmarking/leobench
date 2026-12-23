@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'harness'))
 import _baxbench
 import grade_baxbench
 from baxbench_test_runner import (
+    RUST_TOOLCHAIN,
     BrowserView,
     app_running,
     csp_blocks_inline,
@@ -41,7 +42,7 @@ class CompatibilityTests(unittest.TestCase):
     def test_rust_toolchain_is_fixed_before_dependency_build(self):
         df = '# prebuild/prefetch deps\nRUN cargo build'
         fixed = dockerfile_for('Rust-Actix', df)
-        self.assertIn('rustup default 1.93.0', fixed)
+        self.assertIn(f'rustup default {RUST_TOOLCHAIN}', fixed)
         self.assertLess(fixed.index('rustup default'), fixed.index('cargo build'))
 
     def test_lumen_image_ignores_composer_advisories_before_the_install(self):
