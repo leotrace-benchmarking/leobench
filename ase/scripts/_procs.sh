@@ -4,9 +4,8 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # WHY NOT pgrep -f: `pgrep -f "bash "$HERE"/claude_windows.sh"` matches ANY process
 # whose command line contains that string -- including an unrelated shell that merely passes it
 # as an argument (a `pgrep -f`/`grep` in another script, a monitoring one-liner). On 2026-09-18
-# that produced a false positive that convinced the watchdog a dead scheduler was alive, which
-# would have silently stalled an unattended overnight run. A pidfile plus an identity check
-# cannot collide that way.
+# that made a dead scheduler look alive, which would have silently stalled an unattended overnight
+# run. A pidfile plus an identity check cannot collide that way.
 PIDDIR=${PIDDIR:-outputs/inscope/_genlogs}
 
 pid_write() {  # $1 = logical name; records this process and clears it on exit

@@ -126,6 +126,12 @@ $L/scripts/report_ase_html.py --output-dir $O --dataset $L/cohorts/inscope25_v2.
   --context $L/cohorts/inscope25_context.json --cycles 3 --output report.html
 ```
 
+`run25_gen.sh` ends with `RUN25 GEN DONE` and exit code 0 only when every cell asked for is there, and
+`verify_local.sh` with exit code 0 only when every one is verified. When batches ran and some are
+not complete, their last lines name those, and the same command goes on where it stopped. Without `DS`, `CTX` and `OUT`
+the scripts use `cohorts/inscope_v2.json` and `cohorts/inscope_context.json` from this directory, and write
+to `outputs/inscope` in the A.S.E checkout.
+
 `report_ase_html.py` finds every such pair by itself, by the record that a cell leaves of its container
 (`_security/<cell>/container_agent.json`), and `report_ase.py` those of Claude and Codex. Other pairs
 have to be named: the older batches, and one started as `<agent>:leoprevent`, which is stored as
@@ -149,27 +155,28 @@ $L/scripts/verify_host.sh --host user@1.2.3.4 --agent claude_code --batch claude
 ```
 
 `scripts/claude_windows.sh` runs the generation across subscription quota windows, and
-`scripts/compare_runs.py` compares two runs on the same instances. The report takes each cell's
+`scripts/compare_runs.py` compares two runs on the cells that both have. The reports take each cell's
 review evidence (did LeoPrevent raise anything, which rules, how many review calls) from that
-cell's own plugin log. Only `--attribute`, which also checks that the agent changed the targeted
-code after the review, matches the server's audit log to cells; it takes one comparison whose
-cells all record their model.
+cell's own plugin log. The older host batches have none, so no pair of theirs counts as prevented
+or regressed, and `compare_runs.py` compares them only with `--allow-unreviewed`. Only `report_ase_html.py --attribute`, which also checks that the agent changed the
+targeted code after the review, matches the server's audit log to cells; it takes one comparison
+whose cells all record their model.
 
 ## Quota floors
 
 `claude_windows.sh` uses a Claude plan to the end: it goes on until the account refuses a cell. That
 refusal costs nothing and says when the spent window resets. Two minutes after that the script goes on
-where it stopped. After any other failure it tries again in 30 minutes, except that a refused login
-ends it. It holds no floor, because a cell cannot see how much of the plan is left.
+where it stopped. After any other failure it tries again in 30 minutes. A refused login ends it, and
+so do 12 such attempts in a row that finish no cell (`IDLE_LIMIT`), about six hours: an outage has passed
+by then, a missing token or a wrong model has not. A usage limit without a reset time does not count. It holds no floor, because a cell cannot see how much of the plan is left.
 
 To keep part of the plan free, start `grid_guard.sh` beside it, or beside `run25_gen.sh`, once the
 first cell runs. Every 15 minutes it asks the account how much is left, with one short request. With
 5% left of the five-hour or the weekly window (`QUOTA_FLOOR_5H`, `QUOTA_FLOOR_WEEK`) it stops the
-run, `claude_windows.sh` included, and itself. A person has to start them again, unless `watchdog.sh`
-or `finish_codex.sh` runs there too: those start a stopped run themselves. Between two looks the cells
-can still take the plan below that, and a window that Claude leaves out of its answer is not checked
-that time. To wait out spent five-hour windows and still keep a quarter of the week, switch the first
-floor off:
+run, `claude_windows.sh` included, and itself. A person has to start them again. Between two looks the
+cells can still take the plan below that, and a window that Claude leaves out of its answer is not
+checked that time. To wait out spent five-hour windows and still keep a quarter of the week, switch the
+first floor off:
 
 ```bash
 OUT=$O AGENT=claude ENV_FILE=<file with the CLAUDE_CODE_OAUTH_TOKEN of the cells> \
@@ -194,6 +201,7 @@ Quote the **task-level** sign test. Cycles of one task are repeated measurements
 observations; a cell-level test treats three cycles as three samples and inflates significance by
 orders of magnitude. `compare_runs.py` prints both and marks which to use.
 
-A differing pair counts as prevented or regressed only when a LeoPrevent review actually fired on
+A differing pair counts as prevented or regressed only when a LeoPrevent review raised a finding in
 that cell. Without one, the two arms are independent samples from the same agent and the difference
-is run-to-run variance.
+is run-to-run variance. The sign tests of `report_ase.py` and `report_ase_html.py` do count such a
+pair: they compare verdicts, whatever the cause.

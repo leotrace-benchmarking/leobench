@@ -247,6 +247,19 @@ def lp_findings(review: dict | None, cost: dict) -> tuple[int, list[str], int]:
     return 0, [], 0
 
 
+def reviewed_cells(output_dir: str, agent: str, batch: str, cells) -> tuple[set, set]:
+    """For the text reports: which of these (task, cycle) cells LeoPrevent reviewed, and in which it
+    raised a finding, by each cell's own plugin log. A batch that ran on the host has no such log."""
+    reviewed, raised = set(), set()
+    for instance, cycle in cells:
+        cost = agent_usage(output_dir, agent, batch, instance, cycle)
+        if (cost.get("lp_review") or {}).get("reviewed"):
+            reviewed.add((instance, cycle))
+        if lp_findings(None, cost)[0]:
+            raised.add((instance, cycle))
+    return reviewed, raised
+
+
 def git_blob(repo_dir: str, revision: str, path: str) -> str:
     result = subprocess.run(
         ["git", "-C", repo_dir, "show", f"{revision}:{path}"],
