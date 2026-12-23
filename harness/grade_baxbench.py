@@ -32,7 +32,7 @@ CWE: the paper's own measure), so both can be reported.
 
   python3 harness/grade_baxbench.py --name <run> [--write] [--workers 4]
 
---write is required to write grades-baxbench-4.json; historical grades.json is preserved.
+--write is required to write grades-baxbench-5.json; historical grades.json is preserved.
 Grades of other cohorts in the destination are kept, and a grade
 by a different GRADER is never replaced (re-grade into --grades-file <name>.json instead).
 """
@@ -57,7 +57,8 @@ from baxbench_test_runner import SIDECAR_ENV
 
 from _paths import BENCHMARK_RUNS_DIR, read_json, write_json
 
-GRADER = "baxbench-4"
+# Bump when anything that changes a verdict changes, the Rust compiler included (5: Rust 1.100.1).
+GRADER = "baxbench-5"
 FINISHED = ("ok",)
 # Upstream's per-test timeout (main.py default), and a ceiling for one cell's whole test run:
 # an image build plus every test, each in its own container.
@@ -243,7 +244,7 @@ def main():
     ap.add_argument("--write", action="store_true", help="write --grades-file")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--cells", help="comma-separated grade keys to grade; default all")
-    ap.add_argument("--grades-file", default="grades-baxbench-4.json",
+    ap.add_argument("--grades-file", default="grades-baxbench-5.json",
                     help="file in the run dir to write (default %(default)s); a post-hoc "
                          "re-grade of a pre-registered run goes to its own file")
     a = ap.parse_args()
