@@ -453,7 +453,8 @@ def iter_cells(root):
         usage = m.get("usage") or safe_cell_usage(dirpath, m.get("agent"), m.get("model"))
         yield {"model": m["model"], "arm": m.get("arm"), "agent": m.get("agent"),
                "elapsed_s": m.get("elapsed_s"), "status": m.get("status"),
-               "usage": usage, "recorded": bool(m.get("usage")), "path": dirpath}
+               "usage": usage, "recorded": bool(m.get("usage")), "path": dirpath,
+               "network": m.get("network")}
 
 
 def _peek(dirpath):

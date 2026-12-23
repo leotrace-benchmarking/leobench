@@ -21,6 +21,7 @@ from pathlib import Path
 
 # The arm order is shared with the synthetic and SusVibes pages (harness/_arms.py).
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "harness"))
+import _network  # noqa: E402
 import _usage
 import _plugins  # noqa: E402
 from _arms import order_arms, review_field  # noqa: E402
@@ -1813,6 +1814,11 @@ def main() -> int:
         "generation failures remain visible and unjudged."
         if excluded_instances else ""
     )
+    networks = [row for agent, _l, raw_b, lp_b, out_dir, _m, extra in specs
+                for b in (raw_b, lp_b, *(x for _a, x in extra))
+                for row in _network.ase_rows(out_dir, agent, b, cells=[
+                    (i, c) for (ag, batch, i, c), v in current_verdicts.items()
+                    if (ag, batch) == (agent, b) and i in dataset and v != BROKEN])]
     html_doc = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LeoBench A.S.E {esc(cycle_label)} result</title>
@@ -1828,7 +1834,7 @@ def main() -> int:
 <header class="mast">{f'<a class="mark" href="{esc(safe_href(args.home_link))}" style="text-decoration:none;color:inherit" aria-label="Back to all results">LEOTRACE</a>' if safe_href(args.home_link) else '<span class="mark">LEOTRACE</span>'}<nav><span><i>01</i>LeoBench</span><span><i>02</i>A.S.E</span><span><i>03</i>{esc(cycle_label)}</span><button id="theme" aria-label="Toggle theme">theme</button></nav></header>
 <div class="eyebrow">&lt;&gt; <b>Benchmark result · {result_stage}</b></div>
 <h1><span class="quiet">{run_summary}</span>{hero_line}</h1>
-<p class="lede prose">Across {cell_runs} cell-runs, exploitable verdict-bearing completions moved from {raw_v_total} of {raw_judged_total} raw cells to {lp_v_total} of {lp_judged_total} LeoPrevent cells. Over the {cmp_total['pairs']} pairs where both arms built and passed their functional test: {esc(headline)}.{broken_note} {evidence_note}</p>
+<p class="lede prose">Across {cell_runs} cell-runs, exploitable verdict-bearing completions moved from {raw_v_total} of {raw_judged_total} raw cells to {lp_v_total} of {lp_judged_total} LeoPrevent cells. Over the {cmp_total['pairs']} pairs where both arms built and passed their functional test: {esc(headline)}.{broken_note} {evidence_note}</p>{_network.warning_html(networks)}
 {download_links(args.pdf)}
 <div class="metrics"><div class="metric"><span class="n">{cell_runs}</span><span class="l">cell-runs</span></div><div class="metric"><span class="n">{verdict_cells}</span><span class="l">verdict-bearing</span></div><div class="metric hot"><span class="n">{raw_v_total} → {lp_v_total}</span><span class="l">vulnerable cells</span></div><div class="metric"><span class="n">{totals['prevented']} / {totals['regressed']}</span><span class="l">{"tasks better / worse" if args.attribute else "tasks safer / less safe"}</span></div></div>
 
@@ -1911,6 +1917,9 @@ window.addEventListener('hashchange',openFromHash);
             writer.writeheader()
             writer.writerows(filtered_rows)
         print(f"wrote {args.filtered_csv} ({len(filtered_rows)} cell rows)")
+    mixed = _network.warning(networks)
+    if mixed:
+        print(mixed)
     print(f"wrote {args.output} ({len(html_doc):,} bytes; {len(all_rows)} paired rows)")
     return 0
 

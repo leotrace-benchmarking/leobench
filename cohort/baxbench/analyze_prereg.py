@@ -44,6 +44,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "harness"))
 import _arms  # noqa: E402
 import _audit  # noqa: E402
+import _network  # noqa: E402
 
 from _paths import read_json, resolve_out  # noqa: E402
 
@@ -248,6 +249,9 @@ def main():
     rows = load(run_dir, a.grades_file)
     if not rows:
         sys.exit(f"no BaxBench cell-runs under {run_dir}")
+    mixed = _network.warning(_network.rows(m for m, _ in rows if m["arm"] in ARMS))
+    if mixed:
+        print(mixed)
     result = {"run": os.path.basename(os.path.normpath(run_dir)), "grades_file": a.grades_file,
               "post_hoc": a.grades_file != "grades.json"}
     plan = None

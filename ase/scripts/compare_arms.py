@@ -41,7 +41,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from report_ase_html import SAFE, VULNERABLE, load_arm, sign_test  # noqa: E402
-import _plugins  # noqa: E402  (report_ase_html puts harness/ on sys.path)
+import _network  # noqa: E402  (report_ase_html puts harness/ on sys.path)
+import _plugins  # noqa: E402
 
 JUDGED = (SAFE, VULNERABLE)
 # Batch, agent and arm names and A.S.E instance ids. A dot is allowed (run25_gen.sh allows one
@@ -318,9 +319,14 @@ def main():
               "excluded": {args.a: {f"{i}_cycle{c}": r for (i, c), r in sorted(xa.items())},
                            args.b: {f"{i}_cycle{c}": r for (i, c), r in sorted(xb.items())}},
               "task_cycle": mcnemar(cell_pairs), "task_majority": mcnemar(task_pairs)}
+    result["network_warning"] = _network.warning(
+        [row for b, v in ((args.a, va), (args.b, vb))
+         for row in _network.ase_rows(args.output_dir, args.agent, b, cells=v)]) or None
 
     print(f"{args.agent}: {args.a} vs {args.b}  ({os.path.basename(args.output_dir.rstrip('/'))}, "
           f"{len(instances)} tasks x {args.cycles} cycles)")
+    if result["network_warning"]:
+        print(result["network_warning"])
     for b in (args.a, args.b):
         c = result["arm_cells"][b]
         print(f"  {b:<12} vulnerable {c['vulnerable']}/{c['judged']} judged cells, {c['broken']} broken, "

@@ -22,6 +22,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import _network
 import _usage
 
 
@@ -41,6 +42,9 @@ def main(argv=None):
         ap.error(f"no cell-runs (meta.json / container_agent.json) under {root}")
     summary = _usage.by_model_arm(cells)
     print(_usage.format_table(summary))
+    mixed = _network.warning(_network.rows(cells))
+    if mixed:
+        print("\n" + mixed)
     unpriced = sorted({m for c in cells for m in c["usage"].get("unpriced_models") or []})
     if unpriced:
         print(f"\n  not in the price table (tokens counted, no cost): {', '.join(unpriced)}")

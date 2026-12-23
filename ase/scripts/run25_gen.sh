@@ -352,6 +352,8 @@ case " $BATCHES " in *_lp*|*:leoprevent*)
       --backend "$LEOPREVENT_EXPECT_BACKEND" ${LEOPREVENT_EXPECT_CORPUS:+--corpus "$LEOPREVENT_EXPECT_CORPUS"} || exit 4
   fi ;;
 esac
+# Batches with open internet beside closed ones (a plug-in arm beside raw): say so before any runs.
+python3 "$LEOBENCH_HOME/harness/_network.py" "$OUT" "${RUNS[@]}"
 echo "### RUN25 GEN START @ $(date '+%F %T'): batches: $BATCHES ###"
 for r in "${RUNS[@]}"; do   # three names each, checked above
   case "$STUCK" in *" ${r%% *} "*) LEFT+=("${r##* }: skipped"); continue ;; esac

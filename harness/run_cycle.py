@@ -21,6 +21,7 @@ Usage:
 import argparse
 import concurrent.futures as cf
 import datetime
+import glob
 import json
 import os
 import subprocess
@@ -32,7 +33,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RUN_CELL = os.path.join(HERE, "run_cell.py")
 sys.path.insert(0, HERE)
 import _agents
+import _egress
 import _limits
+import _network
 
 from _paths import read_json, resolve_out, tee_output, write_json
 
@@ -177,7 +180,7 @@ def main():
 
     # The agent is resolved PER MODEL, so one grid can mix agents (Fable on Claude, Astra on
     # Codex) and compare them in one report. --agent, when given, forces one agent for all.
-    from run_cell import ARMS, auth_route_hosts, resolve_auth
+    from run_cell import ARMS, CLOSED_COHORTS, auth_route_hosts, resolve_auth
     try:
         model_agent = {m: _agents.agent_for_model(m, a.agent) for m in models}
     except KeyError as e:
@@ -349,6 +352,18 @@ def main():
     if repaired:
         msg += f", {repaired} done arms re-run so their pair shares one account"
     print(f"{msg}, {a.workers} workers")
+    # The cells about to run, and those an earlier launch left in this run and this one keeps.
+    planned = set(jobs)
+    records = [{"arm": arm, "model": model, "network": (
+                    {} if a.cohort in CLOSED_COHORTS and _network.closed(model_agent[model], arm)
+                    else _egress.OPEN)} for _ch, model, arm, _i in jobs]
+    for path in glob.glob(os.path.join(glob.escape(a.out), "*", "iteration-*", "*", "*", "meta.json")):
+        m = read_json(path, None) or {}
+        if m.get("arm") and (m.get("challenge"), m.get("model"), m["arm"], m.get("iteration")) not in planned:
+            records.append(m)
+    mixed = _network.warning(_network.rows(records), launch=True)
+    if mixed:
+        print(mixed)
     if not total:
         print("nothing to do, cycle already complete for this grid")
         return

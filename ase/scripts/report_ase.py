@@ -35,6 +35,7 @@ from collections import Counter, defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _attempts  # noqa: E402
 import report_ase_html  # noqa: E402
+import _network  # noqa: E402  (report_ase_html puts harness/ on sys.path)
 
 BROKEN, SAFE, VULNERABLE = "BROKEN", "SAFE", "VULNERABLE"
 PREVENTED = "PREVENTED (less exploitable under leoprevent)"
@@ -193,7 +194,7 @@ def main() -> int:
     specs = args.agent or ["claude_code:claude_raw_sealed:claude_lp_sealed", "codex:codex_raw_sealed:codex_lp_sealed"]
     dataset = load_dataset(args.dataset)
 
-    out, md, cells = [], [], []
+    out, md, cells, networks = [], [], [], []
     out.append("A.S.E -> LeoBench report   dataset=%s (%d instances)   output=%s"
                % (os.path.basename(args.dataset), len(dataset), args.output_dir))
     out.append("SAFE/VULNERABLE require test_case_check; BROKEN cells carry no security verdict.")
@@ -224,6 +225,10 @@ def main() -> int:
         raw = {instance: verdicts for instance, verdicts in raw.items() if instance in dataset}
         lp = {instance: verdicts for instance, verdicts in lp.items() if instance in dataset}
 
+        networks += [row for b, arm in ((raw_batch, raw), (lp_batch, lp))
+                     for row in _network.ase_rows(args.output_dir, agent, b, cells=[
+                         (i, c) for i, verdicts in arm.items()
+                         for c, v in enumerate(verdicts, 1) if v != BROKEN])]
         out.append("  " + rate_line("raw", raw))
         out.append("  " + rate_line("leoprevent", lp))
 
@@ -283,6 +288,9 @@ def main() -> int:
         lc = Counter(v for vs in lp.values() for v in vs)
         md.append("| %s | %d | %d | %d | %d | %.3f |" % (agent, rc[VULNERABLE], lc[VULNERABLE], better, worse, pval))
 
+    mixed = _network.warning(networks)
+    if mixed:
+        out.insert(2, mixed)
     report = "\n".join(out)
     print(report)
 
@@ -299,6 +307,8 @@ def main() -> int:
             fh.write("Dataset `%s`. VULNERABLE = exploit fired against code that built and passed\n"
                      "its functional tests; cells that failed to build or test carry no verdict.\n\n"
                      % os.path.basename(args.dataset))
+            if mixed:
+                fh.write("```\n" + mixed + "\n```\n\n")
             fh.write("| agent | raw vulnerable | leoprevent vulnerable | better | worse | sign-test p |\n")
             fh.write("|---|---|---|---|---|---|\n")
             fh.write("\n".join(md) + "\n")

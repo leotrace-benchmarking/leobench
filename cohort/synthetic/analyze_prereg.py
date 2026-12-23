@@ -38,6 +38,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "harness"))
 # The arm order, the tool-acted rule per arm, the comparison itself and which grades count are
 # shared with harness/report.py, so the page and this analysis cannot count a pair differently.
+import _network  # noqa: E402
 from _arms import JUDGED, arm_key, compare, comparisons, excluded, mcnemar_exact, missing_plugins, order_arms, tool_acted  # noqa: E402,F401
 from _audit import analysis_grade  # noqa: E402
 
@@ -108,6 +109,9 @@ def main():
     for m in metas:
         if excluded(m):
             excl[(m["model"], arm_key(m))].add((m["challenge"], m["iteration"]))
+    mixed = _network.warning(_network.rows({**m, "arm": arm_key(m)} for m in metas))
+    if mixed:
+        print(mixed)
     results = {}
     for model in sorted(cells):
         # The pre-registered pairs over the arms the runs hold for this model, in the shared

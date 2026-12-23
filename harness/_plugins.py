@@ -256,6 +256,10 @@ class Arm:
     agents = None            # agent names this arm supports, or None for any
     cohorts = None           # cohorts it supports, or None for any
     state_dirs = ()          # per-cell directories beside work/, emptied every attempt
+    needs_network = True     # False: the arm calls no vendor (a prompt-only arm, say), so its
+                             # cells run behind the same egress allowlist as the raw arm's.
+                             # True gives them open internet, and the launch and the reports
+                             # warn when they are compared with closed cells (_network.py)
     control = None           # another arm this one is also compared against in reports, or
                              # {report key: arm} to pair only some of its report keys
     report_labels: typing.ClassVar[dict] = {}  # labels for extra keys report_key returns

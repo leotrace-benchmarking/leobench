@@ -24,6 +24,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORKDIR = os.path.join(HERE, "..", "cohort", "synthetic", ".work")
 sys.path.insert(0, HERE)
+import _network
 import _usage
 
 from _paths import read_json, resolve_out, tee_output
@@ -89,6 +90,9 @@ def render(a):
     if cost:
         print("\n  agent cost (API list price) and wall time, per model and arm:")
         print(cost)
+        mixed = _network.warning(_network.rows(m for *_, m in rows if m))
+        if mixed:
+            print("\n" + mixed)
 
     if any(counts[k] for k in ATTENTION_STATES):
         print("\n  needs attention:")

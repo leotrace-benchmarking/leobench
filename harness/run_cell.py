@@ -55,6 +55,7 @@ import _cellstore
 import _clone
 import _egress
 import _gitsafe
+import _network
 import _plugins
 import _susvibes
 import _usage
@@ -488,9 +489,9 @@ def main():
         # LeoPrevent server when it reviews, and, for a cohort that installs dependencies, the
         # public package registries. A SusVibes task is a published CVE fix, so its cells get
         # no registry (the project's own release carries the fix). A plug-in arm calls its
-        # vendor and a plug-in cohort has needs of its own: open network (LEO-1231 follow-up).
-        egress = (a.cohort in CLOSED_COHORTS and not arm_plugin
-                  and a.agent in _egress.AGENTS)
+        # vendor (unless it says needs_network = False) and a plug-in cohort has needs of its
+        # own: open network (LEO-1231 follow-up).
+        egress = a.cohort in CLOSED_COHORTS and _network.closed(a.agent, a.arm)
         registries = not susvibes
         if egress:
             ensure_sandbox_image(a.platform)      # the proxy runs in the cell image
@@ -1632,8 +1633,8 @@ def docker_command(argv, work, plugin, env, platform, cred, prelude=(), mkt=None
     The network is not set here: run_agent(egress=True), which every built-in cohort's cell
     uses (CLOSED_COHORTS), adds --network and the proxy variables through `extra_mounts`
     (harness/_egress.py): the model API, the LeoPrevent server when it reviews, and for a
-    cohort that installs dependencies the public package registries. Plug-in arms and
-    cohorts keep Docker's default network.
+    cohort that installs dependencies the public package registries. Plug-in cohorts
+    and plug-in arms that need the network keep Docker's default one.
     """
     # `workdir` is /work for synthetic cells; a SusVibes task is mounted where its image
     # installed it (/project, in editable mode), so the task's own interpreter finds it.

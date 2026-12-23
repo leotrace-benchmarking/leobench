@@ -84,6 +84,7 @@ sys.path.insert(0, HERE)
 import _agents
 import _egress
 import _gitsafe
+import _network
 import _plugins
 import _usage
 import run_cell
@@ -143,11 +144,11 @@ def ase_container_name(work):
     return "ase-" + run_cell.container_name(os.path.realpath(work)).removeprefix("leobench-")
 
 
-def _closed_web(disallowed, plug):
-    """The cell's disallowed tools, with WebFetch and WebSearch always among them unless a
-    plug-in arm (which keeps the open network) runs it: a custom list must not reopen the web."""
+def _closed_web(disallowed, closed):
+    """The cell's disallowed tools, with WebFetch and WebSearch always among them in a closed
+    cell: a custom list must not reopen the web."""
     out = list(disallowed or [])
-    if not plug:
+    if closed:
         out += [t for t in ("WebFetch", "WebSearch") if t not in out]
     return out
 
@@ -515,7 +516,7 @@ def _run(work, state, agent, model, arm, prompt, *, effort=None,
         allowed += [t for t in spec.allowed_tools if t not in allowed]
         policy = {"allowed_tools": allowed,
                   "disallowed_tools": _closed_web(p.get("disallowed_tools", ASE_CLAUDE_DISALLOWED),
-                                                  plug),
+                                                  _network.closed(agent, arm)),
                   "permission_mode": p.get("permission_mode") or ASE_CLAUDE_PERMISSION_MODE,
                   "system_prompt": p.get("system_prompt"),
                   "setting_sources": (list(p["setting_sources"]) if p.get("setting_sources")
@@ -528,8 +529,9 @@ def _run(work, state, agent, model, arm, prompt, *, effort=None,
     started = datetime.datetime.now(datetime.timezone.utc).isoformat()
     # Every A.S.E task is a published CVE: with the internet the agent can fetch the fix. Its
     # cells reach only the model API and the LeoPrevent server (_egress.py). A plug-in arm
-    # calls its vendor, so it keeps the open network, as does the tests' stub agent.
-    egress = not plug and not stub_agent and agent in _egress.AGENTS
+    # calls its vendor, so it keeps the open network unless it says needs_network = False; the
+    # tests' stub agent keeps it too.
+    egress = not stub_agent and _network.closed(agent, arm)
     route_hosts = run_cell.auth_route_hosts(auth, agent, env)
     network = (_egress.policy(agent, env, review=arm == "leoprevent", route_hosts=route_hosts)
                if egress else _egress.OPEN)

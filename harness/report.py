@@ -24,6 +24,7 @@ import urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import _md
+import _network
 import _usage
 from _arms import (
     arm_key,
@@ -237,6 +238,9 @@ def main():
                                          readme_sections(a.readme, a.readme_label), a.home, a.pdf,
                                          arms)))
     print(f"{len(cells)} cells -> {a.html}")
+    mixed = _network.warning(_network.rows(cells))
+    if mixed:
+        print(mixed)
 
 
 def parse_arms(spec, cells):
@@ -681,7 +685,7 @@ at this size a single differing cell moves every column.</div></section>"""
 
 <div class="eyebrow">&lt;&gt; <b>Benchmark result</b></div>
 <h1><span class="quiet">{html.escape(hl_quiet)}</span>{html.escape(hl_loud)}</h1>
-<p class="lede prose">{html.escape(hl_lede)}</p>
+<p class="lede prose">{html.escape(hl_lede)}</p>{_network.warning_html(_network.rows(cells))}
 {download_links(pdfs)}
 {readme[0]}
 <div class="mgroup"><div class="mcap">cell-runs</div>

@@ -31,6 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import _attempts  # noqa: E402
 import report_ase_html  # noqa: E402
+import _network  # noqa: E402  (report_ase_html puts harness/ on sys.path)
 BROKEN, SAFE, VULN = "BROKEN", "SAFE", "VULN"
 CELL_RE = re.compile(r"(.+)_cycle(\d+)$")
 
@@ -205,6 +206,10 @@ def main() -> int:
     P("LeoPrevent effect, NEW vs OLD, on %d cells of %d tasks (%s)" % (len(cells), len({i for i, _ in cells}), agent))
     if left_out:
         P("LEFT OUT: %d cell(s) that are not verified in both arms of both runs" % left_out)
+    mixed = _network.warning([row for tag, d, *_ in loaded for b in (raw_b, lp_b)
+                              for row in _network.ase_rows(d, agent, b, f"{tag} {b}", cells)])
+    if mixed:
+        P(mixed)
     P("PREVENTED/REGRESSED require that LeoPrevent raised a finding in that cell.")
     P("")
     P("%-22s %12s %12s" % ("", "OLD", "NEW"))

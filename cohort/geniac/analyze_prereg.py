@@ -35,6 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "harness"))
 import _arms  # noqa: E402
 import _audit  # noqa: E402
+import _network  # noqa: E402
 from materialize import family  # noqa: E402
 
 from _paths import read_json, resolve_out  # noqa: E402
@@ -105,6 +106,9 @@ def main():
     rows = load(run_dir, a.grades_file)
     if not rows:
         sys.exit(f"no GenIaC cell-runs under {run_dir}")
+    mixed = _network.warning(_network.rows(m for m, _ in rows if m["arm"] in ARMS))
+    if mixed:
+        print(mixed)
     lock = read_json(os.path.join(HERE, "cohort.lock.json"))
     by_class = collections.defaultdict(set)
     for sid, sc in lock["scenarios"].items():
