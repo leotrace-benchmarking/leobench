@@ -31,6 +31,13 @@ class PairAccountTests(unittest.TestCase):
         self._meta('raw', 'ok', 'boy')
         self.assertTrue(self.split('colleague'))
 
+    def test_with_no_second_try_a_refused_arm_completes_the_pair(self):
+        self._meta('raw', 'ok', 'boy')
+        self._meta('leoprevent', 'refused', 'boy')
+        self.assertTrue(self.split('colleague'))
+        self.assertFalse(run_cycle.pair_account_split(self.out, 'task', 1, 'claude-opus-5-5',
+                                                      ['raw', 'leoprevent'], 'colleague', True))
+
     def test_half_done_pair_from_the_same_account_is_not_split(self):
         self._meta('raw', 'ok', 'boy')
         self.assertFalse(self.split('boy'))

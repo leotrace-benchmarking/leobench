@@ -166,11 +166,20 @@ class CorrectedBaxBench(unittest.TestCase):
                 else:
                     got = analyze_prereg.planned(str(plan), str(run), 'g4.json', rows)
                     self.assertEqual(got['corrected'], corrected)
-                    # A planned cell without a grade, or a run whose start is not recorded.
-                    for config in ({**grid, 'arms': ['raw', 'leoprevent']}, {}):
+                    # A planned cell that is not there, a cell outside the grid, no recorded start.
+                    both = {**grid, 'arms': ['raw', 'leoprevent']}
+                    for config in (both, {**grid, 'arms': ['leoprevent']}, {}):
                         (run / 'cycle-config.json').write_text(json.dumps(config))
                         with self.assertRaises(SystemExit):
                             analyze_prereg.planned(str(plan), str(run), 'g4.json', rows)
+                    (run / 'cycle-config.json').write_text(json.dumps(both))
+                    got = analyze_prereg.planned(str(plan), str(run), 'g4.json', rows, 1)
+                    self.assertEqual(got['never_finished'], ['c|1|m|leoprevent'])
+                    # Not graded, or graded for an earlier attempt.
+                    (run / 'cycle-config.json').write_text(json.dumps(grid))
+                    for grade in ({'verdict': 'UNGRADED'}, {'verdict': 'UNGRADABLE', 'basis': 'stale'}):
+                        with self.assertRaises(SystemExit):
+                            analyze_prereg.planned(str(plan), str(run), 'g4.json', [(rows[0][0], grade)])
 
     def test_rounds_of_one_task_count_as_one_draw(self):
         d = analyze('baxbench')[0]['models']['m']

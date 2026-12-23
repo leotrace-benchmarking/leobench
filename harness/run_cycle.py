@@ -326,7 +326,8 @@ def main():
         for ch in challenges:
             for model in models:
                 redo = (not a.force
-                        and pair_account_split(a.out, ch, iteration, model, arms, _agents.account()))
+                        and pair_account_split(a.out, ch, iteration, model, arms, _agents.account(),
+                                               a.no_second_try))
                 for arm in arms:
                     if redo and cell_done(a.out, ch, iteration, model, arm, a.no_second_try):
                         repaired += 1
@@ -500,14 +501,14 @@ def cell_done(out, ch, iteration, model, arm, no_second_try=False):
         or (status == "unreviewed" and meta.get("diff_lines") == 0)))
 
 
-def pair_account_split(out, ch, iteration, model, arms, account):
+def pair_account_split(out, ch, iteration, model, arms, account, no_second_try=False):
     """True when some arm of this pair finished under another account and the pair is not
     complete, so finishing it now would mix two accounts within one pair. A cell from before
     the account was recorded counts as this account."""
     done, pending = set(), False
     for arm in arms:
         m = read_json(os.path.join(out, ch, f"iteration-{iteration}", model, arm, "meta.json"), {}) or {}
-        if m.get("status") == "ok":
+        if cell_done(out, ch, iteration, model, arm, no_second_try):
             done.add(m.get("account", account))
         else:
             pending = True

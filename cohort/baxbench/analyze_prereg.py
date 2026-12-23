@@ -176,7 +176,7 @@ def analyze(rows, tag=""):
     return models
 
 
-def planned(path, run_dir, grades_file, rows):
+def planned(path, run_dir, grades_file, rows, never_finished=0):
     """What the plan at `path` pre-registers for this run, for the output's labels. Its analysis
     line reads `Analysis: <run> <grades file> verdict [corrected]`, and it must have been committed
     before the run's first cell started."""
@@ -194,13 +194,20 @@ def planned(path, run_dir, grades_file, rows):
     if not config.get("started_utc"):
         sys.exit(f"{run_dir} has no cycle-config.json with the run's start: nothing shows that the "
                  "plan came first")
-    have = {(m["challenge"], m["iteration"], m["model"], m["arm"])
-            for m, g in rows if g.get("verdict") != "UNGRADED"}
+    # The data is the planned grid, each cell with a grade of its current attempt.
+    cell = {(m["challenge"], m["iteration"], m["model"], m["arm"]): g for m, g in rows}
     want = set(itertools.product(config["challenges"], range(1, config["iterations"] + 1),
                                  config["models"], config["arms"]))
-    if want - have:
-        sys.exit(f"{len(want - have)} of the run's {len(want)} planned cells have no grade, for "
-                 f"example {sorted(want - have)[0]}: finish and grade the run first")
+    old = [k for k, g in cell.items()
+           if g.get("verdict") == "UNGRADED" or g.get("basis") == "stale"]
+    for problem, keys in (("are not in the run's grid", cell.keys() - want),
+                          ("have no grade for their latest attempt", old)):
+        if keys:
+            sys.exit(f"{len(keys)} cells {problem}, for example {sorted(keys)[0]}")
+    if len(want - cell.keys()) != never_finished:
+        sys.exit(f"{len(want - cell.keys())} planned cells left no meta.json, for example "
+                 f"{sorted(want - cell.keys())[:1]}: finish the run, or, once its plan allows no more "
+                 "tries, give that number as --never-finished")
     first = min([config["started_utc"], *(m["started_utc"] for m, _ in rows)])
     start = datetime.datetime.fromisoformat(first.replace("Z", "+00:00")).timestamp()
     before = next((c for c, t in commits if int(t) < start), None)
@@ -210,7 +217,8 @@ def planned(path, run_dir, grades_file, rows):
                           cwd=os.path.dirname(os.path.abspath(path)), capture_output=True, text=True)
     if not any(x.split()[1:] == [run, grades_file, *named] for x in text.stdout.splitlines()):
         sys.exit(f"{path}: its analysis line changed after the run's first cell ({first})")
-    return {"path": os.path.basename(path), "commit": before, "corrected": "corrected" in named}
+    return {"path": os.path.basename(path), "commit": before, "corrected": "corrected" in named,
+            "never_finished": ["|".join(map(str, k)) for k in sorted(want - cell.keys())]}
 
 
 def main():
@@ -223,6 +231,9 @@ def main():
                          "file is reported as post-hoc)")
     ap.add_argument("--prereg", help="this run's own PREREG: what its 'Analysis:' line names, "
                                      "committed before the first cell, is not labelled post-hoc")
+    ap.add_argument("--never-finished", type=int, default=0, metavar="N",
+                    help="with --prereg: N planned cells never got as far as a meta.json; they are "
+                         "listed and outside every comparison")
     a = ap.parse_args()
     run_dir = resolve_out(a)
     rows = load(run_dir, a.grades_file)
@@ -232,9 +243,10 @@ def main():
               "post_hoc": a.grades_file != "grades.json"}
     plan = None
     if a.prereg:
-        plan = result["prereg"] = planned(a.prereg, run_dir, a.grades_file, rows)
+        plan = result["prereg"] = planned(a.prereg, run_dir, a.grades_file, rows, a.never_finished)
         result["post_hoc"] = False
-        print(f"pre-registered in {plan['path']} at {plan['commit'][:9]}")
+        print(f"pre-registered in {plan['path']} at {plan['commit'][:9]}"
+              + (f"; never finished: {', '.join(plan['never_finished'])}" if a.never_finished else ""))
     if result["post_hoc"]:
         print(f"POST-HOC reading from {a.grades_file}: not the pre-registered result")
     result["models"] = analyze(rows)
