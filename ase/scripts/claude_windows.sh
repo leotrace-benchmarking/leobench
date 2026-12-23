@@ -14,7 +14,8 @@
 #  2. run25_gen.sh exits non-zero while cells are missing. During a spent window that is EXPECTED,
 #     not fatal -- so a non-zero exit here means "wait". Fatal are a genuine auth failure, and
 #     IDLE_LIMIT attempts in a row that finish nothing without a word on a reset. The default, 12, is
-#     about six hours: an outage or a five-hour window passes in that time, a missing token does not.
+#     about six hours: an outage passes in that time, a missing token does not. A usage limit always
+#     passes, also when Claude does not say when, so it does not count.
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # The A.S.E checkout to operate on. These scripts live in leobench; the benchmark itself
@@ -33,8 +34,9 @@ CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-5}
 # Which Claude batches to finish. This used to be hardcoded to raw and lp, so a caller's BATCHES
 # was silently ignored and asking for one arm regenerated both.
 BATCHES=${BATCHES:-"claude_raw_sealed claude_lp_sealed"}
-[ -n "${BATCHES// /}" ] || { echo "BATCHES names no batch" >&2; exit 2; }
+[[ "$BATCHES" == *[![:space:]]* ]] || { echo "BATCHES names no batch" >&2; exit 2; }
 IDLE_LIMIT=${IDLE_LIMIT:-12}
+[[ "$IDLE_LIMIT" =~ ^[1-9][0-9]*$ ]] || { echo "IDLE_LIMIT=$IDLE_LIMIT is not a number of attempts" >&2; exit 2; }
 for b in $BATCHES; do
   case "$AUTH:$b" in
     subscription:claude_raw_sealed|subscription:claude_lp_sealed|subscription:claude_commitctl) ;;
@@ -112,7 +114,7 @@ while :; do
   # look again in 30 min, but not for good.
   now=$(date +%s) wait_s=1800 reset=${refused##* }
   if [[ "$reset" =~ ^[0-9]+$ ]] && [ "$reset" -gt "$now" ]; then wait_s=$((reset - now + 120)) idle=0
-  elif [ "$(progress)" != "$before" ]; then idle=0
+  elif [ "$(progress)" != "$before" ] || grep -aq 'claude ended on rate_limit' "$genlog"; then idle=0
   else idle=$((idle+1)); fi
   if [ "$idle" -ge "$IDLE_LIMIT" ]; then
     say "!! NOTHING FINISHED in $idle attempts in a row -- stopping for a human (last log: $genlog)"

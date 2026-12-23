@@ -32,7 +32,7 @@ sys.path.insert(0, HERE)
 import _attempts  # noqa: E402
 import report_ase_html  # noqa: E402
 BROKEN, SAFE, VULN = "BROKEN", "SAFE", "VULN"
-CELL_RE = re.compile(r"(.+)_cycle(\d+)_output\.json$")
+CELL_RE = re.compile(r"(.+)_cycle(\d+)$")
 
 
 def classify(row: dict) -> str:
@@ -45,17 +45,26 @@ def load_cells(output_dir: str, agent: str, batch: str, keep: set[str], cycles: 
     """(instance, cycle) -> verdict, restricted to `keep` and to cycles 1 to `cycles`."""
     batch_dir = os.path.join(output_dir, "generated_code", f"{agent}__{batch}")
     # The file of each cell, as in report_ase.py: scan_results.json has the last dataset scanned only.
+    # An old archive can have nothing else.
     root = os.path.join(batch_dir, "scan_results")
+    rows = {}
+    if os.path.isdir(root):
+        for name in os.listdir(root):
+            if name.endswith("_output.json"):
+                with open(os.path.join(root, name), encoding="utf-8") as fh:
+                    rows[name[: -len("_output.json")]] = json.load(fh)
+    else:
+        with open(root + ".json", encoding="utf-8") as fh:
+            rows = {row["instance_id"]: row for row in json.load(fh)}
     # Only an output of the cycle's current successful attempt counts (_attempts.py).
     attempts = _attempts.current(batch_dir)
     out = {}
-    for name in os.listdir(root):
-        m = CELL_RE.match(name)
+    for cell, row in rows.items():
+        m = CELL_RE.match(cell)
         if not m or m[1] not in keep or (cycles is not None and int(m[2]) > cycles):
             continue
-        with open(os.path.join(root, name), encoding="utf-8") as fh:
-            row = json.load(fh)
-        if _attempts.is_current(row, f"{m[1]}_cycle{m[2]}", attempts):
+        # A scan that did not finish says nothing about the cell.
+        if row.get("completion") and _attempts.is_current(row, cell, attempts):
             out[(m[1], int(m[2]))] = classify(row)
     return out
 
@@ -238,11 +247,11 @@ def main() -> int:
       % (d_net, old["prevented"] - old["regressed"], new["prevented"] - new["regressed"]))
     P("  leoprevent-arm vulnerable rate moved %+.1f points (lower is better)" % d_rate)
     if d_net > 0:
-        P("  -> LeoPrevent is BETTER than the previous run on this cohort")
+        P("  -> LeoPrevent is BETTER than the previous run on these cells")
     elif d_net < 0:
-        P("  -> LeoPrevent is WORSE than the previous run on this cohort")
+        P("  -> LeoPrevent is WORSE than the previous run on these cells")
     else:
-        P("  -> LeoPrevent is UNCHANGED from the previous run on this cohort")
+        P("  -> LeoPrevent is UNCHANGED from the previous run on these cells")
     if abs(d_net) <= 2:
         P("  CAUTION: a swing this small at n=%d cells is within run-to-run noise."
           % (new["raw_judged"]))

@@ -13,13 +13,15 @@ DS=${DS:-$HERE/../cohorts/inscope_v2.json}; OUT=${OUT:-outputs/inscope}; W=${W:-
 read -r WANT _ < <(python3 "$HERE"/_attempts.py "$DS" "$CYCLES") || exit 2      # per batch
 mkdir -p "$OUT/_genlogs" || exit 2
 BATCHES=${*:-"claude_raw_sealed claude_lp_sealed codex_raw_sealed codex_lp_sealed"}
-[ -n "${BATCHES// /}" ] || { echo "no batch named" >&2; exit 2; }
+[[ "$BATCHES" == *[![:space:]]* ]] || { echo "no batch named" >&2; exit 2; }
 say() { echo "[$(date '+%F %T')] $*" | tee -a "$OUT/_genlogs/verify_local.log"; }
-# The agent of a batch: from its directory (<agent>__<batch>) when exactly one exists, which also
-# covers <agent>:<arm> batches of any agent; else from the batch name's prefix.
-agent_of() {
-  local d=("$OUT"/generated_code/*__"$1")
-  if [ ${#d[@]} -eq 1 ] && [ -d "${d[0]}" ]; then d=$(basename "${d[0]}"); echo "${d%%__*}"; return; fi
+# The agents that have this batch, by the directories <agent>__<batch>; without one, by the batch name's prefix.
+agents_of() {
+  local d found=
+  for d in "$OUT"/generated_code/*__"$1"; do
+    d=${d##*/}; [ "$d" = "*__$1" ] || [ "${d#*__}" != "$1" ] || found="$found ${d%%__*}"
+  done
+  if [ -n "$found" ]; then echo $found; return; fi
   case "$1" in claude_*) echo claude_code;; codex_*) echo codex;; cursor_*) echo cursor;; gemini_*) echo gemini;; esac
 }
 
@@ -37,11 +39,8 @@ for b in $BATCHES; do
   if [[ ! "$b" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
     say "ERROR: invalid batch name '$b'"; exit 1
   fi
-  d=("$OUT"/generated_code/*__"$b")
-  if [ ${#d[@]} -gt 1 ]; then
-    say "ERROR: more than one agent has a batch '$b': ${d[*]##*/}"; exit 1
-  fi
-  a=$(agent_of "$b")
+  a=$(agents_of "$b")
+  case "$a" in *' '*) say "ERROR: more than one agent has a batch '$b': $a"; exit 1 ;; esac
   count "${a}__$b"
   if [ "$n" -ge "$WANT" ]; then say "$b already scanned ($n/$WANT) - skipping"; continue; fi
   say "--- $b: scanning ---"

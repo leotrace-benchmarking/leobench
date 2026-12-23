@@ -127,9 +127,10 @@ $L/scripts/report_ase_html.py --output-dir $O --dataset $L/cohorts/inscope25_v2.
 ```
 
 `run25_gen.sh` ends with `RUN25 GEN DONE` and exit code 0 only when every cell asked for is there, and
-`verify_local.sh` with exit code 0 only when every one is verified. Otherwise their last lines name the
-batches that are not complete, and the same command goes on where it stopped. Without `DS`, `CTX` and `OUT`
-the scripts use `cohorts/inscope_v2.json`, its context and `outputs/inscope` in the A.S.E checkout.
+`verify_local.sh` with exit code 0 only when every one is verified. When batches ran and some are
+not complete, their last lines name those, and the same command goes on where it stopped. Without `DS`, `CTX` and `OUT`
+the scripts use `cohorts/inscope_v2.json` and `cohorts/inscope_context.json` from this directory, and write
+to `outputs/inscope` in the A.S.E checkout.
 
 `report_ase_html.py` finds every such pair by itself, by the record that a cell leaves of its container
 (`_security/<cell>/container_agent.json`), and `report_ase.py` those of Claude and Codex. Other pairs
@@ -167,7 +168,7 @@ whose cells all record their model.
 refusal costs nothing and says when the spent window resets. Two minutes after that the script goes on
 where it stopped. After any other failure it tries again in 30 minutes. A refused login ends it, and
 so do 12 such attempts in a row that finish no cell (`IDLE_LIMIT`), about six hours: an outage has passed
-by then, a missing token or a wrong model has not. It holds no floor, because a cell cannot see how much of the plan is left.
+by then, a missing token or a wrong model has not. A usage limit without a reset time does not count. It holds no floor, because a cell cannot see how much of the plan is left.
 
 To keep part of the plan free, start `grid_guard.sh` beside it, or beside `run25_gen.sh`, once the
 first cell runs. Every 15 minutes it asks the account how much is left, with one short request. With

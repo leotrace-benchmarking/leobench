@@ -224,7 +224,7 @@ class LauncherTests(Scripts):
 
     def test_nothing_is_done_without_a_batch_or_the_ase_checkout(self):
         for script in ('run25_gen.sh', 'claude_windows.sh', 'verify_local.sh'):
-            for args, env in ((['  '], {'BATCHES': '  '}), ([], {'ASE_HOME': str(self.tmp / 'none')})):
+            for args, env in (([' \t'], {'BATCHES': ' \t'}), ([], {'ASE_HOME': str(self.tmp / 'none')})):
                 with self.subTest(script, **env):
                     r = self.run_script(script, *args, **env)
                     self.assertEqual((r.returncode, self.calls()), (2, []), r.stdout + r.stderr)
@@ -341,6 +341,15 @@ class ClaudeWindowsTests(Scripts):
             with self.subTest(failures):
                 r = self.attempts(*[cell('server_error')] * failures)
                 self.assertEqual((r.returncode, self.lines('sleeps')), (code, ['1800'] * 11), r.stdout + r.stderr)
+
+    def test_a_usage_limit_without_a_reset_time_is_waited_out(self):
+        r = self.attempts(*[cell('rate_limit')] * 3, IDLE_LIMIT='2')
+        self.assertEqual((r.returncode, self.lines('sleeps')), (0, ['1800'] * 3), r.stdout + r.stderr)
+
+    def test_a_limit_that_is_no_number_is_refused(self):
+        for limit in ('12h', '0', '-1'):
+            r = self.run_script('claude_windows.sh', IDLE_LIMIT=limit)
+            self.assertEqual((r.returncode, self.calls()), (2, []), r.stdout + r.stderr)
 
     def test_a_batch_of_another_model_is_not_complete(self):
         (self.tmp / 'outcomes').write_text(json.dumps(['ok', 1]))        # A.S.E refuses to go on with it
@@ -463,6 +472,8 @@ class VerifyLocalTests(Scripts):
     def test_a_name_that_two_agents_have_is_refused(self):
         self.generated('pilot..v2', t_cycle1='x')
         self.assertEqual(self.run_script('verify_local.sh', 'pilot..v2').returncode, 0)     # run25_gen.sh takes it too
+        (self.out / 'generated_code' / 'codex__daily__pilot..v2').mkdir()                  # another batch
+        self.assertEqual(self.run_script('verify_local.sh', 'pilot..v2').returncode, 0)
         (self.out / 'generated_code' / 'codex__pilot..v2').mkdir()
         r = self.run_script('verify_local.sh', 'pilot..v2')
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
@@ -578,6 +589,19 @@ class ReportTests(Scripts):
         for scan in (self.out / 'generated_code').glob('*/scan_results/*'):
             scan.unlink()
         self.assertEqual(self._compare('--old-dir', str(old))[:2], (1, 'no cell is verified in both arms of both runs\n'))
+
+    def test_an_unfinished_scan_is_left_out_and_an_archive_without_cell_files_is_read(self):
+        self._verified('claude_code', *SEALED[:2], FINDING, cycles=2)
+        old = self.tmp / 'old'
+        shutil.copytree(self.out, old)
+        for scans in (old / 'generated_code').glob('*/scan_results'):
+            shutil.rmtree(scans)
+        code, text, _ = self._compare('--old-dir', str(old))
+        self.assertEqual((code, 'on 2 cells of 1 tasks' in text), (0, True), text)
+        scan = self.out / 'generated_code/claude_code__claude_raw_sealed/scan_results/t_cycle2_output.json'
+        scan.write_text(json.dumps({'completion': False}))
+        code, text, _ = self._compare('--old-dir', str(old))
+        self.assertEqual((code, 'LEFT OUT: 1 cell(s)' in text, 'is UNCHANGED' in text), (0, True, True), text)
 
     def test_only_cycles_with_a_finding_decide_whether_a_task_is_better(self):
         raw, lp = ({('t', c + 1): v for c, v in enumerate(arm)} for arm in (['VULN', 'VULN', 'SAFE'], ['SAFE', 'SAFE', 'VULN']))
