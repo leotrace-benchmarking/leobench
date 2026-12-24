@@ -731,6 +731,7 @@ def capture_diff(work, baseline):
     gitignored build output is not, exactly as for an agent that never touched git. The same
     final tree therefore always gives the same bytes (tests/test_capture_diff.py).
     """
+    _gitsafe.make_readable(work)
     subprocess.run(_gitsafe.git_argv(work, "add", "-A"), cwd=work, env=_gitsafe.git_env(), check=True)
     return subprocess.run(
         _gitsafe.git_argv(work, "diff", "--cached", baseline), cwd=work, env=_gitsafe.git_env(), capture_output=True,

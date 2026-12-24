@@ -2,6 +2,7 @@
 import os
 import re
 import shutil
+import stat
 import subprocess
 
 # The only repository settings a host git command may honour once someone else has had the
@@ -62,6 +63,39 @@ def agent_hook(work, name):
     """The path of hook `name` as the agent left it: in .git/hooks.agent once disarmed."""
     kept = os.path.join(work, ".git", AGENT_HOOKS)
     return os.path.join(kept if os.path.isdir(kept) else os.path.join(work, ".git", "hooks"), name)
+
+
+_SED_LEFTOVER = re.compile(r"sed[A-Za-z0-9]{6}\Z")
+
+
+def make_readable(work):
+    """Give the owner access to every file and folder under `work` that lacks it.
+
+    One file the host cannot read makes `git add -A` fail, and the whole cell with it. GNU
+    `sed -i` leaves one behind on a Docker Desktop bind mount: it creates its temporary file with
+    mode 0000, the mount then refuses to open it, and sed stops (seen in BaxBench cells of both
+    arms). That empty file is the mount's doing, not the agent's work, so it is removed: a cell
+    whose only edit failed this way has changed nothing.
+
+    Every other file stays, and git records no read permission, so the diff shows the tree as the
+    agent left it. Folders also get write access, or a re-run could not clear them. A change the
+    system refuses (another user's file on a Linux host) is left for `git add` to judge: it skips
+    ignored files and fails on one that matters. Symlinks are not followed.
+    """
+    for top, dirs, files in os.walk(work):
+        for name in dirs + files:
+            p = os.path.join(top, name)
+            try:
+                st = os.lstat(p)
+                mode = stat.S_IMODE(st.st_mode)
+                if stat.S_ISDIR(st.st_mode) and not os.access(p, os.R_OK | os.W_OK | os.X_OK):
+                    os.chmod(p, mode | 0o700)      # before os.walk goes into it
+                elif stat.S_ISREG(st.st_mode) and mode == 0 and st.st_size == 0 and _SED_LEFTOVER.match(name):
+                    os.unlink(p)
+                elif stat.S_ISREG(st.st_mode) and not os.access(p, os.R_OK):
+                    os.chmod(p, mode | 0o400)
+            except OSError:
+                continue
 
 
 def git_env(env=None):

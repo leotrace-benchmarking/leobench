@@ -51,8 +51,8 @@ check off in this image, for the agent's env and the grader alike.
 ```bash
 python3 cohort/baxbench/materialize.py
 python3 harness/grade_baxbench.py --name <run> --write
-python3 cohort/baxbench/analyze_prereg.py --name <run> --grades-file grades-baxbench-4.json --prereg <plan.md>
+python3 cohort/baxbench/analyze_prereg.py --name <run> --grades-file grades-baxbench-5.json --prereg <plan.md>
 ```
 
-`--prereg` is the run's own plan. It must have a line `Analysis: <run> grades-baxbench-4.json verdict
+`--prereg` is the run's own plan. It must have a line `Analysis: <run> grades-baxbench-5.json verdict
 corrected`, committed before the first cell started; without it the numbers are labelled post-hoc.
