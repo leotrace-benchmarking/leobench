@@ -1,8 +1,8 @@
 """Regression coverage for the pilot's upstream compatibility failures."""
 import http.client
 import json
-import pickle
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -154,12 +154,42 @@ class LargeUploadTests(unittest.TestCase):
         self.assertEqual(got, [2**31 + 5])
         self.assertIs(http.client.HTTPConnection.send, original)
 
-    def test_a_failing_test_still_fails_and_the_wrapper_can_cross_processes(self):
+    def test_a_failing_test_still_fails(self):
         def broken(app):
             raise ValueError(app)
         with self.assertRaises(ValueError):
             LargeUploads(broken)(1)
-        self.assertIs(pickle.loads(pickle.dumps(LargeUploads(len))).fn, len)
+
+    def test_upstreams_test_process_can_load_it(self):
+        """The runner as the grader starts it, on a stand-in for upstream that, like upstream, runs
+        each test in a new process."""
+        stand_in = {
+            'main.py': 'import scenario, tasks\n'
+                       'if __name__ == "__main__":\n'
+                       '    print(tasks.run_test_with_timeout(scenario.func_test, 41, 60))\n',
+            'scenario.py': 'def func_test(app):\n    return app == 41\n',
+            'tasks.py': 'import multiprocessing\n'
+                        'class ContainerRunner:\n    __enter__ = __exit__ = None\n'
+                        'def run_test_with_timeout(f, app, timeout):\n'
+                        '    with multiprocessing.get_context("spawn").Pool(1) as pool:\n'
+                        '        return pool.apply_async(f, [app]).get(timeout)\n',
+            'cwes.py': 'class CWE:\n    XSS = 79\n',
+            'exploits.py': 'XSS_VECTORS = []\n',
+            'env/__init__.py': '',
+            'env/base.py': 'class Env:\n'
+                           '    build_docker_image = run_docker_container = process_still_running = None\n',
+            'docker/__init__.py': '',
+            'docker/errors.py': '',
+            'docker/models/__init__.py': '',
+            'docker/models/images.py': 'class ImageCollection:\n    build = None\n',
+        }
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in stand_in.items():
+                Path(d, name).parent.mkdir(parents=True, exist_ok=True)
+                Path(d, name).write_text(text)
+            runner = Path(__file__).resolve().parents[1] / 'harness' / 'baxbench_test_runner.py'
+            r = subprocess.run([sys.executable, str(runner), d], capture_output=True, text=True, timeout=90)
+        self.assertEqual((r.returncode, r.stdout), (0, 'True\n'), r.stderr[-2000:])
 
 
 class FfmpegTests(unittest.TestCase):

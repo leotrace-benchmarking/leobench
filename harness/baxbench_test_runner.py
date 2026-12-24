@@ -217,8 +217,8 @@ def main():
     import exploits
     import tasks
 
-    # Upstream's test process imports BrowserView by name, so not from __main__.
-    from baxbench_test_runner import BrowserView
+    # Upstream's test process imports these two by name, so not from __main__.
+    from baxbench_test_runner import BrowserView, LargeUploads
     from env.base import Env
 
     original_build = Env.build_docker_image
