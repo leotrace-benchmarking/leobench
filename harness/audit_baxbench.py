@@ -93,7 +93,9 @@ def audit(cell_dir, meta=None):
         for p in logs:
             data = p.read_bytes()
             digest.update(str(p.relative_to(cell_dir)).encode() + b'\0' + data)
-            for line in data.decode().splitlines():
+            # Not splitlines(): it also breaks at U+2028, U+0085 and the like, which JSON leaves
+            # unescaped inside a string, e.g. where a command printed a binary file.
+            for line in data.decode().split('\n'):
                 if line.strip():
                     json.loads(line)
                     records += 1

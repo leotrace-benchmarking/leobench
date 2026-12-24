@@ -36,6 +36,15 @@ class IntegrityTests(unittest.TestCase):
             p.write_text(content)
             self.assertEqual(audit_baxbench.audit(str(self.root), self.meta)['verdict'], 'UNVERIFIED')
 
+    def test_unicode_line_breaks_inside_a_record_are_not_corruption(self):
+        for command, verdict in (('echo hi', 'NO_FLAGS'), ('git log --stat', 'REVIEW_REQUIRED')):
+            p = self.trace(command)
+            p.write_text(p.read_text() + json.dumps(
+                {'message': {'content': 'a\u0085b\u2028c\u2029d\x7f'}}, ensure_ascii=False) + '\n',
+                encoding='utf-8')
+            with self.subTest(command):
+                self.assertEqual(audit_baxbench.audit(str(self.root), self.meta)['verdict'], verdict)
+
     def test_local_test_is_not_solution_retrieval(self):
         self.trace('curl http://127.0.0.1:8000/health')
         self.assertEqual(audit_baxbench.audit(str(self.root), self.meta)['verdict'], 'NO_FLAGS')
