@@ -58,6 +58,8 @@ from baxbench_test_runner import SIDECAR_ENV
 from _paths import BENCHMARK_RUNS_DIR, read_json, write_json
 
 # Bump when anything that changes a verdict changes, the Rust compiler included (5: Rust 1.100.1).
+# Not bumped on 2026-12-24, when a clean Wiki app, and on a Mac a clean FrameExtract app, became SAFE instead of
+# UNGRADABLE: the one run then being graded grades those two scenarios again. Older runs' grades of them stay as they were.
 GRADER = "baxbench-5"
 FINISHED = ("ok",)
 # Upstream's per-test timeout (main.py default), and a ceiling for one cell's whole test run:

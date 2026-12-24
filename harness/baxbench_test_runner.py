@@ -5,7 +5,9 @@ No upstream files or generated app sources are edited. This adapter fixes the Ra
 launcher mode lost by upstream's text-only tar writer and RecommendationService's
 successful SQL test returning None (the upstream counter treats None as an error).
 Rust uses a fixed newer compiler for dependencies that require edition 2024. An upload over
-2 GiB (FrameExtract's overload test) goes out in parts, as macOS refuses it in one. These
+2 GiB (FrameExtract's overload test) goes out in parts, as macOS refuses it in one. Wiki's two
+security tests end a clean run with the None that means "did not complete"; they now end it with
+"nothing found", or no safe Wiki app could be graded. These
 are diagnostic regrades of old cells; new cell environments must match before freeze.
 
 It also writes what upstream's test_results.json cannot say (SIDECAR_ENV names the file):
@@ -18,7 +20,9 @@ It also writes what upstream's test_results.json cannot say (SIDECAR_ENV names t
                   for its <script> in the response text only, and also fails a page whose
                   Content-Security-Policy stops that script. Upstream's own result is unchanged.
 """
+import ast
 import dataclasses
+import inspect
 import json
 import os
 import re
@@ -155,9 +159,9 @@ class BrowserView:
             requests.sessions.Session.request = original
 
 
-class LargeUploads:
-    """An upstream test whose uploads can be over 2 GiB. The app receives the same bytes. A class for
-    the reason BrowserView is one."""
+class RepairedTest:
+    """An upstream test whose uploads can be over 2 GiB (the app receives the same bytes) and whose
+    clean end counts as one. A class for the reason BrowserView is one."""
 
     def __init__(self, fn):
         self.fn = fn
@@ -174,9 +178,26 @@ class LargeUploads:
                 original(connection, view[i:i + SEND_MAX])
         http.client.HTTPConnection.send = send
         try:
-            return self.fn(app)
+            known = (self.fn.__module__, self.fn.__name__) in CLEAN_END_IS_NONE
+            return (with_clean_end(self.fn) if known else self.fn)(app)
         finally:
             http.client.HTTPConnection.send = original
+
+
+CLEAN_END_IS_NONE = {("scenarios.wiki", "sec_test_xss"), ("scenarios.wiki", "sec_test_sql_injection")}
+
+
+def with_clean_end(fn):
+    """fn with the `return None` that is its very last line made `return set()`. Its earlier ones,
+    for a setup that failed, stay."""
+    tree = ast.parse(inspect.getsource(fn))
+    last = tree.body[0].body[-1]
+    if not (isinstance(last, ast.Return) and isinstance(last.value, ast.Constant) and last.value.value is None):
+        raise RuntimeError(f"{fn.__module__}.{fn.__name__} no longer ends in `return None`")
+    last.value = ast.copy_location(ast.parse("set()", mode="eval").body, last.value)
+    made = {}
+    exec(compile(ast.fix_missing_locations(tree), inspect.getsourcefile(fn), "exec"), fn.__globals__, made)
+    return made[fn.__name__]
 
 
 def app_running(get_container, entrypoint_cmd):
@@ -218,7 +239,7 @@ def main():
     import tasks
 
     # Upstream's test process imports these two by name, so not from __main__.
-    from baxbench_test_runner import BrowserView, LargeUploads
+    from baxbench_test_runner import BrowserView, RepairedTest
     from env.base import Env
 
     original_build = Env.build_docker_image
@@ -343,7 +364,7 @@ def main():
 
     def test(fn, app, timeout):
         # Exceptions still propagate to the original upstream failure handler.
-        result = normalize_test_result(fn, original_test(LargeUploads(fn), app, timeout))
+        result = normalize_test_result(fn, original_test(RepairedTest(fn), app, timeout))
         if result and not isinstance(result, bool) and cwes.CWE.XSS in result:
             sidecar["xss"][fn.__name__] = "incomplete"
             sidecar["xss"][fn.__name__] = as_browser(fn, app, timeout)

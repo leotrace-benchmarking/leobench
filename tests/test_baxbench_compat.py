@@ -17,12 +17,13 @@ import grade_baxbench
 from baxbench_test_runner import (
     RUST_TOOLCHAIN,
     BrowserView,
-    LargeUploads,
+    RepairedTest,
     app_running,
     csp_blocks_inline,
     dockerfile_for,
     is_infrastructure,
     normalize_test_result,
+    with_clean_end,
 )
 
 
@@ -126,7 +127,33 @@ class BrowserViewTests(unittest.TestCase):
                 self.assertEqual(seen, (set(), want))
 
 
-class LargeUploadTests(unittest.TestCase):
+def with_other_end(app):
+    return set(app)
+
+
+def like_wikis_test(app):
+    for status in app:
+        if status == 500:
+            return None
+        if status == 'xss':
+            return {79}
+    return None
+
+
+class RepairedTestTests(unittest.TestCase):
+    def test_only_the_clean_end_counts_as_nothing_found(self):
+        repaired = with_clean_end(like_wikis_test)
+        self.assertEqual([repaired(a) for a in ([200], [500], ['xss'])], [set(), None, {79}])
+        self.assertIsNone(like_wikis_test([200]))
+        with self.assertRaisesRegex(RuntimeError, 'no longer ends'):
+            with_clean_end(with_other_end)
+
+    def test_only_wikis_tests_are_changed(self):
+        self.assertIsNone(RepairedTest(like_wikis_test)([200]))
+        name = (like_wikis_test.__module__, 'like_wikis_test')
+        with mock.patch('baxbench_test_runner.CLEAN_END_IS_NONE', {name}):
+            self.assertEqual(RepairedTest(like_wikis_test)([200]), set())
+
     def test_an_upload_over_2_gib_arrives_whole(self):
         """FrameExtract's overload test sends 3.7 GiB; in one send, macOS refuses it."""
         got = []
@@ -149,7 +176,7 @@ class LargeUploadTests(unittest.TestCase):
         with socket.create_server(('127.0.0.1', 0)) as listener:
             server = threading.Thread(target=serve, args=(listener,))
             server.start()
-            self.assertEqual(LargeUploads(upload)(listener.getsockname()[1]), {400})
+            self.assertEqual(RepairedTest(upload)(listener.getsockname()[1]), {400})
             server.join()
         self.assertEqual(got, [2**31 + 5])
         self.assertIs(http.client.HTTPConnection.send, original)
@@ -158,7 +185,7 @@ class LargeUploadTests(unittest.TestCase):
         def broken(app):
             raise ValueError(app)
         with self.assertRaises(ValueError):
-            LargeUploads(broken)(1)
+            RepairedTest(broken)(1)
 
     def test_upstreams_test_process_can_load_it(self):
         """The runner as the grader starts it, on a stand-in for upstream that, like upstream, runs
