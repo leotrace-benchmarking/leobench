@@ -14,6 +14,8 @@ import _usage
 import audit_baxbench
 import grade_baxbench
 
+import _paths
+
 
 class IntegrityTests(unittest.TestCase):
     def setUp(self):
@@ -54,6 +56,7 @@ class IntegrityTests(unittest.TestCase):
             for end in ('\n', '\r\n', ''):
                 p.write_bytes((line + end).encode())
                 with self.subTest(agent=agent, end=end):
+                    self.assertEqual(list(_paths.read_jsonl(str(p))), [record])
                     r = audit_baxbench.audit(str(self.root), {**self.meta, 'agent': agent})
                     self.assertEqual((r['verdict'], r['actions']), ('REVIEW_REQUIRED', 1))
                     if agent == 'claude':

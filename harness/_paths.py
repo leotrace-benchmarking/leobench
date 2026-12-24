@@ -122,10 +122,12 @@ def read_jsonl(path):
     Unparseable lines are skipped rather than fatal. The LeoPrevent audit log is written by
     a separate long-running process and may be read while it is mid-append, so a torn final
     line is normal and must not abort a report over hundreds of good records.
+
+    Only a line feed ends a record: a lone carriage return is legal white space inside one.
     """
     if not os.path.isfile(path):
         return
-    with open(path, errors="replace", encoding="utf-8") as f:
+    with open(path, errors="replace", encoding="utf-8", newline="\n") as f:
         for line in f:
             line = line.strip()
             if not line:
