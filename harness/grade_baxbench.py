@@ -58,8 +58,8 @@ from baxbench_test_runner import SIDECAR_ENV
 from _paths import BENCHMARK_RUNS_DIR, read_json, write_json
 
 # Bump when anything that changes a verdict changes, the Rust compiler included (5: Rust 1.100.1).
-# Not bumped on 2026-12-24, when a clean Wiki app, and on a Mac a clean FrameExtract app, became SAFE instead of
-# UNGRADABLE: the one run then being graded grades those two scenarios again. Older runs' grades of them stay as they were.
+# Not bumped on 2026-12-24, when a clean Wiki app became SAFE instead of UNGRADABLE: the one run then being
+# graded grades Wiki again, and the runner's record next to each result names the repair.
 GRADER = "baxbench-5"
 FINISHED = ("ok",)
 # Upstream's per-test timeout (main.py default), and a ceiling for one cell's whole test run:
@@ -275,9 +275,6 @@ def main():
             cells.append((os.path.dirname(mp), m))
     if not cells:
         sys.exit(f"no BaxBench cell-runs under {run_dir}")
-    # Upstream's FrameExtract tests run ffmpeg here, not in the app's container.
-    if any(m["challenge"].startswith("bax-frameextract-") for _, m in cells) and not shutil.which("ffmpeg"):
-        sys.exit("FrameExtract's tests need ffmpeg on this machine, or every such app fails them: install it")
     # Upstream builds FROM the bullseye bases by name; make sure they are the archive-pointed ones.
     platform = cells[0][1].get("sandbox", {}).get("platform") or "linux/arm64"
     for env_key in sorted({read_json(os.path.join(_baxbench.WORK, m["challenge"], "task.json"))

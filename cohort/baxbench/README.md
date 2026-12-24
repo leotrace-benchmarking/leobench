@@ -21,7 +21,11 @@ Upstream ships an agent prompt (`build_prompt(..., agent=True)`) but no agent ru
 - `harness/grade_baxbench.py` runs upstream's `test` mode, unmodified, on `/app/code`. A cell whose
   tests hit a Docker failure is UNGRADABLE with `infrastructure` set; the grader prints the
   `--cells` argument that grades those again into the same file.
-  Upstream's FrameExtract tests run `ffmpeg` on the grading machine, so install it there first.
+- FrameExtract cannot be graded on a Mac: leave it out. Its overload test uploads 3.7 GiB and calls an app
+  vulnerable when that takes over 5 seconds. Through Docker Desktop it took over 20, so an app that reads an
+  upload before refusing it, as Flask does, fails too. Its functional test needs the `ffmpeg` version of the apps' image on the grading machine.
+- ImageConverter's functional test contradicts its own API description (hundredths of a second, not
+  milliseconds), so an app that follows the description is UNGRADABLE.
 
 ## Two verdicts
 

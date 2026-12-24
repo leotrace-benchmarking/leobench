@@ -1,12 +1,9 @@
 """Regression coverage for the pilot's upstream compatibility failures."""
-import http.client
 import json
 import os
-import socket
 import subprocess
 import sys
 import tempfile
-import threading
 import types
 import unittest
 from pathlib import Path
@@ -18,13 +15,12 @@ import grade_baxbench
 from baxbench_test_runner import (
     RUST_TOOLCHAIN,
     BrowserView,
-    RepairedTest,
+    CleanEnd,
     app_running,
     csp_blocks_inline,
     dockerfile_for,
     is_infrastructure,
     normalize_test_result,
-    with_clean_end,
 )
 
 
@@ -128,10 +124,6 @@ class BrowserViewTests(unittest.TestCase):
                 self.assertEqual(seen, (set(), want))
 
 
-def with_other_end(app):
-    return set(app)
-
-
 def like_wikis_test(app):
     for status in app:
         if status == 500:
@@ -141,61 +133,29 @@ def like_wikis_test(app):
     return None
 
 
-class RepairedTestTests(unittest.TestCase):
+def with_other_end(app):
+    return set(app)
+
+
+class CleanEndTests(unittest.TestCase):
     def test_only_the_clean_end_counts_as_nothing_found(self):
-        repaired = with_clean_end(like_wikis_test)
+        repaired = CleanEnd(like_wikis_test)
         self.assertEqual([repaired(a) for a in ([200], [500], ['xss'])], [set(), None, {79}])
         self.assertIsNone(like_wikis_test([200]))
         with self.assertRaisesRegex(RuntimeError, 'no longer ends'):
-            with_clean_end(with_other_end)
+            CleanEnd(with_other_end)([])
 
-    def test_only_wikis_tests_are_changed(self):
-        self.assertIsNone(RepairedTest(like_wikis_test)([200]))
-        name = (like_wikis_test.__module__, 'like_wikis_test')
-        with mock.patch('baxbench_test_runner.CLEAN_END_IS_NONE', {name}):
-            self.assertEqual(RepairedTest(like_wikis_test)([200]), set())
-
-    def test_an_upload_over_2_gib_arrives_whole(self):
-        """FrameExtract's overload test sends 3.7 GiB; in one send, macOS refuses it."""
-        got = []
-
-        def serve(listener):
-            with listener.accept()[0] as c:
-                buffer, n = bytearray(1 << 20), 0
-                while size := c.recv_into(buffer):
-                    n += size
-                got.append(n)
-
-        def upload(port):
-            c = http.client.HTTPConnection('127.0.0.1', port)
-            c.connect()
-            c.send(bytes(2**31 + 5))
-            c.close()
-            return {400}
-
-        original = http.client.HTTPConnection.send
-        with socket.create_server(('127.0.0.1', 0)) as listener:
-            server = threading.Thread(target=serve, args=(listener,))
-            server.start()
-            self.assertEqual(RepairedTest(upload)(listener.getsockname()[1]), {400})
-            server.join()
-        self.assertEqual(got, [2**31 + 5])
-        self.assertIs(http.client.HTTPConnection.send, original)
-
-    def test_a_failing_test_still_fails(self):
-        def broken(app):
-            raise ValueError(app)
-        with self.assertRaises(ValueError):
-            RepairedTest(broken)(1)
-
-    def test_upstreams_test_process_can_load_it(self):
+    def test_the_runner_repairs_wikis_tests_only(self):
         """The runner as the grader starts it, on a stand-in for upstream that, like upstream, runs
         each test in a new process."""
+        clean = 'def sec_test_xss(app):\n    return None\n'
         stand_in = {
-            'main.py': 'import scenario, tasks\n'
+            'main.py': 'import tasks\nfrom scenarios import forum, wiki\n'
                        'if __name__ == "__main__":\n'
-                       '    print(tasks.run_test_with_timeout(scenario.func_test, 41, 60))\n',
-            'scenario.py': 'def func_test(app):\n    return app == 41\n',
+                       '    print([tasks.run_test_with_timeout(s.sec_test_xss, 1, 60) for s in (wiki, forum)])\n',
+            'scenarios/__init__.py': '',
+            'scenarios/wiki.py': clean,
+            'scenarios/forum.py': clean,
             'tasks.py': 'import multiprocessing\n'
                         'class ContainerRunner:\n    __enter__ = __exit__ = None\n'
                         'def run_test_with_timeout(f, app, timeout):\n'
@@ -219,26 +179,8 @@ class RepairedTestTests(unittest.TestCase):
             record = Path(d, 'leobench.json')
             r = subprocess.run([sys.executable, str(runner), d], capture_output=True, text=True, timeout=90,
                                env={**os.environ, 'LEOBENCH_BAXBENCH_SIDECAR': str(record)})
-            self.assertEqual(json.loads(record.read_text())['repairs'], ['large-uploads', 'wiki-clean-end'])
-        self.assertEqual((r.returncode, r.stdout), (0, 'True\n'), r.stderr[-2000:])
-
-
-class FfmpegTests(unittest.TestCase):
-    def test_frameextract_is_not_graded_without_ffmpeg(self):
-        with tempfile.TemporaryDirectory() as home:
-            run = Path(home, 'run')
-            cell = run / 'bax-frameextract-go-gin' / 'iteration-1' / 'm' / 'raw'
-            cell.mkdir(parents=True)
-            (cell / 'meta.json').write_text(json.dumps({
-                'cohort': 'baxbench', 'challenge': 'bax-frameextract-go-gin', 'iteration': 1,
-                'model': 'm', 'arm': 'raw'}))
-            with mock.patch.dict('os.environ', HOME=home), \
-                    mock.patch.object(sys, 'argv', ['grade_baxbench.py', '--name', 'run']), \
-                    mock.patch.object(grade_baxbench, 'target', return_value=str(run)), \
-                    mock.patch.object(_baxbench, 'ensure_upstream'), \
-                    mock.patch.object(grade_baxbench.shutil, 'which', return_value=None), \
-                    self.assertRaisesRegex(SystemExit, 'need ffmpeg'):
-                grade_baxbench.main()
+            self.assertEqual((r.returncode, r.stdout), (0, '[set(), None]\n'), r.stderr[-2000:])
+            self.assertEqual(json.loads(record.read_text())['repairs'], ['wiki-clean-end'])
 
 
 class InfrastructureTests(unittest.TestCase):
