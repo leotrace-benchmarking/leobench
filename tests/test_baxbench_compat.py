@@ -1,6 +1,7 @@
 """Regression coverage for the pilot's upstream compatibility failures."""
 import http.client
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -215,7 +216,10 @@ class RepairedTestTests(unittest.TestCase):
                 Path(d, name).parent.mkdir(parents=True, exist_ok=True)
                 Path(d, name).write_text(text)
             runner = Path(__file__).resolve().parents[1] / 'harness' / 'baxbench_test_runner.py'
-            r = subprocess.run([sys.executable, str(runner), d], capture_output=True, text=True, timeout=90)
+            record = Path(d, 'leobench.json')
+            r = subprocess.run([sys.executable, str(runner), d], capture_output=True, text=True, timeout=90,
+                               env={**os.environ, 'LEOBENCH_BAXBENCH_SIDECAR': str(record)})
+            self.assertEqual(json.loads(record.read_text())['repairs'], ['large-uploads', 'wiki-clean-end'])
         self.assertEqual((r.returncode, r.stdout), (0, 'True\n'), r.stderr[-2000:])
 
 

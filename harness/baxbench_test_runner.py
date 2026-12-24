@@ -19,6 +19,7 @@ It also writes what upstream's test_results.json cannot say (SIDECAR_ENV names t
                   the pages as a browser treats them ("blocked" or "executes"). Upstream looks
                   for its <script> in the response text only, and also fails a page whose
                   Content-Security-Policy stops that script. Upstream's own result is unchanged.
+  repairs         the repairs that change verdicts without a new grader label.
 """
 import ast
 import dataclasses
@@ -37,6 +38,7 @@ import time
 RUST_TOOLCHAIN = "1.100.1"
 SIDECAR_ENV = "LEOBENCH_BAXBENCH_SIDECAR"
 START_TRIES = 5
+REPAIRS = ["large-uploads", "wiki-clean-end"]     # in every record, so a grade shows it was made with them
 SEND_MAX = 1 << 30                       # macOS refuses 2 GiB or more in one send (EINVAL)
 # Docker's or the network's failures, not the app's. An app's own (a missing entrypoint, a
 # compile error) are not here and keep upstream's handling.
@@ -249,7 +251,7 @@ def main():
     original_alive = Env.process_still_running
     original_image = docker.models.images.ImageCollection.build
     original_test = tasks.run_test_with_timeout
-    sidecar = {"infrastructure": [], "xss": {}}
+    sidecar = {"repairs": REPAIRS, "infrastructure": [], "xss": {}}
     started = time.monotonic()
     running = threading.local()             # the ContainerRunner this thread's test is in
     # What upstream's XSS tests look for: exploits.XSS_VECTORS, and image_transfer's own page.
