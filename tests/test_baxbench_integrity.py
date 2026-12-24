@@ -10,6 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'harness'))
 import _baxbench
 import _egress
+import _usage
 import audit_baxbench
 import grade_baxbench
 
@@ -36,14 +37,27 @@ class IntegrityTests(unittest.TestCase):
             p.write_text(content)
             self.assertEqual(audit_baxbench.audit(str(self.root), self.meta)['verdict'], 'UNVERIFIED')
 
-    def test_unicode_line_breaks_inside_a_record_are_not_corruption(self):
-        for command, verdict in (('echo hi', 'NO_FLAGS'), ('git log --stat', 'REVIEW_REQUIRED')):
-            p = self.trace(command)
-            p.write_text(p.read_text() + json.dumps(
-                {'message': {'content': 'a\u0085b\u2028c\u2029d\x7f'}}, ensure_ascii=False) + '\n',
-                encoding='utf-8')
-            with self.subTest(command):
-                self.assertEqual(audit_baxbench.audit(str(self.root), self.meta)['verdict'], verdict)
+    def test_only_a_line_feed_ends_a_record(self):
+        """The audit, the action reader and the model check must see the same records, whatever
+        a command printed into them."""
+        odd = 'git log --stat # a\u0085b\u2028c\u2029d'
+        claude = {'type': 'assistant', 'message': {
+            'id': 'm1', 'role': 'assistant', 'model': 'test',
+            'content': [{'type': 'tool_use', 'name': 'Bash', 'input': {'command': odd}}]}}
+        codex = {'payload': {'type': 'function_call', 'name': 'exec_command',
+                             'arguments': json.dumps({'cmd': odd}, ensure_ascii=False)}}
+        for agent, path, record in (('claude', '_claude/projects/app/session.jsonl', claude),
+                                    ('codex', '_codex/sessions/session.jsonl', codex)):
+            p = self.root / path
+            p.parent.mkdir(parents=True)
+            line = json.dumps(record, ensure_ascii=False).replace(', ', ',\r ', 1)
+            for end in ('\n', '\r\n', ''):
+                p.write_bytes((line + end).encode())
+                with self.subTest(agent=agent, end=end):
+                    r = audit_baxbench.audit(str(self.root), {**self.meta, 'agent': agent})
+                    self.assertEqual((r['verdict'], r['actions']), ('REVIEW_REQUIRED', 1))
+                    if agent == 'claude':
+                        self.assertEqual(_usage.claude_work_models(str(self.root)), {'test': 1})
 
     def test_local_test_is_not_solution_retrieval(self):
         self.trace('curl http://127.0.0.1:8000/health')

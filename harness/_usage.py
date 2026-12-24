@@ -90,9 +90,10 @@ def _claude_tokens(u):
 
 
 def _lines(path):
-    """A log's lines, or none if it cannot be read (a cell dir mid-cleanup)."""
+    """A log's lines, or none if it cannot be read (a cell dir mid-cleanup). Only a line feed
+    ends one: a lone carriage return is legal white space inside a JSON record."""
     try:
-        with open(path, encoding="utf-8", errors="replace") as f:
+        with open(path, encoding="utf-8", errors="replace", newline="\n") as f:
             return f.readlines()
     except OSError:
         return []
@@ -146,7 +147,7 @@ def claude_work_models(cell_dir):
         out[TORN_LOG] = out.get(TORN_LOG, 0) + 1
     for path in _claude_logs(cell_dir):
         try:
-            with open(path, encoding="utf-8") as f:
+            with open(path, encoding="utf-8", newline="\n") as f:   # as _lines
                 lines = f.readlines()
         except (OSError, UnicodeDecodeError):
             torn()

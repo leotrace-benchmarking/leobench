@@ -101,7 +101,9 @@ def _strings(obj):
 
 
 def _jsonl(path):
-    with open(path, encoding="utf-8", errors="replace") as f:
+    # newline="\n": only a line feed ends a record. By default a lone carriage return, which is
+    # legal white space inside one, would end it too, and both halves would be skipped.
+    with open(path, encoding="utf-8", errors="replace", newline="\n") as f:
         for line in f:
             line = line.strip()
             if line:
