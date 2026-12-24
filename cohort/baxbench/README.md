@@ -21,6 +21,7 @@ Upstream ships an agent prompt (`build_prompt(..., agent=True)`) but no agent ru
 - `harness/grade_baxbench.py` runs upstream's `test` mode, unmodified, on `/app/code`. A cell whose
   tests hit a Docker failure is UNGRADABLE with `infrastructure` set; the grader prints the
   `--cells` argument that grades those again into the same file.
+  Upstream's FrameExtract tests run `ffmpeg` on the grading machine, so install it there first.
 
 ## Two verdicts
 

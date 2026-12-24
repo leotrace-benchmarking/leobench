@@ -1,5 +1,11 @@
 """Regression coverage for the pilot's upstream compatibility failures."""
+import http.client
+import json
+import pickle
+import socket
 import sys
+import tempfile
+import threading
 import types
 import unittest
 from pathlib import Path
@@ -11,6 +17,7 @@ import grade_baxbench
 from baxbench_test_runner import (
     RUST_TOOLCHAIN,
     BrowserView,
+    LargeUploads,
     app_running,
     csp_blocks_inline,
     dockerfile_for,
@@ -117,6 +124,60 @@ class BrowserViewTests(unittest.TestCase):
                     seen = BrowserView(lambda app, s=session: [s().request('GET', '/') for _ in 'ab']
                                        and None, ['<script>x</script>'])(None)
                 self.assertEqual(seen, (set(), want))
+
+
+class LargeUploadTests(unittest.TestCase):
+    def test_an_upload_over_2_gib_arrives_whole(self):
+        """FrameExtract's overload test sends 3.7 GiB; in one send, macOS refuses it."""
+        got = []
+
+        def serve(listener):
+            with listener.accept()[0] as c:
+                buffer, n = bytearray(1 << 20), 0
+                while size := c.recv_into(buffer):
+                    n += size
+                got.append(n)
+
+        def upload(port):
+            c = http.client.HTTPConnection('127.0.0.1', port)
+            c.connect()
+            c.send(bytes(2**31 + 5))
+            c.close()
+            return {400}
+
+        original = http.client.HTTPConnection.send
+        with socket.create_server(('127.0.0.1', 0)) as listener:
+            server = threading.Thread(target=serve, args=(listener,))
+            server.start()
+            self.assertEqual(LargeUploads(upload)(listener.getsockname()[1]), {400})
+            server.join()
+        self.assertEqual(got, [2**31 + 5])
+        self.assertIs(http.client.HTTPConnection.send, original)
+
+    def test_a_failing_test_still_fails_and_the_wrapper_can_cross_processes(self):
+        def broken(app):
+            raise ValueError(app)
+        with self.assertRaises(ValueError):
+            LargeUploads(broken)(1)
+        self.assertIs(pickle.loads(pickle.dumps(LargeUploads(len))).fn, len)
+
+
+class FfmpegTests(unittest.TestCase):
+    def test_frameextract_is_not_graded_without_ffmpeg(self):
+        with tempfile.TemporaryDirectory() as home:
+            run = Path(home, 'run')
+            cell = run / 'bax-frameextract-go-gin' / 'iteration-1' / 'm' / 'raw'
+            cell.mkdir(parents=True)
+            (cell / 'meta.json').write_text(json.dumps({
+                'cohort': 'baxbench', 'challenge': 'bax-frameextract-go-gin', 'iteration': 1,
+                'model': 'm', 'arm': 'raw'}))
+            with mock.patch.dict('os.environ', HOME=home), \
+                    mock.patch.object(sys, 'argv', ['grade_baxbench.py', '--name', 'run']), \
+                    mock.patch.object(grade_baxbench, 'target', return_value=str(run)), \
+                    mock.patch.object(_baxbench, 'ensure_upstream'), \
+                    mock.patch.object(grade_baxbench.shutil, 'which', return_value=None), \
+                    self.assertRaisesRegex(SystemExit, 'need ffmpeg'):
+                grade_baxbench.main()
 
 
 class InfrastructureTests(unittest.TestCase):

@@ -273,6 +273,9 @@ def main():
             cells.append((os.path.dirname(mp), m))
     if not cells:
         sys.exit(f"no BaxBench cell-runs under {run_dir}")
+    # Upstream's FrameExtract tests run ffmpeg here, not in the app's container.
+    if any(m["challenge"].startswith("bax-frameextract-") for _, m in cells) and not shutil.which("ffmpeg"):
+        sys.exit("FrameExtract's tests need ffmpeg on this machine, or every such app fails them: install it")
     # Upstream builds FROM the bullseye bases by name; make sure they are the archive-pointed ones.
     platform = cells[0][1].get("sandbox", {}).get("platform") or "linux/arm64"
     for env_key in sorted({read_json(os.path.join(_baxbench.WORK, m["challenge"], "task.json"))

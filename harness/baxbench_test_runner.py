@@ -4,7 +4,8 @@
 No upstream files or generated app sources are edited. This adapter fixes the Rails
 launcher mode lost by upstream's text-only tar writer and RecommendationService's
 successful SQL test returning None (the upstream counter treats None as an error).
-Rust uses a fixed newer compiler for dependencies that require edition 2024. These
+Rust uses a fixed newer compiler for dependencies that require edition 2024. An upload over
+2 GiB (FrameExtract's overload test) goes out in parts, as macOS refuses it in one. These
 are diagnostic regrades of old cells; new cell environments must match before freeze.
 
 It also writes what upstream's test_results.json cannot say (SIDECAR_ENV names the file):
@@ -32,6 +33,7 @@ import time
 RUST_TOOLCHAIN = "1.100.1"
 SIDECAR_ENV = "LEOBENCH_BAXBENCH_SIDECAR"
 START_TRIES = 5
+SEND_MAX = 1 << 30                       # macOS refuses 2 GiB or more in one send (EINVAL)
 # Docker's or the network's failures, not the app's. An app's own (a missing entrypoint, a
 # compile error) are not here and keep upstream's handling.
 # NETWORK: how apt, pip, npm, Go, Cargo, Bundler and Composer say they had no network.
@@ -151,6 +153,30 @@ class BrowserView:
             return self.fn(app) or set(), any(stopped) and finished == [True]
         finally:
             requests.sessions.Session.request = original
+
+
+class LargeUploads:
+    """An upstream test whose uploads can be over 2 GiB. The app receives the same bytes. A class for
+    the reason BrowserView is one."""
+
+    def __init__(self, fn):
+        self.fn = fn
+
+    def __call__(self, app):
+        import http.client
+        original = http.client.HTTPConnection.send
+
+        def send(connection, data):
+            if not isinstance(data, bytes) or len(data) <= SEND_MAX:
+                return original(connection, data)
+            view = memoryview(data)
+            for i in range(0, len(view), SEND_MAX):
+                original(connection, view[i:i + SEND_MAX])
+        http.client.HTTPConnection.send = send
+        try:
+            return self.fn(app)
+        finally:
+            http.client.HTTPConnection.send = original
 
 
 def app_running(get_container, entrypoint_cmd):
@@ -317,7 +343,7 @@ def main():
 
     def test(fn, app, timeout):
         # Exceptions still propagate to the original upstream failure handler.
-        result = normalize_test_result(fn, original_test(fn, app, timeout))
+        result = normalize_test_result(fn, original_test(LargeUploads(fn), app, timeout))
         if result and not isinstance(result, bool) and cwes.CWE.XSS in result:
             sidecar["xss"][fn.__name__] = "incomplete"
             sidecar["xss"][fn.__name__] = as_browser(fn, app, timeout)
